@@ -338,7 +338,7 @@ def test_only_the_neighbours_the_caps_keep_are_read_from_the_trees(
         read.append(len(wanted))
         return ["text" for _ in wanted]
 
-    monkeypatch.setattr(context, "hybrid_search", lambda *args: found)
+    monkeypatch.setattr(context, "hybrid_search", lambda *args, **kwargs: found)
     monkeypatch.setattr(
         context,
         "rerank",

@@ -9,6 +9,7 @@ import urllib.request
 from typing import Any
 
 from enggraph.core import db, jsjson
+from enggraph.mcp.deadline import Stopwatch
 from enggraph.mcp.rerank import SHAPED, identifiers, keep
 from enggraph.mcp.worker import WORKER_API_TOKEN, WORKER_API_URL, read_ranges
 
@@ -480,6 +481,7 @@ def hybrid_search(
     limit: int,
     directories: bool = False,
     mode: str = "hybrid",
+    watch: Stopwatch | None = None,
 ) -> dict[str, Any]:
     """Gather the fused lexical and semantic candidate pool for one query.
 
@@ -500,6 +502,8 @@ def hybrid_search(
     # Several chunks of one file fold into one row, so chunks go deeper.
     chunk_depth = depth * 4
     vector = None if mode == "lexical" else embed_query(query, named)
+    if watch is not None:
+        watch.lap("embed")
     if vector is None and not lexical:
         return {"rows": [], "vectorAvailable": False, "embedded": False}
     literal = None if vector is None else vector_literal(vector)
@@ -538,8 +542,13 @@ def hybrid_search(
         if not embedded and vector is not None:
             probe = client.query(EMBEDDED_PROBE, [named, kind])
             embedded = bool(probe[0]["embedded"]) if probe else False
+    if watch is not None:
+        watch.lap("sql")
+    shown = with_snippets(rows)
+    if watch is not None:
+        watch.lap("snippets")
     return {
-        "rows": with_snippets(rows),
+        "rows": shown,
         "vectorAvailable": vector is not None,
         "embedded": embedded,
     }

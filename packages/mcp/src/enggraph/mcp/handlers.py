@@ -19,6 +19,7 @@ from enggraph.mcp.context import (
     MIN_TOKEN_BUDGET,
     build_context,
 )
+from enggraph.mcp.deadline import Stopwatch
 from enggraph.mcp.errors import ToolError, message
 from enggraph.mcp.knowledge import (
     SUGGESTION_GROUPS,
@@ -1557,7 +1558,16 @@ def search_code(args: Args, session_project: str | None) -> Result:
     if mode is not None and mode not in MODES:
         raise ToolError(f"mode must be one of {', '.join(MODES)}")
 
-    found = hybrid_search(named, kind, query, limit, mode=mode or "hybrid")
+    watch = Stopwatch()
+    found = hybrid_search(named, kind, query, limit, mode=mode or "hybrid", watch=watch)
+    LOG.info(
+        "search_code scope=%s mode=%s total=%dms %s rows=%d",
+        named or f"type:{kind or '*'}",
+        mode or "hybrid",
+        watch.total(),
+        watch.line(),
+        len(found["rows"]),
+    )
     if mode == "vector" and not found["vectorAvailable"]:
         raise ToolError(
             "mode vector cannot answer: no embedding server answered for the "

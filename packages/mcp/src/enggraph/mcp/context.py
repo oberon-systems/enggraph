@@ -2,14 +2,18 @@
 
 from __future__ import annotations
 
+import logging
 import re
 from typing import Any
 
 from enggraph.core import db, jsjson
+from enggraph.mcp.deadline import Stopwatch
 from enggraph.mcp.knowledge import knowledge_for
 from enggraph.mcp.rerank import identifiers, rerank
 from enggraph.mcp.search import hybrid_search, semantic_note
 from enggraph.mcp.worker import read_ranges
+
+LOG = logging.getLogger(__name__)
 
 DEFAULT_TOKEN_BUDGET = 12000
 MAX_TOKEN_BUDGET = 60000
@@ -448,9 +452,11 @@ def build_context(
     Deterministic end to end: the reranked order decides the seeds, the tier
     order decides the expansion, and nothing is sampled anywhere.
     """
+    watch = Stopwatch()
     detail = resolve_detail(detail, query, token_budget)
-    found = hybrid_search(named, kind, query, seeds, detail == "summary")
+    found = hybrid_search(named, kind, query, seeds, detail == "summary", watch=watch)
     ranked = rerank(found["rows"], query, seeds, rerank_enabled)
+    watch.lap("rerank")
     seed_list: list[Candidate] = []
     for index, item in enumerate(ranked):
         seed = seed_candidate(item["row"], item["score"], index)
@@ -472,10 +478,12 @@ def build_context(
         {"project": item["row"]["project"], "id": item["row"]["id"]} for item in ranked
     ]
     reached: dict[tuple[str, str], str] = {}
+    chunk_reads = 0
 
     hop = 1
     while hop <= MAX_HOPS and frontier:
         rows = fetch_neighbours(frontier)
+        watch.lap(f"hop{hop}")
         kept: list[db.Row] = []
         following: list[dict[str, str]] = []
         for row in rows:
@@ -555,6 +563,8 @@ def build_context(
             held = expanded[len(expanded) - len(kept) :]
             for candidate, row in zip(held, with_chunks(kept), strict=True):
                 candidate["chunk"] = row["chunk"]
+            chunk_reads += len(kept)
+        watch.lap(f"chunks{hop}")
         frontier = following
         hop += 1
 
@@ -593,6 +603,7 @@ def build_context(
                     },
                 }
             )
+        watch.lap("ancestors")
 
     # A slice of the budget is held back for the links: a packet of entries
     # that never says how they connect is half an answer.
@@ -606,6 +617,7 @@ def build_context(
         detail == "source",
     )
     entries: list[Entry] = packed["entries"]
+    watch.lap("assemble")
 
     # What was written about the hits is spent first from the held-back slice:
     # a decision about the code outranks how two of its entries connect.
@@ -634,6 +646,7 @@ def build_context(
             break
         spent += price
         knowledge.append(item)
+    watch.lap("knowledge")
 
     # A relation to something the budget left out explains nothing, so the
     # links are cut to the entries that survived, and then to what is left.
@@ -700,6 +713,20 @@ def build_context(
             "Budget spent: entries or relations were left out. Raise "
             "token_budget, narrow the query, or switch a tier off through expand."
         )
+
+    watch.lap("rest")
+    LOG.info(
+        "get_context scope=%s detail=%s total=%dms %s seeds=%d candidates=%d "
+        "chunk_reads=%d entries=%d",
+        named or f"type:{kind or '*'}",
+        detail,
+        watch.total(),
+        watch.line(),
+        len(seed_list),
+        len(expanded),
+        chunk_reads,
+        len(entries),
+    )
 
     return {
         "query": query,
