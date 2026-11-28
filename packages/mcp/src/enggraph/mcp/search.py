@@ -8,8 +8,10 @@ import re
 import urllib.request
 from typing import Any
 
+from psycopg2.errors import QueryCanceled
+
 from enggraph.core import db, jsjson
-from enggraph.mcp.deadline import Stopwatch
+from enggraph.mcp.deadline import Deadline, DeadlineHit, Stopwatch
 from enggraph.mcp.rerank import SHAPED, identifiers, keep
 from enggraph.mcp.worker import WORKER_API_TOKEN, WORKER_API_URL, read_ranges
 
@@ -22,7 +24,9 @@ MODES = ("lexical", "vector", "hybrid")
 _embed_cache: dict[tuple[str, str], list[float]] = {}
 
 
-def embed_query(query: str, project: str | None) -> list[float] | None:
+def embed_query(
+    query: str, project: str | None, timeout: float = EMBED_TIMEOUT
+) -> list[float] | None:
     """Embed one query string, or return None when nothing can.
 
     Never raises: a search that cannot reach a model is a search with half
@@ -44,7 +48,7 @@ def embed_query(query: str, project: str | None) -> list[float] | None:
         },
     )
     try:
-        opened = urllib.request.urlopen(request, timeout=EMBED_TIMEOUT)  # noqa: S310
+        opened = urllib.request.urlopen(request, timeout=timeout)  # noqa: S310
         with opened as answer:
             body = json.loads(answer.read().decode("utf-8"))
         vector = body.get("embedding") if isinstance(body, dict) else None
@@ -482,12 +486,14 @@ def hybrid_search(
     directories: bool = False,
     mode: str = "hybrid",
     watch: Stopwatch | None = None,
+    deadline: Deadline | None = None,
 ) -> dict[str, Any]:
     """Gather the fused lexical and semantic candidate pool for one query.
 
     The rows come back in no useful order: `rerank` is what orders them.
     `mode` leaves one half out: "lexical" embeds nothing, "vector" matches
-    no words.
+    no words. Past `deadline` the statement is cancelled and DeadlineHit
+    names the stage "search"; snippets left unread stay None.
     """
     pattern = f"%{query}%"
     lexical = mode != "vector"
@@ -501,7 +507,10 @@ def hybrid_search(
     depth = max(limit * 3, 50)
     # Several chunks of one file fold into one row, so chunks go deeper.
     chunk_depth = depth * 4
-    vector = None if mode == "lexical" else embed_query(query, named)
+    timeout = (
+        EMBED_TIMEOUT if deadline is None else min(EMBED_TIMEOUT, deadline.remaining())
+    )
+    vector = None if mode == "lexical" else embed_query(query, named, timeout)
     if watch is not None:
         watch.lap("embed")
     if vector is None and not lexical:
@@ -510,41 +519,50 @@ def hybrid_search(
 
     # HNSW stops at ef_search rows before the scope filter runs; an
     # iterative scan keeps reading until the chunk depth is met in scope.
-    with db.transaction() as client:
-        client.query("SET LOCAL hnsw.iterative_scan = relaxed_order")
-        scope = client.query(SCOPE, [named, kind])
-        projects = [row["name"] for row in scope]
-        filled = [row["name"] for row in scope if row["filled"]]
-        rows = client.query(
-            HYBRID,
-            [
-                named,
-                kind,
-                pattern,
-                query,
-                literal,
-                depth,
-                chunk_depth,
-                terms["terms"],
-                terms["names"],
-                DF_CAP,
-                directories,
-                terms["words"],
-                lexical,
-                terms["whole"],
-                projects,
-                filled,
-                [name for name in projects if name not in filled],
-                len(query.split()) <= NAME_WORDS,
-            ],
-        )
-        embedded = any(row["vector_rank"] is not None for row in rows)
-        if not embedded and vector is not None:
-            probe = client.query(EMBEDDED_PROBE, [named, kind])
-            embedded = bool(probe[0]["embedded"]) if probe else False
+    if deadline is not None:
+        deadline.check("search")
+    try:
+        with db.transaction() as client:
+            if deadline is not None:
+                deadline.bound(client, "search")
+            client.query("SET LOCAL hnsw.iterative_scan = relaxed_order")
+            scope = client.query(SCOPE, [named, kind])
+            projects = [row["name"] for row in scope]
+            filled = [row["name"] for row in scope if row["filled"]]
+            rows = client.query(
+                HYBRID,
+                [
+                    named,
+                    kind,
+                    pattern,
+                    query,
+                    literal,
+                    depth,
+                    chunk_depth,
+                    terms["terms"],
+                    terms["names"],
+                    DF_CAP,
+                    directories,
+                    terms["words"],
+                    lexical,
+                    terms["whole"],
+                    projects,
+                    filled,
+                    [name for name in projects if name not in filled],
+                    len(query.split()) <= NAME_WORDS,
+                ],
+            )
+            embedded = any(row["vector_rank"] is not None for row in rows)
+            if not embedded and vector is not None:
+                probe = client.query(EMBEDDED_PROBE, [named, kind])
+                embedded = bool(probe[0]["embedded"]) if probe else False
+    except QueryCanceled as cancelled:
+        if deadline is None:
+            raise
+        raise DeadlineHit("search") from cancelled
     if watch is not None:
         watch.lap("sql")
-    shown = with_snippets(rows)
+    shown = with_snippets(rows, deadline)
     if watch is not None:
         watch.lap("snippets")
     return {
@@ -554,7 +572,7 @@ def hybrid_search(
     }
 
 
-def with_snippets(rows: list[db.Row]) -> list[db.Row]:
+def with_snippets(rows: list[db.Row], deadline: Deadline | None = None) -> list[db.Row]:
     """Show what matched: a summary, or source read from its tree."""
     wanted = [
         {
@@ -570,7 +588,7 @@ def with_snippets(rows: list[db.Row]) -> list[db.Row]:
         else None
         for row in rows
     ]
-    texts = iter(read_ranges([one for one in wanted if one is not None]))
+    texts = iter(read_ranges([one for one in wanted if one is not None], deadline))
     shown = []
     for row, one in zip(rows, wanted, strict=True):
         if one is not None:

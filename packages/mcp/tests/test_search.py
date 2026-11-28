@@ -7,9 +7,11 @@ from contextlib import contextmanager
 from typing import Any
 
 import pytest
+from psycopg2.errors import QueryCanceled
 
 from enggraph.core import storage
 from enggraph.mcp import search
+from enggraph.mcp.deadline import Deadline, DeadlineHit
 from enggraph.mcp.search import (
     hybrid_search,
     lexical_terms,
@@ -49,7 +51,7 @@ def asked(monkeypatch: pytest.MonkeyPatch) -> Recorder:
         yield recorder
 
     monkeypatch.setattr(search.db, "transaction", transaction)
-    monkeypatch.setattr(search, "read_ranges", lambda wanted: [])
+    monkeypatch.setattr(search, "read_ranges", lambda wanted, deadline=None: [])
     return recorder
 
 
@@ -58,7 +60,7 @@ def embedded(monkeypatch: pytest.MonkeyPatch) -> list[str]:
     """Stand in for an embedding server, and return the queries it was sent."""
     sent: list[str] = []
 
-    def embed(query: str, project: str | None) -> list[float]:
+    def embed(query: str, project: str | None, timeout: float = 5) -> list[float]:
         sent.append(query)
         return VECTOR
 
@@ -205,7 +207,7 @@ def test_vector_mode_without_a_vector_runs_no_statement(
     asked: Recorder, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """Never a silent answer from the other half."""
-    monkeypatch.setattr(search, "embed_query", lambda query, project: None)
+    monkeypatch.setattr(search, "embed_query", lambda query, project, timeout=5: None)
     found = hybrid_search("alpha", None, "queue depth", 20, mode="vector")
     assert asked.asked == []
     assert found == {"rows": [], "vectorAvailable": False, "embedded": False}
@@ -291,3 +293,65 @@ def test_the_note_names_the_mode_that_was_asked_for() -> None:
     assert mode_note("vector", both).startswith("Mode vector: ")
     assert mode_note("hybrid", both) == "Mode hybrid."
     assert mode_note("hybrid", nothing).startswith("Mode hybrid. Semantic half")
+
+
+class Cancelling(Recorder):
+    """A database whose search statement runs past its timeout."""
+
+    def query(self, sql: str, params: list[Any] | None = None) -> list[Any]:
+        """Keep the statement, and cancel the search one."""
+        rows = super().query(sql, params)
+        if sql == search.HYBRID:
+            raise QueryCanceled()
+        return rows
+
+
+def test_the_search_statement_is_held_to_the_time_left(
+    asked: Recorder, embedded: list[str]
+) -> None:
+    """The timeout is set inside the transaction, before the statement runs."""
+    hybrid_search("alpha", None, "queue depth", 20, deadline=Deadline(30))
+    sql, params = asked.asked[0]
+    assert "set_config('statement_timeout'" in sql
+    assert params[0].endswith("ms")
+    assert 0 < int(params[0].removesuffix("ms")) <= 30000
+
+
+def test_a_cancelled_search_is_a_deadline_hit(
+    monkeypatch: pytest.MonkeyPatch, embedded: list[str]
+) -> None:
+    """The cancellation names the stage instead of reaching the caller raw."""
+    recorder = Cancelling()
+
+    @contextmanager
+    def transaction() -> Iterator[Recorder]:
+        yield recorder
+
+    monkeypatch.setattr(search.db, "transaction", transaction)
+    with pytest.raises(DeadlineHit) as hit:
+        hybrid_search("alpha", None, "queue depth", 20, deadline=Deadline(30))
+    assert hit.value.stage == "search"
+
+
+def test_a_cancelled_search_without_a_deadline_stays_an_error(
+    monkeypatch: pytest.MonkeyPatch, embedded: list[str]
+) -> None:
+    """Only a deadline the caller set turns a cancellation into a cut."""
+    recorder = Cancelling()
+
+    @contextmanager
+    def transaction() -> Iterator[Recorder]:
+        yield recorder
+
+    monkeypatch.setattr(search.db, "transaction", transaction)
+    with pytest.raises(QueryCanceled):
+        hybrid_search("alpha", None, "queue depth", 20)
+
+
+def test_a_spent_deadline_runs_no_statement(
+    asked: Recorder, embedded: list[str]
+) -> None:
+    """Nothing is sent to the database once the time is gone."""
+    with pytest.raises(DeadlineHit):
+        hybrid_search("alpha", None, "queue depth", 20, deadline=Deadline(0))
+    assert asked.asked == []

@@ -19,7 +19,7 @@ from enggraph.mcp.context import (
     MIN_TOKEN_BUDGET,
     build_context,
 )
-from enggraph.mcp.deadline import Stopwatch
+from enggraph.mcp.deadline import Deadline, DeadlineHit, Stopwatch
 from enggraph.mcp.errors import ToolError, message
 from enggraph.mcp.knowledge import (
     SUGGESTION_GROUPS,
@@ -1559,14 +1559,31 @@ def search_code(args: Args, session_project: str | None) -> Result:
         raise ToolError(f"mode must be one of {', '.join(MODES)}")
 
     watch = Stopwatch()
-    found = hybrid_search(named, kind, query, limit, mode=mode or "hybrid", watch=watch)
+    deadline = Deadline()
+    try:
+        found = hybrid_search(
+            named,
+            kind,
+            query,
+            limit,
+            mode=mode or "hybrid",
+            watch=watch,
+            deadline=deadline,
+        )
+    except DeadlineHit as hit:
+        LOG.info("search_code total=%dms cut_at=%s", watch.total(), hit.stage)
+        return text_result(
+            deadline.note(hit.stage, "no search answered in time") + "\n\n[]"
+        )
+    cut = deadline.expired()
     LOG.info(
-        "search_code scope=%s mode=%s total=%dms %s rows=%d",
+        "search_code scope=%s mode=%s total=%dms %s rows=%d cut_at=%s",
         named or f"type:{kind or '*'}",
         mode or "hybrid",
         watch.total(),
         watch.line(),
         len(found["rows"]),
+        "snippets" if cut else "-",
     )
     if mode == "vector" and not found["vectorAvailable"]:
         raise ToolError(
@@ -1610,6 +1627,9 @@ def search_code(args: Args, session_project: str | None) -> Result:
         rows.append(shown)
 
     note = semantic_note(found) if mode is None else mode_note(mode, found)
+    if cut:
+        late = deadline.note("snippets", "some rows carry no snippet")
+        note = late if note is None else f"{note}\n{late}"
     text = jsjson.dumps(provenance.stamp(rows), 2)
     return text_result(text if note is None else f"{note}\n\n{text}")
 

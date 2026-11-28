@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+import time
 from typing import Any
 
 import pytest
 
 from enggraph.mcp import context
 from enggraph.mcp.context import (
+    DEFAULT_EXPAND,
     SUMMARY_TIER_ORDER,
     assemble,
     cap_for,
@@ -21,6 +23,7 @@ from enggraph.mcp.context import (
     resolve_detail,
     shorten,
 )
+from enggraph.mcp.deadline import Deadline, DeadlineHit
 
 
 def entry(node_id: str, **fields: Any) -> dict[str, Any]:  # noqa: ANN401
@@ -310,7 +313,9 @@ def test_only_the_neighbours_the_caps_keep_are_read_from_the_trees(
         for n in range(25)
     ]
 
-    def neighbours(frontier: list[dict[str, str]]) -> list[dict[str, Any]]:
+    def neighbours(
+        frontier: list[dict[str, str]], *rest: object
+    ) -> list[dict[str, Any]]:
         return [
             {
                 "project": "alpha",
@@ -334,7 +339,7 @@ def test_only_the_neighbours_the_caps_keep_are_read_from_the_trees(
     found = {"rows": seeds, "vectorAvailable": False}
     read: list[int] = []
 
-    def ranges(wanted: list[dict[str, Any]]) -> list[str | None]:
+    def ranges(wanted: list[dict[str, Any]], *rest: object) -> list[str | None]:
         read.append(len(wanted))
         return ["text" for _ in wanted]
 
@@ -345,6 +350,7 @@ def test_only_the_neighbours_the_caps_keep_are_read_from_the_trees(
         lambda rows, *args: [{"row": row, "score": 1.0} for row in rows],
     )
     monkeypatch.setattr(context, "fetch_neighbours", neighbours)
+    monkeypatch.setattr(context, "fetch_ancestors", lambda *args: [])
     monkeypatch.setattr(context, "read_ranges", ranges)
     monkeypatch.setattr(context, "knowledge_for", lambda nodes: [])
     monkeypatch.setattr(context.db, "query", lambda sql, params=None: [])
@@ -355,3 +361,176 @@ def test_only_the_neighbours_the_caps_keep_are_read_from_the_trees(
     assert sum(read) <= 25 * cap + 25 * cap * cap
     assert len(read) <= context.MAX_HOPS
     assert packet is not None
+
+
+def seed_row(n: int) -> dict[str, Any]:
+    """One search hit of the fake project."""
+    return {
+        "project": "alpha",
+        "project_type": "codebase",
+        "id": f"s{n}.py",
+        "name": f"s{n}.py",
+        "type": "file",
+        "file_path": f"s{n}.py",
+        "start_line": 1,
+        "end_line": 9,
+        "summary": None,
+        "snippet": None,
+        "matched": "name",
+        "lexical_rank": n + 1,
+        "vector_rank": None,
+    }
+
+
+def neighbour_rows(frontier: list[dict[str, str]], *rest: object) -> list[Any]:
+    """One callee of every frontier node."""
+    return [
+        {
+            "project": "alpha",
+            "project_type": "codebase",
+            "seed_id": seed["id"],
+            "node_id": f"{seed['id']}::f",
+            "name": "f",
+            "type": "function",
+            "file_path": seed["id"].split("::")[0],
+            "relation_type": "calls",
+            "direction": "outgoing",
+            "start_line": 20,
+            "end_line": 22,
+            "summary": None,
+            "chunk": None,
+        }
+        for seed in frontier
+    ]
+
+
+class Stage:
+    """The fake stages of one build_context call, each replaceable."""
+
+    def __init__(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """Stub every stage with one that answers at once."""
+        self.knowledge_calls = 0
+        found = {"rows": [seed_row(n) for n in range(3)], "vectorAvailable": False}
+        monkeypatch.setattr(context, "hybrid_search", lambda *a, **k: found)
+        monkeypatch.setattr(
+            context,
+            "rerank",
+            lambda rows, *args: [{"row": row, "score": 1.0} for row in rows],
+        )
+        monkeypatch.setattr(context, "fetch_neighbours", neighbour_rows)
+        monkeypatch.setattr(context, "fetch_ancestors", lambda *args: [])
+        monkeypatch.setattr(
+            context, "read_ranges", lambda wanted, *rest: ["text" for _ in wanted]
+        )
+        monkeypatch.setattr(context, "knowledge_for", self.knowledge)
+        monkeypatch.setattr(context.db, "query", lambda sql, params=None: [])
+
+    def knowledge(self, nodes: list[Any]) -> list[Any]:
+        """Count the calls and answer with nothing."""
+        self.knowledge_calls += 1
+        return []
+
+
+def build(deadline: Deadline, detail: str = "source") -> dict[str, Any]:
+    """Run build_context over the fake stages."""
+    return context.build_context(
+        "q", "alpha", None, 3, 60000, dict(DEFAULT_EXPAND), True, True, detail, deadline
+    )
+
+
+def raising(stage: str) -> Any:  # noqa: ANN401
+    """Return a stub that runs out of time at `stage`."""
+
+    def stub(*args: object, **kwargs: object) -> Any:  # noqa: ANN401
+        raise DeadlineHit(stage)
+
+    return stub
+
+
+def test_a_packet_inside_its_deadline_is_not_marked(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """No partial, no cut_at and no deadline note when nothing ran out."""
+    Stage(monkeypatch)
+    packet = build(Deadline(60))
+    assert "partial" not in packet
+    assert "cut_at" not in packet
+    assert not any("Deadline" in note for note in packet["notes"])
+    assert len(packet["entries"]) == 6
+
+
+def test_a_search_out_of_time_answers_an_empty_partial_packet(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Nothing was found, and the packet says so instead of staying silent."""
+    Stage(monkeypatch)
+    monkeypatch.setattr(context, "hybrid_search", raising("search"))
+    packet = build(Deadline(60))
+    assert packet["partial"] is True
+    assert packet["cut_at"] == "search"
+    assert packet["entries"] == []
+    assert packet["notes"][0].startswith("Deadline of 60 s reached at search")
+
+
+def test_an_expansion_out_of_time_keeps_the_search_hits(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The seeds are what was ready; knowledge still runs while time is left."""
+    stage = Stage(monkeypatch)
+    monkeypatch.setattr(context, "fetch_neighbours", raising("hop1"))
+    packet = build(Deadline(60))
+    assert packet["cut_at"] == "hop1"
+    assert [entry["origin"] for entry in packet["entries"]] == ["search"] * 3
+    assert stage.knowledge_calls == 1
+
+
+def test_slow_chunk_reads_cut_the_packet_inside_the_deadline(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The reads that ran past it are the last stage, and the call returns."""
+    stage = Stage(monkeypatch)
+
+    def slow(wanted: list[Any], *rest: object) -> list[str | None]:
+        time.sleep(0.06)
+        return [None for _ in wanted]
+
+    monkeypatch.setattr(context, "read_ranges", slow)
+    started = time.monotonic()
+    packet = build(Deadline(0.05))
+    assert time.monotonic() - started < 0.5
+    assert packet["cut_at"] == "chunks1"
+    assert len(packet["entries"]) == 6
+    assert stage.knowledge_calls == 0
+    assert not any("No source text" in note for note in packet["notes"])
+
+
+def test_ancestors_out_of_time_leave_the_summary_packet_without_its_ladder(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The hits and their expansion stay; the directories above them do not."""
+    Stage(monkeypatch)
+    monkeypatch.setattr(context, "fetch_ancestors", raising("ancestors"))
+    packet = build(Deadline(60), detail="summary")
+    assert packet["cut_at"] == "ancestors"
+    assert packet["partial"] is True
+
+
+def test_the_budget_holds_in_a_partial_packet(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Cutting a stage never spends past token_budget."""
+    Stage(monkeypatch)
+    monkeypatch.setattr(context, "fetch_neighbours", raising("hop1"))
+    packet = context.build_context(
+        "q",
+        "alpha",
+        None,
+        3,
+        200,
+        dict(DEFAULT_EXPAND),
+        True,
+        True,
+        "source",
+        Deadline(60),
+    )
+    assert packet["budget"]["used"] <= 200

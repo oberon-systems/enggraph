@@ -7,7 +7,7 @@ import re
 from typing import Any
 
 from enggraph.core import db, jsjson
-from enggraph.mcp.deadline import Stopwatch
+from enggraph.mcp.deadline import Deadline, DeadlineHit, Stopwatch, bounded_query
 from enggraph.mcp.knowledge import knowledge_for
 from enggraph.mcp.rerank import identifiers, rerank
 from enggraph.mcp.search import hybrid_search, semantic_note
@@ -256,21 +256,23 @@ NEIGHBOURS = """WITH seed AS (
       ORDER BY c.project, c.seed_id, c.rn"""
 
 
-def fetch_ancestors(frontier: list[dict[str, str]]) -> list[db.Row]:
+def fetch_ancestors(
+    frontier: list[dict[str, str]], deadline: Deadline | None = None
+) -> list[db.Row]:
     """Climb `contains` from each seed: its file, then every directory above."""
     if not frontier:
         return []
-    return db.query(
-        ANCESTORS,
-        [
-            [seed["project"] for seed in frontier],
-            [seed["id"] for seed in frontier],
-            MAX_ANCESTOR_DEPTH,
-        ],
-    )
+    params = [
+        [seed["project"] for seed in frontier],
+        [seed["id"] for seed in frontier],
+        MAX_ANCESTOR_DEPTH,
+    ]
+    if deadline is None:
+        return db.query(ANCESTORS, params)
+    return bounded_query(ANCESTORS, params, deadline, "ancestors")
 
 
-def with_chunks(rows: list[db.Row]) -> list[db.Row]:
+def with_chunks(rows: list[db.Row], deadline: Deadline | None = None) -> list[db.Row]:
     """Read each neighbour's first chunk from its tree."""
     wanted = [
         {
@@ -285,25 +287,29 @@ def with_chunks(rows: list[db.Row]) -> list[db.Row]:
         else None
         for row in rows
     ]
-    texts = iter(read_ranges([one for one in wanted if one is not None]))
+    texts = iter(read_ranges([one for one in wanted if one is not None], deadline))
     return [
         row if one is None else {**row, "chunk": next(texts)}
         for row, one in zip(rows, wanted, strict=True)
     ]
 
 
-def fetch_neighbours(frontier: list[dict[str, str]]) -> list[db.Row]:
+def fetch_neighbours(
+    frontier: list[dict[str, str]],
+    deadline: Deadline | None = None,
+    stage: str = "hop1",
+) -> list[db.Row]:
     """Return what the frontier's edges reach, a described node first."""
     if not frontier:
         return []
-    return db.query(
-        NEIGHBOURS,
-        [
-            [seed["project"] for seed in frontier],
-            [seed["id"] for seed in frontier],
-            NEIGHBOURS_PER_SEED,
-        ],
-    )
+    params = [
+        [seed["project"] for seed in frontier],
+        [seed["id"] for seed in frontier],
+        NEIGHBOURS_PER_SEED,
+    ]
+    if deadline is None:
+        return db.query(NEIGHBOURS, params)
+    return bounded_query(NEIGHBOURS, params, deadline, stage)
 
 
 def seed_candidate(row: db.Row, score: float, seed_order: int) -> Candidate:
@@ -446,15 +452,31 @@ def build_context(
     include_chunks: bool,
     rerank_enabled: bool,
     detail: str = "auto",
+    deadline: Deadline | None = None,
 ) -> dict[str, Any]:
     """Retrieve, expand, deduplicate and budget one question into a packet.
 
     Deterministic end to end: the reranked order decides the seeds, the tier
-    order decides the expansion, and nothing is sampled anywhere.
+    order decides the expansion, and nothing is sampled anywhere. Past the
+    deadline the stages left are skipped, and the packet says where it was cut.
     """
     watch = Stopwatch()
+    deadline = deadline or Deadline()
     detail = resolve_detail(detail, query, token_budget)
-    found = hybrid_search(named, kind, query, seeds, detail == "summary", watch=watch)
+    try:
+        found = hybrid_search(
+            named,
+            kind,
+            query,
+            seeds,
+            detail == "summary",
+            watch=watch,
+            deadline=deadline,
+        )
+    except DeadlineHit as hit:
+        watch.lap("sql")
+        return cut_packet(query, detail, token_budget, deadline, hit.stage, watch)
+    cut_at: str | None = "snippets" if deadline.expired() else None
     ranked = rerank(found["rows"], query, seeds, rerank_enabled)
     watch.lap("rerank")
     seed_list: list[Candidate] = []
@@ -481,8 +503,13 @@ def build_context(
     chunk_reads = 0
 
     hop = 1
-    while hop <= MAX_HOPS and frontier:
-        rows = fetch_neighbours(frontier)
+    while hop <= MAX_HOPS and frontier and cut_at is None:
+        try:
+            rows = fetch_neighbours(frontier, deadline, f"hop{hop}")
+        except DeadlineHit as hit:
+            watch.lap(f"hop{hop}")
+            cut_at = hit.stage
+            break
         watch.lap(f"hop{hop}")
         kept: list[db.Row] = []
         following: list[dict[str, str]] = []
@@ -561,20 +588,27 @@ def build_context(
         if include_chunks and kept:
             # Only what the caps let through is read from the trees.
             held = expanded[len(expanded) - len(kept) :]
-            for candidate, row in zip(held, with_chunks(kept), strict=True):
+            for candidate, row in zip(held, with_chunks(kept, deadline), strict=True):
                 candidate["chunk"] = row["chunk"]
             chunk_reads += len(kept)
+            if deadline.expired():
+                cut_at = f"chunks{hop}"
         watch.lap(f"chunks{hop}")
         frontier = following
         hop += 1
 
-    if detail == "summary":
-        ancestors = fetch_ancestors(
-            [
-                {"project": item["row"]["project"], "id": item["row"]["id"]}
-                for item in ranked
-            ]
-        )
+    if detail == "summary" and cut_at is None:
+        try:
+            ancestors = fetch_ancestors(
+                [
+                    {"project": item["row"]["project"], "id": item["row"]["id"]}
+                    for item in ranked
+                ],
+                deadline,
+            )
+        except DeadlineHit as hit:
+            cut_at = hit.stage
+            ancestors = []
         for row in ancestors:
             key = (row["project"], row["node_id"])
             if key in taken:
@@ -629,7 +663,9 @@ def build_context(
         for entry in entries
         if entry["origin"] == "search" and entry.get("project")
     ]
-    for record in knowledge_for(hits):
+    if cut_at is None and deadline.expired():
+        cut_at = "knowledge"
+    for record in [] if deadline.expired() else knowledge_for(hits):
         item = {
             "record": record["record_id"],
             "type": record["record_type"],
@@ -699,6 +735,7 @@ def build_context(
     elif (
         include_chunks
         and detail == "source"
+        and cut_at is None
         and all("chunk" not in entry for entry in entries)
     ):
         notes.append(
@@ -713,11 +750,13 @@ def build_context(
             "Budget spent: entries or relations were left out. Raise "
             "token_budget, narrow the query, or switch a tier off through expand."
         )
+    if cut_at is not None:
+        notes.append(deadline.note(cut_at, "the packet holds what was ready"))
 
     watch.lap("rest")
     LOG.info(
         "get_context scope=%s detail=%s total=%dms %s seeds=%d candidates=%d "
-        "chunk_reads=%d entries=%d",
+        "chunk_reads=%d entries=%d cut_at=%s",
         named or f"type:{kind or '*'}",
         detail,
         watch.total(),
@@ -726,9 +765,10 @@ def build_context(
         len(expanded),
         chunk_reads,
         len(entries),
+        cut_at or "-",
     )
 
-    return {
+    packet: dict[str, Any] = {
         "query": query,
         "detail": detail,
         "projects": projects,
@@ -737,4 +777,32 @@ def build_context(
         "knowledge": knowledge,
         "relationships": links,
         "notes": notes,
+    }
+    if cut_at is not None:
+        packet["partial"] = True
+        packet["cut_at"] = cut_at
+    return packet
+
+
+def cut_packet(
+    query: str,
+    detail: str,
+    token_budget: int,
+    deadline: Deadline,
+    stage: str,
+    watch: Stopwatch,
+) -> dict[str, Any]:
+    """Answer a call whose search ran out of time with an empty packet."""
+    LOG.info("get_context total=%dms %s cut_at=%s", watch.total(), watch.line(), stage)
+    return {
+        "query": query,
+        "detail": detail,
+        "projects": [],
+        "budget": {"limit": token_budget, "used": 0, "truncated": False},
+        "entries": [],
+        "knowledge": [],
+        "relationships": [],
+        "notes": [deadline.note(stage, "no search answered in time")],
+        "partial": True,
+        "cut_at": stage,
     }

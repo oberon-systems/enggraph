@@ -365,6 +365,8 @@ services:
       DATABASE_URL: *database-url
       # No tool call may hold a backend longer than this.
       DB_STATEMENT_TIMEOUT_MS: ${MCP_QUERY_TIMEOUT_MS:-60000}
+      # get_context and search_code answer within this, partially if they must.
+      MCP_CONTEXT_DEADLINE_S: ${MCP_CONTEXT_DEADLINE_S:-45}
       PORT: 3000
       # Behind the ingress the Host header carries the gateway's port, not
       # this service's, so the built-in default would refuse every request.
