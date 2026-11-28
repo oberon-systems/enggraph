@@ -275,6 +275,50 @@ docker stats --no-stream
 The `MEM USAGE / LIMIT` column shows the share of each service, not the host
 total.
 
+### The default limits are not for production
+
+The default split suits one person trying the stack on a small set of
+projects. Postgres gets 2048m, and its page cache counts against that limit
+together with `shared_buffers`. Once the database outgrows it, the tables and
+the search indexes no longer stay in memory, and each new query reads them
+from disk again. Do not run the defaults in production or for several active
+users.
+
+The symptom is search time that swings with the query, not with the size of
+the project. Measured on 26 GB of data under the default 2048m:
+
+- The first `search_code` or `get_context` call for a query takes 2 to 13
+  seconds. The same query asked again takes well under a second.
+- Almost all of that time is the hybrid search statement. Rerank and the
+  graph expansion stay under 150 ms.
+- A small project can be slower than a large one, because the vector index
+  spans every project and is read from disk all the same.
+
+Check whether Postgres runs at its limit. A `max` counter that keeps growing
+means the kernel reclaims the cache of Postgres again and again:
+
+```bash
+docker compose exec -T postgres du -sh /var/lib/postgresql/data/base
+docker compose exec -T postgres cat /sys/fs/cgroup/memory.events
+docker stats --no-stream
+```
+
+To fix it, give Postgres more memory and keep `shared_buffers` at a quarter of
+it. Set both in `.env`, for example:
+
+```text
+PG_MEM=8192m
+PG_SHARED_BUFFERS=2048MB
+```
+
+Raising `STACK_MEM` instead raises every share at once. Apply and check the
+new split:
+
+```bash
+make restart
+make limits
+```
+
 ## The entry point
 
 nginx is the only service that publishes a host port. It picks the backend
