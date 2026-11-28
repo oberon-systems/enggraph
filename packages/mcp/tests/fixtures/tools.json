@@ -367,7 +367,7 @@
     },
     {
       "name": "search_code",
-      "description": "Search by meaning as well as by name: a question in plain words (\"where is the retry logic\") is answered from the text of the indexed files, ranked together with the identifier matches search_code_nodes makes. Answers with the file and the line range to read. Results are reranked by exact identifier, path, node type and graph links. Reach for search_code_nodes instead when the exact name of a symbol is already known",
+      "description": "Search by meaning as well as by name: a question in plain words (\"where is the retry logic\") is answered from the text of the indexed files, ranked together with the identifier matches search_code_nodes makes. Answers with the file and the line range to read. Results are reranked by exact identifier, path, node type and graph links. Reach for search_code_nodes instead when the exact name of a symbol is already known. It answers within a server-side deadline; a search that runs out says so in its first line instead of staying silent",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -402,7 +402,7 @@
     },
     {
       "name": "get_context",
-      "description": "Assemble the engineering context for a question in one call: the hybrid search and the reranker pick the seeds, the graph is expanded around them into what depends on them, the tests near them, what they define, call and import, the result is deduplicated and cut to a token budget. Every entry says why it is there and whether it was found by the search or reached through the graph, and `knowledge` carries what memories, plans and suggestions say about the hits. Reach for this first on a broad question (\"how does X work\"); search_code and the graph tools stay for precise navigation. Source text is read from the trees for the chunks a project has, so a project without embeddings answers with references and summaries alone",
+      "description": "Assemble the engineering context for a question in one call: the hybrid search and the reranker pick the seeds, the graph is expanded around them into what depends on them, the tests near them, what they define, call and import, the result is deduplicated and cut to a token budget. Every entry says why it is there and whether it was found by the search or reached through the graph, and `knowledge` carries what memories, plans and suggestions say about the hits. Reach for this first on a broad question (\"how does X work\"); search_code and the graph tools stay for precise navigation. Source text is read from the trees for the chunks a project has, so a project without embeddings answers with references and summaries alone. It answers within a server-side deadline: a stage that runs out is cut, and the packet says so with `partial`, `cut_at` and a note. `follow_up` names up to three calls to make next - the callers and the impact of the best symbol hit, the directory of a summary packet's best hit, a larger budget, or the same question again after a cut",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -1909,7 +1909,7 @@
     },
     {
       "name": "search_code",
-      "description": "Search by meaning as well as by name: a question in plain words (\"where is the retry logic\") is answered from the text of the indexed files, ranked together with the identifier matches search_code_nodes makes. Answers with the file and the line range to read. Results are reranked by exact identifier, path, node type and graph links. Reach for search_code_nodes instead when the exact name of a symbol is already known",
+      "description": "Search by meaning as well as by name: a question in plain words (\"where is the retry logic\") is answered from the text of the indexed files, ranked together with the identifier matches search_code_nodes makes. Answers with the file and the line range to read. Results are reranked by exact identifier, path, node type and graph links. Reach for search_code_nodes instead when the exact name of a symbol is already known. It answers within a server-side deadline; a search that runs out says so in its first line instead of staying silent",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -1944,7 +1944,7 @@
     },
     {
       "name": "get_context",
-      "description": "Assemble the engineering context for a question in one call: the hybrid search and the reranker pick the seeds, the graph is expanded around them into what depends on them, the tests near them, what they define, call and import, the result is deduplicated and cut to a token budget. Every entry says why it is there and whether it was found by the search or reached through the graph, and `knowledge` carries what memories, plans and suggestions say about the hits. Reach for this first on a broad question (\"how does X work\"); search_code and the graph tools stay for precise navigation. Source text is read from the trees for the chunks a project has, so a project without embeddings answers with references and summaries alone",
+      "description": "Assemble the engineering context for a question in one call: the hybrid search and the reranker pick the seeds, the graph is expanded around them into what depends on them, the tests near them, what they define, call and import, the result is deduplicated and cut to a token budget. Every entry says why it is there and whether it was found by the search or reached through the graph, and `knowledge` carries what memories, plans and suggestions say about the hits. Reach for this first on a broad question (\"how does X work\"); search_code and the graph tools stay for precise navigation. Source text is read from the trees for the chunks a project has, so a project without embeddings answers with references and summaries alone. It answers within a server-side deadline: a stage that runs out is cut, and the packet says so with `partial`, `cut_at` and a note. `follow_up` names up to three calls to make next - the callers and the impact of the best symbol hit, the directory of a summary packet's best hit, a larger budget, or the same question again after a cut",
       "inputSchema": {
         "type": "object",
         "properties": {

@@ -214,6 +214,35 @@ tokenizer, and the callers do not share one.
 
 The packet says which one ran, in `detail` and in `notes`.
 
+### Deadline and partial packets
+
+A call has `MCP_CONTEXT_DEADLINE_S` to answer, 45 seconds by default. The
+embedding, every statement and every read from the trees is held to the time
+left. A stage that runs out is cut, and the packet holds what was ready: the
+search hits when the expansion ran out, or nothing when the search itself did.
+
+A cut packet carries `partial: true`, `cut_at` with the stage - `search`,
+`snippets`, `hop1`, `chunks1`, `hop2`, `chunks2`, `ancestors` or `knowledge` -
+and a note in `notes`. A packet that was not cut carries neither field.
+`search_code` keeps the same deadline and says in its first line when it ran
+out.
+
+### Follow-up calls
+
+`follow_up` names up to three calls that carry on from the packet, each with
+its `tool`, its `arguments` and `why`:
+
+| The packet                     | The call it names                                         |
+| ------------------------------ | --------------------------------------------------------- |
+| Cut by the deadline            | The same question again, without chunks after a hop       |
+| Its best hit is a function     | `find_callers` and `impact_analysis` with its file        |
+| Its best hit is a class        | `impact_analysis` with its file                           |
+| `detail: "summary"`            | `get_overview` of the best hit's directory, then `source` |
+| Cut by the budget, not by time | The same question with twice the budget, up to the cap    |
+
+The calls are charged to `token_budget` like any entry and left out when they
+do not fit. A packet with nothing to name carries no `follow_up`.
+
 ## Summaries at every level
 
 Every node of the ladder repository, directory, file, symbol carries one

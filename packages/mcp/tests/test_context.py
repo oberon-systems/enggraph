@@ -534,3 +534,116 @@ def test_the_budget_holds_in_a_partial_packet(
         Deadline(60),
     )
     assert packet["budget"]["used"] <= 200
+
+
+def hit(node_id: str, kind: str, path: str | None) -> dict[str, Any]:
+    """One search entry of the packet, as build_context holds it."""
+    return {
+        "project": "alpha",
+        "id": node_id,
+        "name": node_id.rpartition("::")[2].split("@")[0] or node_id,
+        "type": kind,
+        "file_path": path,
+        "origin": "search",
+    }
+
+
+def test_a_method_hit_is_followed_by_its_callers_and_its_impact() -> None:
+    """The bare name and its file, so the symbol tools resolve one node."""
+    entries = [hit("src/a/b.py::.run()@L3", "method", "src/a/b.py")]
+    calls = context.follow_ups(
+        "q", "alpha", None, "source", 12000, entries, False, None
+    )
+    assert [call["tool"] for call in calls] == ["find_callers", "impact_analysis"]
+    assert calls[0]["arguments"] == {
+        "symbol": "run",
+        "file_path": "src/a/b.py",
+        "project": "alpha",
+    }
+
+
+def test_a_class_hit_is_followed_by_its_impact_alone() -> None:
+    """Callers of a class are only mentions, so they are not offered."""
+    entries = [hit("src/a/b.py::Job@L3", "class", "src/a/b.py")]
+    calls = context.follow_ups(
+        "q", "alpha", None, "source", 12000, entries, False, None
+    )
+    assert [call["tool"] for call in calls] == ["impact_analysis"]
+
+
+def test_a_summary_packet_is_followed_by_its_directory_and_the_source() -> None:
+    """A file hit leads to the directory holding it, the root as ./."""
+    entries = [hit("README.md", "file", "README.md")]
+    calls = context.follow_ups(
+        "q", "alpha", None, "summary", 12000, entries, False, None
+    )
+    assert calls[0] == {
+        "tool": "get_overview",
+        "arguments": {"path": "./", "project": "alpha"},
+        "why": "what ./ holds, a level at a time",
+    }
+    assert calls[1]["arguments"]["detail"] == "source"
+
+
+def test_no_more_than_three_calls_are_named() -> None:
+    """A symbol hit in a cut summary packet still names three."""
+    entries = [hit("src/a/b.py::.run()@L3", "method", "src/a/b.py")]
+    calls = context.follow_ups(
+        "q", "alpha", None, "summary", 12000, entries, True, "hop1"
+    )
+    assert len(calls) == context.MAX_FOLLOW_UPS
+    assert calls[0]["tool"] == "get_context"
+    assert calls[0]["arguments"]["include_chunks"] is False
+
+
+def test_a_truncated_packet_is_followed_by_a_larger_budget_up_to_the_cap() -> None:
+    """Twice the budget, never past the largest one allowed."""
+    entries = [hit("README.md", "file", "README.md")]
+    calls = context.follow_ups("q", None, None, "source", 40000, entries, True, None)
+    assert calls[-1]["arguments"] == {
+        "query": "q",
+        "project": "*",
+        "detail": "source",
+        "token_budget": context.MAX_TOKEN_BUDGET,
+    }
+    full = context.follow_ups(
+        "q", None, None, "source", context.MAX_TOKEN_BUDGET, entries, True, None
+    )
+    assert full == []
+
+
+def test_a_packet_names_its_follow_ups_within_its_budget(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """They are charged like any entry, and left out when they do not fit."""
+    Stage(monkeypatch)
+    packet = build(Deadline(60), detail="summary")
+    assert [call["tool"] for call in packet["follow_up"]] == [
+        "get_overview",
+        "get_context",
+    ]
+    assert list(packet).index("follow_up") == list(packet).index("knowledge") + 1
+    tight = context.build_context(
+        "q",
+        "alpha",
+        None,
+        3,
+        200,
+        dict(DEFAULT_EXPAND),
+        True,
+        True,
+        "summary",
+        Deadline(60),
+    )
+    assert tight["budget"]["used"] <= 200
+
+
+def test_a_search_out_of_time_names_the_same_question_again(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The one call that can help an empty packet."""
+    Stage(monkeypatch)
+    monkeypatch.setattr(context, "hybrid_search", raising("search"))
+    packet = build(Deadline(60))
+    assert [call["tool"] for call in packet["follow_up"]] == ["get_context"]
+    assert packet["budget"]["used"] > 0

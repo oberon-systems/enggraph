@@ -82,6 +82,11 @@ TEST_PATH = re.compile(
 )
 NAMES_CODE = re.compile(r"[\w-]+/[\w.-]+|\w\(\)", re.ASCII)
 LINE_IN_ID = re.compile(r"@L([0-9]+)\Z")
+LEADING_DOTS = re.compile(r"\A\.+")
+
+# The next calls a packet names, after its knowledge and before its links.
+MAX_FOLLOW_UPS = 3
+SYMBOL_TYPES = {"function", "method", "class"}
 
 Entry = dict[str, Any]
 Candidate = dict[str, Any]
@@ -475,7 +480,9 @@ def build_context(
         )
     except DeadlineHit as hit:
         watch.lap("sql")
-        return cut_packet(query, detail, token_budget, deadline, hit.stage, watch)
+        return cut_packet(
+            query, named, kind, detail, token_budget, deadline, hit.stage, watch
+        )
     cut_at: str | None = "snippets" if deadline.expired() else None
     ranked = rerank(found["rows"], query, seeds, rerank_enabled)
     watch.lap("rerank")
@@ -684,6 +691,17 @@ def build_context(
         knowledge.append(item)
     watch.lap("knowledge")
 
+    follow_up: list[dict[str, Any]] = []
+    for call in follow_ups(
+        query, named, kind, detail, token_budget, entries, packed["truncated"], cut_at
+    ):
+        price = estimate_tokens(jsjson.dumps(call))
+        if spent + price > token_budget:
+            links_cut = True
+            break
+        spent += price
+        follow_up.append(call)
+
     # A relation to something the budget left out explains nothing, so the
     # links are cut to the entries that survived, and then to what is left.
     kept = {(entry.get("project") or "", entry["id"]) for entry in entries}
@@ -775,9 +793,11 @@ def build_context(
         "budget": {"limit": token_budget, "used": spent, "truncated": truncated},
         "entries": entries,
         "knowledge": knowledge,
-        "relationships": links,
-        "notes": notes,
     }
+    if follow_up:
+        packet["follow_up"] = follow_up
+    packet["relationships"] = links
+    packet["notes"] = notes
     if cut_at is not None:
         packet["partial"] = True
         packet["cut_at"] = cut_at
@@ -786,6 +806,8 @@ def build_context(
 
 def cut_packet(
     query: str,
+    named: str | None,
+    kind: str | None,
     detail: str,
     token_budget: int,
     deadline: Deadline,
@@ -794,15 +816,151 @@ def cut_packet(
 ) -> dict[str, Any]:
     """Answer a call whose search ran out of time with an empty packet."""
     LOG.info("get_context total=%dms %s cut_at=%s", watch.total(), watch.line(), stage)
-    return {
+    retry = follow_ups(query, named, kind, detail, token_budget, [], False, stage)
+    price = estimate_tokens(jsjson.dumps(retry))
+    packet: dict[str, Any] = {
         "query": query,
         "detail": detail,
         "projects": [],
-        "budget": {"limit": token_budget, "used": 0, "truncated": False},
+        "budget": {
+            "limit": token_budget,
+            "used": price if price <= token_budget else 0,
+            "truncated": False,
+        },
         "entries": [],
         "knowledge": [],
-        "relationships": [],
-        "notes": [deadline.note(stage, "no search answered in time")],
-        "partial": True,
-        "cut_at": stage,
     }
+    if price <= token_budget:
+        packet["follow_up"] = retry
+    packet["relationships"] = []
+    packet["notes"] = [deadline.note(stage, "no search answered in time")]
+    packet["partial"] = True
+    packet["cut_at"] = stage
+    return packet
+
+
+def scope_arguments(named: str | None, kind: str | None) -> dict[str, str]:
+    """Name the scope of this call the way the tools take it."""
+    if named is not None:
+        return {"project": named}
+    if kind is not None:
+        return {"project_type": kind}
+    return {"project": "*"}
+
+
+def project_of(entry: Entry, scope: dict[str, str]) -> dict[str, str]:
+    """Name the one project an entry is in, for a tool that reads one."""
+    if entry.get("project"):
+        return {"project": entry["project"]}
+    if scope.get("project", "*") != "*":
+        return {"project": scope["project"]}
+    return {}
+
+
+def directory_of(entry: Entry) -> str | None:
+    """Return the directory node that holds an entry, the root as "./"."""
+    if entry["type"] == "directory":
+        return str(entry["id"])
+    path = entry.get("file_path")
+    if not path:
+        return None
+    parent = str(path).rpartition("/")[0]
+    return f"{parent}/" if parent else "./"
+
+
+def follow_ups(
+    query: str,
+    named: str | None,
+    kind: str | None,
+    detail: str,
+    token_budget: int,
+    entries: list[Entry],
+    truncated: bool,
+    cut_at: str | None,
+) -> list[dict[str, Any]]:
+    """Name the calls that carry on from a packet, most needed first.
+
+    A cut packet is asked again first; then the best symbol hit, the
+    directory of a summary packet's best hit, and a larger budget.
+    """
+    scope = scope_arguments(named, kind)
+    calls: list[dict[str, Any]] = []
+    if cut_at is not None:
+        again: dict[str, Any] = {
+            "query": query,
+            **scope,
+            "detail": detail,
+            "token_budget": token_budget,
+        }
+        if cut_at.startswith(("hop", "chunks")):
+            again["include_chunks"] = False
+        calls.append(
+            {
+                "tool": "get_context",
+                "arguments": again,
+                "why": f"cut at {cut_at}: the same question again, as the reads "
+                "already done are usually cached by then",
+            }
+        )
+    hits = [entry for entry in entries if entry["origin"] == "search"]
+    symbol = next(
+        (
+            entry
+            for entry in hits
+            if entry["type"] in SYMBOL_TYPES and entry.get("file_path")
+        ),
+        None,
+    )
+    if symbol is not None:
+        name = LEADING_DOTS.sub("", str(symbol["name"])).removesuffix("()")
+        where = {
+            "symbol": name,
+            "file_path": symbol["file_path"],
+            **project_of(symbol, scope),
+        }
+        if symbol["type"] != "class":
+            calls.append(
+                {
+                    "tool": "find_callers",
+                    "arguments": where,
+                    "why": f"who calls {name}, the best symbol hit",
+                }
+            )
+        calls.append(
+            {
+                "tool": "impact_analysis",
+                "arguments": dict(where),
+                "why": f"what a change to {name} reaches",
+            }
+        )
+    if detail == "summary" and hits:
+        path = directory_of(hits[0])
+        if path is not None:
+            calls.append(
+                {
+                    "tool": "get_overview",
+                    "arguments": {"path": path, **project_of(hits[0], scope)},
+                    "why": f"what {path} holds, a level at a time",
+                }
+            )
+        calls.append(
+            {
+                "tool": "get_context",
+                "arguments": {"query": query, **scope, "detail": "source"},
+                "why": "the code itself rather than the summaries",
+            }
+        )
+    if truncated and cut_at is None and token_budget < MAX_TOKEN_BUDGET:
+        calls.append(
+            {
+                "tool": "get_context",
+                "arguments": {
+                    "query": query,
+                    **scope,
+                    "detail": detail,
+                    "token_budget": min(token_budget * 2, MAX_TOKEN_BUDGET),
+                },
+                "why": "the budget left entries out",
+            }
+        )
+    return calls[:MAX_FOLLOW_UPS]

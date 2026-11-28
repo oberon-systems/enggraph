@@ -75,6 +75,9 @@ session that never writes to it loses everything worked out here.
   into callers, tests, callees and imports, and answers within a token budget,
   each entry saying why it is there. The tools above stay for precise
   navigation once the packet has named the place.
+- A packet with `partial: true` ran out of time at `cut_at` and is still an
+  answer: use what it holds, then make the calls its `follow_up` names before
+  reaching for Read or Grep.
 - A question about how a codebase or a part of it is organised starts at
   `get_overview`: the summary tree from the repository (`./`) down through
   directories (ids end in a slash) to files and symbols. Drill down one
