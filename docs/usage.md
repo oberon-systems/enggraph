@@ -137,8 +137,9 @@ that only the vector half did.
 
 The combined list is then reranked: a node whose name is a word of the query,
 a path that shares words with it, and code rather than a documentation heading
-move up. `rerank: false` returns the combined order untouched, which is how a
-ranking is compared against it.
+move up. So does a directory holding files of the strongest rows, where
+directories are searched. `rerank: false` returns the combined order
+untouched, which is how a ranking is compared against it.
 
 The vector half needs the files embedded. Nothing is embedded until embedding
 is switched on for the project in the dashboard settings, and until then

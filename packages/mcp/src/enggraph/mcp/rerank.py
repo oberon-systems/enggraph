@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+import os
 import re
 from typing import Any
 
@@ -20,6 +21,12 @@ POOL_LINK_BONUS = 0.05
 POOL_LINK_CAP = 3
 DEGREE_BONUS = 0.03
 DEGREE_CAP = 3
+HELD_FILE_BONUS = 0.05
+HELD_FILE_CAP = 2
+# Only these many of a project's best fused rows lend weight to a directory.
+STRONG_DEPTH = 20
+GRAPH_SWITCH = "MCP_GRAPH_RANK"
+GRAPH_OFF = {"0", "false", "off", "no"}
 PROSE_PENALTY = -0.25
 EXTERNAL_PENALTY = -0.5
 VENDOR_PENALTY = -0.5
@@ -62,6 +69,11 @@ CAMEL = re.compile(r"([a-z0-9])([A-Z])")
 NOT_WORD = re.compile(r"[^A-Za-z0-9]+")
 EXTENSION = re.compile(r"\.[A-Za-z0-9]+\Z")
 TEST_FILE = re.compile(r"^test_|_test\.|\.(test|spec)\.[A-Za-z0-9]+\Z|^tests?\.rs\Z")
+
+
+def graph_enabled() -> bool:
+    """Say whether directories are credited; it is read on every call."""
+    return os.environ.get(GRAPH_SWITCH, "").strip().lower() not in GRAPH_OFF
 
 
 def keep(word: str) -> bool:
@@ -141,8 +153,35 @@ def pool_links(rows: list[Row]) -> list[int]:
     return links
 
 
+def held_files(rows: list[Row]) -> list[int]:
+    """Count, per directory, the files of its project's strong rows it holds."""
+    if not any(row["type"] == "directory" for row in rows):
+        return [0] * len(rows)
+    by_project: dict[str, list[Row]] = {}
+    for row in rows:
+        by_project.setdefault(row["project"], []).append(row)
+    files: dict[str, set[str]] = {}
+    for project, mine in by_project.items():
+        best = sorted(mine, key=lambda row: (-row["rrf"], row["id"]))
+        files[project] = {
+            row["file_path"]
+            for row in best[:STRONG_DEPTH]
+            if row["file_path"] is not None and not is_weak(row)
+        }
+    return [
+        sum(path.startswith(row["id"]) for path in files[row["project"]])
+        if row["type"] == "directory"
+        else 0
+        for row in rows
+    ]
+
+
 def bonus(
-    row: Row, links: int, query_identifiers: dict[str, bool], query_words: list[str]
+    row: Row,
+    links: int,
+    query_identifiers: dict[str, bool],
+    query_words: list[str],
+    held: int = 0,
 ) -> float:
     """Return what a row gains or loses on top of its fused rank."""
     units = 0.0
@@ -181,6 +220,7 @@ def bonus(
 
     units += min(links, POOL_LINK_CAP) * POOL_LINK_BONUS
     units += min(math.log1p(row["in_degree"]), DEGREE_CAP) * DEGREE_BONUS
+    units += min(held, HELD_FILE_CAP) * HELD_FILE_BONUS
 
     return units * UNIT
 
@@ -196,13 +236,14 @@ def rerank(
     query_identifiers = identifiers(query)
     query_words = subwords(query)
     links = pool_links(rows)
+    held = held_files(rows) if enabled and graph_enabled() else [0] * len(rows)
 
     scored = [
         {
             "row": row,
             "score": row["rrf"]
             + (
-                bonus(row, links[index], query_identifiers, query_words)
+                bonus(row, links[index], query_identifiers, query_words, held[index])
                 if enabled
                 else 0
             ),

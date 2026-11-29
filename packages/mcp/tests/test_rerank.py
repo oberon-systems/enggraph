@@ -6,7 +6,8 @@ from typing import Any
 
 import pytest
 
-from enggraph.mcp.rerank import is_test, rerank
+from enggraph.mcp import rerank as reranking
+from enggraph.mcp.rerank import graph_enabled, is_test, rerank
 
 
 def row(node_id: str, **fields: Any) -> dict[str, Any]:  # noqa: ANN401
@@ -174,3 +175,87 @@ def test_ties_break_by_id_and_the_list_is_cut_to_the_limit() -> None:
     """The same question gives the same list."""
     rows = [row("c"), row("a"), row("b")]
     assert ids(rerank(rows, "x", 2, True)) == ["a", "b"]
+
+
+def directories() -> list[dict[str, Any]]:
+    """Two files of one directory found, beside a directory holding neither."""
+    return [
+        row("src/pay/service.ts", file_path="src/pay/service.ts", rrf=1 / 61),
+        row("src/pay/gateway.ts", file_path="src/pay/gateway.ts", rrf=1 / 62),
+        row("src/pay/", type="directory", rrf=1 / 63),
+        row("src/other/", type="directory", rrf=1 / 63),
+    ]
+
+
+def test_a_directory_holding_strong_rows_moves_up(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """An overview wants the directory, not the best file in it."""
+    monkeypatch.delenv(reranking.GRAPH_SWITCH, raising=False)
+    rows = directories()
+    assert reranking.held_files(rows) == [0, 0, 2, 0]
+    scored = {item["row"]["id"]: item["score"] for item in rerank(rows, "x", 10, True)}
+    assert scored["src/pay/"] > scored["src/other/"]
+
+
+def test_with_the_switch_off_no_directory_is_credited(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Off is the order from before."""
+    monkeypatch.setenv(reranking.GRAPH_SWITCH, "0")
+    rows = directories()
+    scored = {item["row"]["id"]: item["score"] for item in rerank(rows, "x", 10, True)}
+    assert scored["src/pay/"] == scored["src/other/"]
+
+
+def test_a_directory_counts_a_file_once_and_only_its_own_projects() -> None:
+    """Two symbols of one file are one file; a heading or beta's file is none."""
+    rows = [
+        row("a/x.py::f", file_path="a/x.py"),
+        row("a/x.py::g", file_path="a/x.py"),
+        row("a/README.md::h", file_path="a/README.md", type="heading"),
+        row("a/y.py", project="beta", file_path="a/y.py"),
+        row("a/", type="directory"),
+    ]
+    assert reranking.held_files(rows) == [0, 0, 0, 0, 1]
+
+
+def test_only_the_strongest_rows_lend_a_directory_weight() -> None:
+    """A file in the tail of the pool is not worth a bonus."""
+    depth = reranking.STRONG_DEPTH
+    head = [row(f"h{n:02}", rrf=1 / (61 + n)) for n in range(depth)]
+    tail = row("a/x.py", file_path="a/x.py", rrf=1 / 200)
+    held = reranking.held_files([*head, tail, row("a/", type="directory", rrf=1 / 300)])
+    assert held[-1] == 0
+
+
+def test_the_directory_bonus_stops_at_its_cap() -> None:
+    """A directory of everything gains no more than one holding the cap."""
+    cap = reranking.HELD_FILE_CAP
+    item = row("a/", type="directory")
+    assert reranking.bonus(item, 0, {}, [], cap + 4) == reranking.bonus(
+        item, 0, {}, [], cap
+    )
+
+
+@pytest.mark.parametrize(
+    ("value", "expected"),
+    [
+        (None, True),
+        ("1", True),
+        ("on", True),
+        ("0", False),
+        ("off", False),
+        (" False ", False),
+        ("no", False),
+    ],
+)
+def test_the_graph_switch_is_read_on_every_call(
+    monkeypatch: pytest.MonkeyPatch, value: str | None, expected: bool
+) -> None:
+    """Unset means on; only an explicit off turns the graph signals off."""
+    if value is None:
+        monkeypatch.delenv(reranking.GRAPH_SWITCH, raising=False)
+    else:
+        monkeypatch.setenv(reranking.GRAPH_SWITCH, value)
+    assert graph_enabled() is expected
