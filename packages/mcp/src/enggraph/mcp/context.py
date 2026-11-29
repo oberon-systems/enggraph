@@ -3,13 +3,20 @@
 from __future__ import annotations
 
 import logging
+import math
 import re
 from typing import Any
 
 from enggraph.core import db, jsjson
 from enggraph.mcp.deadline import Deadline, DeadlineHit, Stopwatch, bounded_query
 from enggraph.mcp.knowledge import knowledge_for
-from enggraph.mcp.rerank import identifiers, rerank
+from enggraph.mcp.rerank import (
+    TEST_WORDS,
+    bare_name,
+    graph_enabled,
+    identifiers,
+    rerank,
+)
 from enggraph.mcp.search import hybrid_search, semantic_note
 from enggraph.mcp.worker import read_ranges
 
@@ -88,8 +95,18 @@ LEADING_DOTS = re.compile(r"\A\.+")
 MAX_FOLLOW_UPS = 3
 SYMBOL_TYPES = {"function", "method", "class"}
 
+# An import ties a caller less than a call does.
+IMPORT_SHARE = 0.5
+CALLER_WORDS = set(
+    "affect affected affects break breaks call called caller callers calls "
+    "depend dependents depends impact invoke invoked invokes reference "
+    "referenced references use used user users uses using".split()
+)
+QUERY_WORD = re.compile(r"[a-z]+")
+
 Entry = dict[str, Any]
 Candidate = dict[str, Any]
+Key = tuple[str, str]
 
 
 def estimate_tokens(text: str) -> int:
@@ -328,6 +345,7 @@ def seed_candidate(row: db.Row, score: float, seed_order: int) -> Candidate:
     return {
         "key": (row["project"], row["id"]),
         "tier": None,
+        "score": score,
         "chunk": row["snippet"],
         "seedOrder": seed_order,
         "place": 0,
@@ -347,6 +365,78 @@ def seed_candidate(row: db.Row, score: float, seed_order: int) -> Candidate:
             "summary_source": row.get("summary_source"),
         },
     }
+
+
+def asked_about(query: str, seeds: list[Candidate]) -> tuple[str | None, set[Key]]:
+    """Return the tier a question is about, and the hits that lift it.
+
+    Words like `call` and `use` have other meanings, so only a question that
+    names a symbol among the hits is about its callers. The hits in that
+    symbol's file lift them.
+    """
+    words = set(QUERY_WORD.findall(query.lower()))
+    if words & TEST_WORDS:
+        return "test", {seed["key"] for seed in seeds}
+    if not words & CALLER_WORDS:
+        return None, set()
+    named = identifiers(query)
+    files = {
+        (seed["key"][0], seed["entry"]["file_path"])
+        for seed in seeds
+        if seed["entry"]["type"] in SYMBOL_TYPES
+        and bare_name(seed["entry"]["name"]) in named
+    }
+    if not files:
+        return None, set()
+    return "caller", {
+        seed["key"]
+        for seed in seeds
+        if (seed["key"][0], seed["entry"]["file_path"]) in files
+    }
+
+
+def lifts(
+    ties: dict[Key, dict[Key, float]], scores: dict[Key, float]
+) -> dict[Key, float]:
+    """Return what each neighbour gains from the hits it is tied to.
+
+    The more neighbours a hit has, the less it passes on to each, so a hub
+    lifts none of them far.
+    """
+    gained: dict[Key, float] = {}
+    for seed, tied in ties.items():
+        passed = scores[seed] / math.sqrt(len(tied))
+        for key, share in tied.items():
+            gained[key] = gained.get(key, 0) + passed * share
+    return gained
+
+
+def joined(
+    seeds: list[Candidate], expanded: list[Candidate], gained: dict[Key, float]
+) -> list[Candidate]:
+    """Put the hits, and the neighbours that outrank one of them, in one order.
+
+    Projects stay interleaved, as the search put them.
+    """
+    total = {seed["key"]: seed["score"] + gained.get(seed["key"], 0) for seed in seeds}
+    least: dict[str, float] = {}
+    for (project, _), score in total.items():
+        least[project] = min(score, least.get(project, math.inf))
+    rivals = [
+        one
+        for one in expanded
+        if gained.get(one["key"], 0) > least.get(one["key"][0], math.inf)
+    ]
+    total.update({one["key"]: gained[one["key"]] for one in rivals})
+    ranked = sorted([*seeds, *rivals], key=lambda one: -total[one["key"]])
+    seen: dict[str, int] = {}
+    placed = []
+    for one in ranked:
+        project = one["key"][0]
+        seen[project] = seen.get(project, 0) + 1
+        placed.append((seen[project], one))
+    placed.sort(key=lambda pair: pair[0])
+    return [one for _, one in placed]
 
 
 def overlaps(kept: list[Entry], entry: Entry) -> bool:
@@ -380,18 +470,41 @@ def assemble(
     include_chunks: bool,
     tier_order: list[str] | None = None,
     upgrade_chunks: bool = True,
+    gained: dict[Key, float] | None = None,
 ) -> dict[str, Any]:
     """Fill the budget: the search hits first, then the tiers in order.
 
     An expanded node brings its summary; its chunk is an upgrade spent only
-    once everything that fits has been placed.
+    once everything that fits has been placed. A neighbour that `gained` more
+    than a hit scores comes before it.
     """
     entries: list[Entry] = []
     upgradable: list[Candidate] = []
     used = 0
     truncated = False
+    first = joined(seeds, expanded, gained) if gained else seeds
+    hits = [seed["entry"] for seed in seeds]
+    lifted = {one["key"] for one in first if one["tier"] is not None}
 
-    for candidate in seeds:
+    def add(candidate: Candidate) -> None:
+        nonlocal used, truncated
+        if overlaps(entries, candidate["entry"]) or (
+            lifted and overlaps(hits, candidate["entry"])
+        ):
+            return
+        price = cost(candidate["entry"])
+        if used + price > budget:
+            truncated = True
+            return
+        used += price
+        entries.append(candidate["entry"])
+        if include_chunks and upgrade_chunks and candidate["chunk"] is not None:
+            upgradable.append(candidate)
+
+    for candidate in first:
+        if candidate["tier"] is not None:
+            add(candidate)
+            continue
         entry = dict(candidate["entry"])
         if include_chunks and candidate["chunk"] is not None:
             entry["chunk"] = candidate["chunk"]
@@ -414,16 +527,8 @@ def assemble(
             key=lambda one: (one["place"], one["seedOrder"], one["entry"]["id"]),
         )
         for candidate in in_tier:
-            if overlaps(entries, candidate["entry"]):
-                continue
-            price = cost(candidate["entry"])
-            if used + price > budget:
-                truncated = True
-                continue
-            used += price
-            entries.append(candidate["entry"])
-            if include_chunks and upgrade_chunks and candidate["chunk"] is not None:
-                upgradable.append(candidate)
+            if candidate["key"] not in lifted:
+                add(candidate)
 
     for candidate in upgradable:
         entry = next(
@@ -510,6 +615,10 @@ def build_context(
     ]
     reached: dict[tuple[str, str], str] = {}
     chunk_reads = 0
+    asked, sources = (
+        asked_about(query, seed_list) if graph_enabled() else (None, set[Key]())
+    )
+    ties: dict[Key, dict[Key, float]] = {}
 
     hop = 1
     while hop <= MAX_HOPS and frontier and cut_at is None:
@@ -534,6 +643,12 @@ def build_context(
             if tier == "container" and row["type"] == "directory":
                 continue
             seed_key = (row["project"], row["seed_id"])
+            if hop == 1 and tier == asked and seed_key in sources:
+                # A test is tied to what it covers by the import alone.
+                whole = tier == "test" or row["relation_type"] not in IMPORT_RELATIONS
+                tied = ties.setdefault(seed_key, {})
+                node = (row["project"], row["node_id"])
+                tied[node] = max(tied.get(node, 0), 1.0 if whole else IMPORT_SHARE)
             # A second hop stays in the tier that reached it: the caller of a
             # caller is still what calls this code, an import of a caller is not.
             if hop > 1 and reached.get(seed_key) != tier:
@@ -651,6 +766,7 @@ def build_context(
     # A slice of the budget is held back for the links: a packet of entries
     # that never says how they connect is half an answer.
     reserve = token_budget // 8
+    scores = {seed["key"]: seed["score"] for seed in seed_list}
     packed = assemble(
         seed_list,
         expanded,
@@ -658,6 +774,7 @@ def build_context(
         include_chunks,
         SUMMARY_TIER_ORDER if detail == "summary" else TIER_ORDER,
         detail == "source",
+        lifts(ties, scores),
     )
     entries: list[Entry] = packed["entries"]
     watch.lap("assemble")
@@ -667,10 +784,14 @@ def build_context(
     spent: int = packed["used"]
     links_cut = False
     knowledge: list[dict[str, Any]] = []
+    # Both keep the order of the search, whatever the graph moved.
+    found_entries = [entry for entry in entries if entry["origin"] == "search"]
+    if ties:
+        found_entries.sort(key=lambda one: order[(one["project"], one["id"])])
     hits = [
         {"project": entry["project"], "node_id": entry["id"]}
-        for entry in entries
-        if entry["origin"] == "search" and entry.get("project")
+        for entry in found_entries
+        if entry.get("project")
     ]
     if cut_at is None and deadline.expired():
         cut_at = "knowledge"
@@ -695,7 +816,14 @@ def build_context(
 
     follow_up: list[dict[str, Any]] = []
     for call in follow_ups(
-        query, named, kind, detail, token_budget, entries, packed["truncated"], cut_at
+        query,
+        named,
+        kind,
+        detail,
+        token_budget,
+        found_entries,
+        packed["truncated"],
+        cut_at,
     ):
         price = estimate_tokens(jsjson.dumps(call))
         if spent + price > token_budget:

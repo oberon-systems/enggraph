@@ -11,6 +11,7 @@ from enggraph.mcp import context
 from enggraph.mcp.context import (
     DEFAULT_EXPAND,
     SUMMARY_TIER_ORDER,
+    asked_about,
     assemble,
     cap_for,
     classify,
@@ -18,6 +19,8 @@ from enggraph.mcp.context import (
     is_importer,
     is_test_hit,
     is_test_path,
+    joined,
+    lifts,
     line_from_id,
     overlaps,
     resolve_detail,
@@ -212,6 +215,89 @@ def test_seeds_are_interleaved_within_a_tier_by_place() -> None:
         candidate("s0p0", "caller", seed_order=0, place=0),
     ]
     assert ids(assemble([], expanded, 10000, False)) == ["s0p0", "s1p0", "s0p1"]
+
+
+def scored_hit(
+    node_id: str,
+    score: float,
+    project: str = "alpha",
+    **fields: Any,  # noqa: ANN401
+) -> dict[str, Any]:
+    """One search hit with its score."""
+    one = candidate(node_id, None, **fields)
+    return {**one, "key": (project, node_id), "score": score}
+
+
+HITS = [
+    scored_hit("a.py::run", 0.03, name="run()", file_path="a.py"),
+    scored_hit("a.py", 0.02, type="file", name="a.py", file_path="a.py"),
+    scored_hit("b.py", 0.01, type="file", name="b.py", file_path="b.py"),
+]
+
+
+@pytest.mark.parametrize(
+    ("query", "tier", "sources"),
+    [
+        ("Which tests cover payments?", "test", {"a.py::run", "a.py", "b.py"}),
+        ("Who calls run?", "caller", {"a.py::run", "a.py"}),
+        ("Which HTTP calls go to the gateway?", None, set()),
+        ("How does run work?", None, set()),
+    ],
+)
+def test_what_a_question_is_about_is_read_from_its_words_and_the_hits(
+    query: str, tier: str | None, sources: set[str]
+) -> None:
+    """A word like `calls` needs a symbol named among the hits."""
+    asked, lifting = asked_about(query, HITS)
+    assert asked == tier
+    assert lifting == {("alpha", one) for one in sources}
+
+
+def test_a_hit_passes_less_to_each_neighbour_the_more_it_has() -> None:
+    """What several hits pass on adds up, and an import counts for its share."""
+    hub, small = ("alpha", "hub"), ("alpha", "small")
+    ties = {
+        hub: {("alpha", name): 1.0 for name in "abcd"},
+        small: {("alpha", "a"): 0.5},
+    }
+    gained = lifts(ties, {hub: 0.04, small: 0.02})
+    assert gained[("alpha", "b")] == pytest.approx(0.02)
+    assert gained[("alpha", "a")] == pytest.approx(0.03)
+
+
+def test_a_neighbour_outranks_a_weak_hit_and_no_other() -> None:
+    """One that outranks no hit stays in its tier."""
+    expanded = [candidate("strong", "test"), candidate("weak", "test")]
+    gained = {("alpha", "strong"): 0.015, ("alpha", "weak"): 0.005}
+    order = [one["key"][1] for one in joined(HITS, expanded, gained)]
+    assert order == ["a.py::run", "a.py", "strong", "b.py"]
+    packed = assemble(HITS, expanded, 10000, False, gained=gained)
+    assert ids(packed) == [*order, "weak"]
+
+
+def test_a_lifted_neighbour_leaves_the_projects_interleaved() -> None:
+    """Each project's best comes before any project's second."""
+    hits = [
+        scored_hit("a1", 0.03),
+        scored_hit("b1", 0.01, project="beta"),
+        scored_hit("a2", 0.02),
+        scored_hit("b2", 0.005, project="beta"),
+    ]
+    lifted = candidate("a3", "caller")
+    order = joined(hits, [lifted], {("alpha", "a3"): 0.025})
+    assert [one["key"][1] for one in order] == ["a1", "b1", "a3", "b2", "a2"]
+
+
+def test_a_lifted_neighbour_inside_a_hit_is_still_dropped() -> None:
+    """Coming before the hit does not save it."""
+    lines = {"file_path": "a.py", "start_line": 1, "end_line": 50}
+    inner = {"file_path": "a.py", "start_line": 5, "end_line": 9}
+    expanded = [candidate("inner", "caller", **inner)]
+    gained = {("alpha", "inner"): 0.05}
+    packed = assemble(
+        [scored_hit("whole", 0.01, **lines)], expanded, 10000, False, gained=gained
+    )
+    assert ids(packed) == ["whole"]
 
 
 def test_an_expanded_entry_inside_a_kept_range_is_dropped() -> None:
@@ -657,3 +743,45 @@ def test_a_given_watch_is_the_one_lapped(monkeypatch: pytest.MonkeyPatch) -> Non
         "q", "alpha", None, 3, 60000, dict(DEFAULT_EXPAND), True, True, watch=watch
     )
     assert {"rerank", "hop1", "assemble"} <= set(watch.spent)
+
+
+@pytest.mark.parametrize("switch", ["1", "0"])
+def test_the_switch_decides_whether_the_graph_orders_a_packet(
+    monkeypatch: pytest.MonkeyPatch, switch: str
+) -> None:
+    """Off, every hit comes first; what is asked next is the same either way."""
+    Stage(monkeypatch)
+    monkeypatch.setenv("MCP_GRAPH_RANK", switch)
+
+    def rows(frontier: list[dict[str, str]], *rest: object) -> list[Any]:
+        first = neighbour_rows(frontier[:1])[0]
+        test = {**first, "node_id": "tests/test_a.py", "file_path": "tests/test_a.py"}
+        return [{**test, "relation_type": "imports", "direction": "incoming"}]
+
+    scores = iter([0.03, 0.01, 0.005])
+    monkeypatch.setattr(
+        context,
+        "rerank",
+        lambda found, *args: [{"row": row, "score": next(scores)} for row in found],
+    )
+    monkeypatch.setattr(context, "fetch_neighbours", rows)
+    packet = context.build_context(
+        "which tests", "alpha", None, 3, 60000, dict(DEFAULT_EXPAND), True, True
+    )
+    origins = [one["origin"] for one in packet["entries"]]
+    after = ["search", "expansion", "search", "search"]
+    before = ["search", "search", "search", "expansion"]
+    assert origins == (after if switch == "1" else before)
+    assert (
+        packet["follow_up"][0]["arguments"]
+        == context.follow_ups(
+            "which tests",
+            "alpha",
+            None,
+            packet["detail"],
+            60000,
+            [one for one in packet["entries"] if one["origin"] == "search"],
+            False,
+            None,
+        )[0]["arguments"]
+    )

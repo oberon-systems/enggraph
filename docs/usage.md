@@ -179,6 +179,21 @@ than noise. The result is deduplicated, by node and by overlapping line ranges
 in one file, and cut to `token_budget`, which is spent on the search hits
 first and then on the tiers in that order.
 
+Two kinds of question let the graph change that order:
+
+- **Tests** - the question has `test`, `tests`, `spec` or `specs` in it.
+  Every hit lifts the tests tied to it.
+- **Callers** - the question has a word such as `calls`, `uses` or `breaks`
+  in it and names a function, method or class among the hits. The hits in
+  that symbol's file lift their callers, half as much over an import alone.
+
+A hit passes on its score divided by the square root of the number of its
+tests or callers, so a hub lifts none of them far. A neighbour that gains
+more than the weakest hit of its project scores is placed among the hits.
+Only direct neighbours are lifted, and the words are matched in English only.
+Every other question keeps the order above, and so does every question with
+`MCP_GRAPH_RANK=0`. `search_code` is not affected.
+
 Each seed may keep only so much of a tier, and the bulk tiers - what a file
 defines, what it imports - decay with the rank of the hit that pulled them in.
 A map of the best hit's file is context; the same map of the eighth hit is a

@@ -367,7 +367,7 @@ services:
       DB_STATEMENT_TIMEOUT_MS: ${MCP_QUERY_TIMEOUT_MS:-60000}
       # get_context and search_code answer within this, partially if they must.
       MCP_CONTEXT_DEADLINE_S: ${MCP_CONTEXT_DEADLINE_S:-45}
-      # 0 gives a directory no credit for the files found in it, as before.
+      # 0 turns graph ranking off: no directory credit, hits before neighbours.
       MCP_GRAPH_RANK: ${MCP_GRAPH_RANK:-1}
       PORT: 3000
       # Behind the ingress the Host header carries the gateway's port, not
