@@ -104,7 +104,12 @@ make eval-down
 make eval ARGS=--rerank=false
 make eval ARGS=--update-baseline
 make eval ARGS=--tolerance=0.05
+make eval ARGS=--repeat=5
+make eval ARGS=--ab
 ```
+
+Each query is asked once to warm the caches and then `--repeat` times, 3 by
+default, and the median time of those is what the latency metrics read.
 
 To re-record the baseline in one step - build, a fresh stack, the benchmark
 with `--update-baseline`, and the stack removed:
@@ -128,6 +133,10 @@ packet for every query:
 | `tokens_mean`       | tokens the packet spent                                 |
 | `*_ms_p50`, `p95`   | latency of the search and of the packet                 |
 
+Below the table, `packet stages` gives p50 and p95 of every stage of
+`get_context`: `embed`, `sql`, `snippets`, `rerank`, `hop1`, `chunks1` and
+the rest, as the server logs them.
+
 The results go to `eval/results/<mode>.json`, which git ignores. The mode is
 `lexical` when no embedding server answered and `hybrid` when one did, with
 `-norerank` appended for `--rerank=false`. Each mode has its own baseline in
@@ -147,10 +156,60 @@ before the summary ladder existed.
 ## The baseline gate
 
 The run fails when any quality metric falls more than the tolerance (0.02 by
-default) below the checked-in baseline. Latency and tokens are reported but
-never gated. An improvement does not update the baseline on its own: record
-it on purpose with `--update-baseline` and commit the file with the change
-that earned it.
+default) below the checked-in baseline. Tokens are reported but never gated.
+A latency above the baseline by more than `--time-tolerance` (15 % by
+default) and by more than `--time-floor-ms` (1 ms) both is printed as
+`SLOWER`, but does not fail the run: the baseline was timed on another
+machine. An improvement does not update the baseline on its own: record it
+on purpose with `--update-baseline` and commit the file with the change that
+earned it.
+
+## The graph gate
+
+`--ab` asks every query twice in one run, with `MCP_GRAPH_RANK` off and on,
+and alternates which side goes first so a warm cache favours neither. It
+prints both summaries, their difference and the stages of each side, writes
+`eval/results/<mode>-ab.json`, and fails when the side with the graph:
+
+- loses more than `--tolerance` on a quality metric, zero by default here,
+- is slower on `search_ms` or `context_ms`, at p50 or p95, by more than
+  `--time-tolerance` and `--time-floor-ms` both, or
+- is slower on an overview query by more than the rounds below allow.
+
+The switch reorders overview queries only, too few to move the times of the
+whole suite. Each is timed again in `--rounds` rounds, 300 by default and
+rounded up to a multiple of six. A round asks it with the switch off, on and
+off again as the control, and the six orders are used equally often.
+
+The table gives the median change against off, round by round, with the
+bounds of its 95 % interval, the queries sharing the 5 % between them.
+`rerank_ms` leaves the SQL out, so it shows costs the other times hide. Its
+`low` bound in an `on` row may reach `--rerank-limit-ms`, 0.021 by default: the
+accepted cost of the directory credit, about 0.1 % of a `get_context` call.
+That of `search_ms` and `context_ms` may not be above zero. Anything higher
+fails the run. Only medians are held, and only on overview queries; the other
+calls pay for a check that they found no directory, untimed here. The control is never gated: a control interval that leaves out
+zero may mean a noisy machine. An `on` interval that spans zero shows no
+slowdown, but does not rule out one up to its `high` bound.
+
+A query that got worse while the mean held is listed as `worse`.
+
+Both sides run on the same stack in the same minute, so this is the gate that
+holds the time of a ranking change. The floor is there because the corpus
+answers in about 10 ms, where a fraction of one is noise.
+
+On a live stack, the server logs one line per `get_context` and `search_code`
+call with the time of each stage. `stages.py` reads those lines and prints
+p50, p95 and the maximum of each stage, so a stretch of real calls with
+`MCP_GRAPH_RANK=0` can be laid beside one with it on:
+
+```bash
+docker compose logs --no-color --since 1h mcp-server | .venv/bin/python packages/mcp/eval/stages.py --tool=get_context
+```
+
+Add `--scope=<project>` to read the calls of one project only, and narrow
+`--since` to the stretch one setting of the switch was live. The statements of
+`get_context` and `search_code` are the same either way.
 
 ## Adding a query
 

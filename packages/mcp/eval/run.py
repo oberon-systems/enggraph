@@ -1,18 +1,31 @@
 """Score retrieval over the eval corpus, and gate it against a baseline.
 
     run.py [--rerank=false] [--update-baseline] [--tolerance=0.02]
+           [--repeat=3] [--time-tolerance=0.15] [--time-floor-ms=1] [--ab]
+           [--rounds=300] [--rerank-limit-ms=0.021]
 
 Reads EVAL_DATABASE_URL, asks every query of eval/queries.yaml, and writes
 eval/results/<mode>.json. A quality metric below the baseline by more than
-the tolerance fails the run.
+the tolerance fails the run; a search or packet time above it by more than
+the time tolerance and the floor both is reported. Each query is asked once to
+warm up and then `repeat` times, and its median time is kept.
+
+`--ab` asks every query with MCP_GRAPH_RANK off and on, alternating which goes
+first, and gates the "on" side against the "off" side, quality and time both.
+There the quality tolerance is zero by default. The overview queries, the only
+ones the switch reorders, are then timed in `rounds` rounds of off, on and a
+second off as the control, and any significant slowdown fails the run; only
+the rerank time may grow, by `rerank-limit-ms`.
 """
 
 from __future__ import annotations
 
+import itertools
 import json
 import math
 import os
 import re
+import statistics
 import sys
 import time
 from pathlib import Path
@@ -22,7 +35,8 @@ import yaml
 
 from enggraph.core import db, jsjson
 from enggraph.mcp.context import DEFAULT_EXPAND, DEFAULT_TOKEN_BUDGET, build_context
-from enggraph.mcp.rerank import rerank
+from enggraph.mcp.deadline import Stopwatch
+from enggraph.mcp.rerank import GRAPH_SWITCH, rerank
 from enggraph.mcp.search import hybrid_search
 from enggraph.mcp.symbols import find_symbol, impact_analysis
 
@@ -36,6 +50,12 @@ QUALITY = [
     "context_recall",
     "context_precision",
 ]
+TIMINGS = ["search_ms_p50", "search_ms_p95", "context_ms_p50", "context_ms_p95"]
+PAIRED = ["rerank_ms", "search_ms", "context_ms"]
+SIDES = ("off", "on", "control")
+ALPHA = 0.05
+# The cost of the directory credit that was accepted, the largest median seen.
+RERANK_LIMIT_MS = 0.021
 # The kinds a symbol tool answers, scored through that tool as well as search.
 KIND_TOOL = {"callers": "find_callers", "tests": "find_tests", "impact": "impact"}
 
@@ -49,11 +69,20 @@ def options(argv: list[str]) -> dict[str, Any]:
     def flag(name: str) -> str | None:
         return next((arg for arg in argv if arg.startswith(f"--{name}")), None)
 
-    tolerance = flag("tolerance")
+    def number(name: str, default: float) -> float:
+        given = flag(name)
+        return default if given is None else float(given.split("=", 1)[1])
+
     return {
         "rerank": flag("rerank") != "--rerank=false",
         "update_baseline": flag("update-baseline") is not None,
-        "tolerance": 0.02 if tolerance is None else float(tolerance.split("=")[1]),
+        "tolerance": number("tolerance", 0.02 if flag("ab") is None else 0),
+        "repeat": max(int(number("repeat", 3)), 1),
+        "time_tolerance": number("time-tolerance", 0.15),
+        "time_floor_ms": number("time-floor-ms", 1),
+        "ab": flag("ab") is not None,
+        "rounds": max(int(number("rounds", 300)), 1),
+        "rerank_limit_ms": number("rerank-limit-ms", RERANK_LIMIT_MS),
     }
 
 
@@ -115,18 +144,18 @@ def noise_by(entries: list[dict[str, Any]], expect: list[str]) -> dict[str, int]
     return counts
 
 
-def score(project: str, q: Query, opts: dict[str, Any]) -> tuple[Scored, bool]:
-    """Ask one query of search and of the packet, and score both."""
-    expect = q["expect"]
+def asked(project: str, q: Query, opts: dict[str, Any]) -> dict[str, Any]:
+    """Ask one query once of search and of the packet, timing both."""
     started = time.perf_counter()
     found = hybrid_search(
         project, None, q["query"], SEARCH_LIMIT, q["kind"] == "overview"
     )
+    reranking = time.perf_counter()
     ranked = rerank(found["rows"], q["query"], SEARCH_LIMIT, opts["rerank"])
-    search_ms = (time.perf_counter() - started) * 1000
-    places = [place(item["row"]) for item in ranked]
-    files = list(dict.fromkeys(path for path in places if path is not None))
+    ended = time.perf_counter()
+    search_ms = (ended - started) * 1000
 
+    watch = Stopwatch()
     started = time.perf_counter()
     packet = build_context(
         q["query"],
@@ -139,8 +168,40 @@ def score(project: str, q: Query, opts: dict[str, Any]) -> tuple[Scored, bool]:
         opts["rerank"],
         # The code kinds keep the packet the baselines were recorded against.
         "summary" if q["kind"] == "overview" else "source",
+        watch=watch,
     )
     context_ms = (time.perf_counter() - started) * 1000
+    return {
+        "found": found,
+        "ranked": ranked,
+        "packet": packet,
+        "rerank_ms": (ended - reranking) * 1000,
+        "search_ms": search_ms,
+        "context_ms": context_ms,
+        "stages": dict(watch.spent),
+    }
+
+
+def score(project: str, q: Query, opts: dict[str, Any]) -> tuple[Scored, bool]:
+    """Ask one query of search and of the packet, and score both.
+
+    The first answer only warms the caches; the times kept are the medians of
+    the `repeat` answers after it, and the scores are read from the last one.
+    """
+    expect = q["expect"]
+    asked(project, q, opts)
+    runs = [asked(project, q, opts) for _ in range(opts["repeat"])]
+    last = runs[-1]
+    found, ranked, packet = last["found"], last["ranked"], last["packet"]
+    search_ms = statistics.median(run["search_ms"] for run in runs)
+    context_ms = statistics.median(run["context_ms"] for run in runs)
+    names = dict.fromkeys(stage for run in runs for stage in run["stages"])
+    stages = {
+        stage: statistics.median(run["stages"].get(stage, 0) for run in runs)
+        for stage in names
+    }
+    places = [place(item["row"]) for item in ranked]
+    files = list(dict.fromkeys(path for path in places if path is not None))
     entries = packet["entries"]
     in_packet = [path for path in map(place, entries) if path is not None]
     relevant = [entry for entry in entries if place(entry) in expect]
@@ -160,6 +221,7 @@ def score(project: str, q: Query, opts: dict[str, Any]) -> tuple[Scored, bool]:
             "tokens": packet["budget"]["used"],
             "search_ms": search_ms,
             "context_ms": context_ms,
+            "stages": stages,
             "missed": [path for path in expect if path not in in_packet],
             "noise": noise_by(entries, expect),
         },
@@ -219,6 +281,37 @@ def summarize(rows: list[Scored]) -> dict[str, Any]:
     return out
 
 
+def summarize_stages(rows: list[Scored]) -> dict[str, dict[str, float]]:
+    """Return p50 and p95 of every packet stage, in the order they ran."""
+    names = dict.fromkeys(stage for row in rows for stage in row["stages"])
+    return {
+        stage: {
+            f"p{p}": rounded(
+                percentile([row["stages"].get(stage, 0) for row in rows], p)
+            )
+            for p in (50, 95)
+        }
+        for stage in names
+    }
+
+
+def slowdowns(
+    current: dict[str, Any],
+    reference: dict[str, Any],
+    tolerance: float,
+    floor_ms: float,
+) -> list[str]:
+    """Name every timing above the reference by the tolerance and the floor."""
+    return [
+        f"{key}: {current[key]} ms > {reference[key]} ms "
+        f"+ {tolerance:.0%} and + {floor_ms:g} ms"
+        for key in TIMINGS
+        if key in reference
+        and current[key] > reference[key] * (1 + tolerance)
+        and current[key] - reference[key] > floor_ms
+    ]
+
+
 def regressions(
     current: dict[str, Any], baseline: dict[str, Any], tolerance: float
 ) -> list[str]:
@@ -254,6 +347,175 @@ def written(value: Any) -> str:  # noqa: ANN401
     return jsjson.dumps(value, 2) + "\n"
 
 
+def worsened(off: list[Scored], on: list[Scored]) -> list[str]:
+    """Name every query a quality metric fell on, which a mean can hide."""
+    return [
+        f"{before['id']} {metric}: {rounded(before[metric])} -> "
+        f"{rounded(after[metric])}"
+        for before, after in zip(off, on, strict=True)
+        for metric in QUALITY
+        if after[metric] < before[metric]
+    ]
+
+
+def median_interval(values: list[float], alpha: float) -> tuple[float, float]:
+    """Return the order-statistic confidence interval of the median."""
+    ordered = sorted(values)
+    count = len(ordered)
+    spread = statistics.NormalDist().inv_cdf(1 - alpha / 2) * math.sqrt(count) / 2
+    low = max(math.floor(count / 2 - spread) - 1, 0)
+    high = min(math.ceil(count / 2 + spread), count - 1)
+    return ordered[low], ordered[high]
+
+
+def timed_rounds(
+    project: str, queries: list[Query], opts: dict[str, Any]
+) -> dict[str, list[dict[str, Any]]]:
+    """Time every query off, on and off again, in each order equally often."""
+    orders = list(itertools.permutations(SIDES))
+    rounds = math.ceil(opts["rounds"] / len(orders)) * len(orders)
+    taken: dict[str, list[dict[str, Any]]] = {}
+    for q in queries:
+        for at in range(-len(orders), rounds):
+            spent = {}
+            for side in orders[at % len(orders)]:
+                os.environ[GRAPH_SWITCH] = "1" if side == "on" else "0"
+                answer = asked(project, q, opts)
+                spent[side] = {metric: answer[metric] for metric in PAIRED}
+            if at >= 0:
+                taken.setdefault(q["id"], []).append(spent)
+    return taken
+
+
+def compared(
+    rounds: list[dict[str, Any]], metric: str, side: str, alpha: float
+) -> dict[str, float]:
+    """Compare one side with off, round by round."""
+    off = [taken["off"][metric] for taken in rounds]
+    other = [taken[side][metric] for taken in rounds]
+    changes = [after - before for before, after in zip(off, other, strict=True)]
+    low, high = median_interval(changes, alpha)
+    return {
+        "off_p50": rounded(percentile(off, 50)),
+        "p50": rounded(percentile(other, 50)),
+        "off_p95": rounded(percentile(off, 95)),
+        "p95": rounded(percentile(other, 95)),
+        "change": rounded(statistics.median(changes)),
+        "low": rounded(low),
+        "high": rounded(high),
+    }
+
+
+def paired_gate(
+    taken: dict[str, list[dict[str, Any]]], rerank_limit_ms: float
+) -> tuple[dict[str, dict[str, float]], list[str]]:
+    """Compare on and the control with off, and name what on slowed down.
+
+    The queries share `ALPHA` between them, so more of them raise no more
+    false alarms; all of them together are held to it whole.
+    """
+    groups = {
+        "overview": ([one for rounds in taken.values() for one in rounds], ALPHA),
+        **{name: (rounds, ALPHA / len(taken)) for name, rounds in taken.items()},
+    }
+    rows = {
+        f"{name} {metric} {side}": compared(rounds, metric, side, alpha)
+        for name, (rounds, alpha) in groups.items()
+        for metric in PAIRED
+        for side in SIDES[1:]
+    }
+    slower = [
+        f"{name}: {row['change']:+} ms, at least {row['low']:+} ms"
+        for name, row in rows.items()
+        if name.endswith(" on")
+        and row["low"] > (rerank_limit_ms if " rerank_ms " in name else 0)
+    ]
+    return rows, slower
+
+
+def run_ab(project: str, suite: dict[str, Any], opts: dict[str, Any]) -> int:
+    """Ask every query with the graph switch off and on, and gate on against off."""
+    sides: dict[str, list[Scored]] = {"off": [], "on": []}
+    semantic = False
+    saved = os.environ.get(GRAPH_SWITCH)
+    try:
+        for at, q in enumerate(suite["queries"]):
+            # Alternating which side goes first keeps a warm cache from
+            # favouring one of them.
+            for side in ("off", "on") if at % 2 == 0 else ("on", "off"):
+                os.environ[GRAPH_SWITCH] = "1" if side == "on" else "0"
+                scored, vectors = score(project, q, opts)
+                semantic = semantic or vectors
+                sides[side].append(scored)
+        overview = [q for q in suite["queries"] if q["kind"] == "overview"]
+        taken = timed_rounds(project, overview, opts)
+    finally:
+        if saved is None:
+            os.environ.pop(GRAPH_SWITCH, None)
+        else:
+            os.environ[GRAPH_SWITCH] = saved
+        db.close()
+
+    mode = "hybrid" if semantic else "lexical"
+    if not opts["rerank"]:
+        mode += "-norerank"
+    mode += "-ab"
+    off = summarize(sides["off"])
+    on = summarize(sides["on"])
+    worse = worsened(sides["off"], sides["on"])
+    delta = {key: rounded(on[key] - off[key]) for key in off if key != "queries"}
+    stages = {side: summarize_stages(rows) for side, rows in sides.items()}
+    paired, slower = paired_gate(taken, opts["rerank_limit_ms"])
+
+    latest = EVAL_DIR / "results" / f"{mode}.json"
+    latest.parent.mkdir(parents=True, exist_ok=True)
+    latest.write_text(
+        written(
+            {
+                "mode": mode,
+                "off": off,
+                "on": on,
+                "delta": delta,
+                "worse": worse,
+                "stages": stages,
+                "paired": paired,
+                "queries": sides,
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    print(f"mode {mode}, {len(sides['on'])} queries, repeat {opts['repeat']}")
+    print(table({"off": off, "on": on, "delta": delta}))
+    print("packet stages, ms")
+    names = dict.fromkeys([*stages["off"], *stages["on"]])
+    print(
+        table(
+            {
+                stage: {
+                    f"{side}_{p}": stages[side].get(stage, {}).get(p, "")
+                    for side in ("off", "on")
+                    for p in ("p50", "p95")
+                }
+                for stage in names
+            }
+        )
+    )
+    count = len(next(iter(taken.values()), []))
+    print(f"overview queries against off, {count} rounds each, ms")
+    print(table(paired))
+    for line in worse:
+        print(f"  worse: {line}")
+    failed = [
+        *slower,
+        *regressions(on, off, opts["tolerance"]),
+        *slowdowns(on, off, opts["time_tolerance"], opts["time_floor_ms"]),
+    ]
+    for line in failed:
+        print(f"REGRESSION {line}", file=sys.stderr)
+    return 1 if failed else 0
+
+
 def main() -> int:
     """Run the benchmark."""
     url = os.environ.get("EVAL_DATABASE_URL")
@@ -267,6 +529,8 @@ def main() -> int:
     opts = options(sys.argv[1:])
     suite = yaml.safe_load((EVAL_DIR / "queries.yaml").read_text(encoding="utf-8"))
     project = suite["project"]
+    if opts["ab"]:
+        return run_ab(project, suite, opts)
 
     rows: list[Scored] = []
     tool_rows: list[Scored] = []
@@ -286,6 +550,7 @@ def main() -> int:
     if not opts["rerank"]:
         mode += "-norerank"
     overall = summarize(rows)
+    stages = summarize_stages(rows)
     by_kind = {
         kind: summarize([row for row in rows if row["kind"] == kind])
         for kind in sorted({row["kind"] for row in rows})
@@ -306,6 +571,7 @@ def main() -> int:
                 "by_kind": by_kind,
                 "by_tool": by_tool,
                 "noise": noise,
+                "stages": stages,
                 "queries": rows,
                 "tool_queries": tool_rows,
             }
@@ -313,8 +579,10 @@ def main() -> int:
         encoding="utf-8",
     )
 
-    print(f"mode {mode}, {len(rows)} queries")
+    print(f"mode {mode}, {len(rows)} queries, repeat {opts['repeat']}")
     print(table({"overall": overall, **by_kind}))
+    print("packet stages, ms")
+    print(table(stages))
     for row in rows:
         if row["missed"]:
             print(f"  {row['id']}: packet missed {', '.join(row['missed'])}")
@@ -335,6 +603,11 @@ def main() -> int:
     except (OSError, ValueError):
         print(f"no baseline for {mode}; run with --update-baseline to record one")
         return 0
+    # Times recorded on another machine are no gate; `--ab` is the one that is.
+    for line in slowdowns(
+        overall, baseline, opts["time_tolerance"], opts["time_floor_ms"]
+    ):
+        print(f"SLOWER {line}", file=sys.stderr)
     failed = regressions(overall, baseline, opts["tolerance"])
     for line in failed:
         print(f"REGRESSION {line}", file=sys.stderr)

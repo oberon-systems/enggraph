@@ -458,14 +458,16 @@ def build_context(
     rerank_enabled: bool,
     detail: str = "auto",
     deadline: Deadline | None = None,
+    watch: Stopwatch | None = None,
 ) -> dict[str, Any]:
     """Retrieve, expand, deduplicate and budget one question into a packet.
 
     Deterministic end to end: the reranked order decides the seeds, the tier
     order decides the expansion, and nothing is sampled anywhere. Past the
     deadline the stages left are skipped, and the packet says where it was cut.
+    A `watch` given by the caller is the one the stages are lapped on.
     """
-    watch = Stopwatch()
+    watch = watch if watch is not None else Stopwatch()
     deadline = deadline or Deadline()
     detail = resolve_detail(detail, query, token_budget)
     try:

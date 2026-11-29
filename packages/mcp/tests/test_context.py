@@ -23,7 +23,7 @@ from enggraph.mcp.context import (
     resolve_detail,
     shorten,
 )
-from enggraph.mcp.deadline import Deadline, DeadlineHit
+from enggraph.mcp.deadline import Deadline, DeadlineHit, Stopwatch
 
 
 def entry(node_id: str, **fields: Any) -> dict[str, Any]:  # noqa: ANN401
@@ -647,3 +647,13 @@ def test_a_search_out_of_time_names_the_same_question_again(
     packet = build(Deadline(60))
     assert [call["tool"] for call in packet["follow_up"]] == ["get_context"]
     assert packet["budget"]["used"] > 0
+
+
+def test_a_given_watch_is_the_one_lapped(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The eval reads the stages of a packet off the watch it handed in."""
+    Stage(monkeypatch)
+    watch = Stopwatch()
+    context.build_context(
+        "q", "alpha", None, 3, 60000, dict(DEFAULT_EXPAND), True, True, watch=watch
+    )
+    assert {"rerank", "hop1", "assemble"} <= set(watch.spent)
