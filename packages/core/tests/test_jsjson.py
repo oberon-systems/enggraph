@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import json
+
 from enggraph.core import jsjson
 
 
@@ -15,3 +17,13 @@ def test_a_tie_rounds_up_as_to_fixed_does() -> None:
 def test_a_whole_float_is_written_without_a_fraction() -> None:
     """JSON.stringify writes 1, never 1.0."""
     assert jsjson.dumps({"a": 1.0, "b": 0.5}, 0) == '{"a":1,"b":0.5}'
+
+
+def test_a_string_is_escaped_as_json_dumps_escapes_it() -> None:
+    """Every character outside the surrogates, and one lone surrogate."""
+    text = "".join(map(chr, [*range(0xD800), *range(0xE000, 0x110000)]))
+    for value in (text, "\ud800", "", '"\\/'):
+        assert jsjson.dumps(value) == json.dumps(value, ensure_ascii=False)
+        assert jsjson.dumps({value: value}) == json.dumps(
+            {value: value}, ensure_ascii=False, separators=(",", ":")
+        )

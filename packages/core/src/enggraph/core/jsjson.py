@@ -10,6 +10,7 @@ import json
 import math
 from datetime import UTC, date, datetime
 from decimal import ROUND_HALF_UP, Decimal
+from json.encoder import encode_basestring
 from typing import Any
 
 
@@ -62,7 +63,8 @@ def _write(value: Any, indent: int, depth: int) -> str:  # noqa: ANN401
     if value is False:
         return "false"
     if isinstance(value, str):
-        return json.dumps(value, ensure_ascii=False)
+        # json.dumps builds an encoder per call unless ensure_ascii is on.
+        return encode_basestring(value)
     if isinstance(value, int):
         return str(value)
     if isinstance(value, float):
@@ -80,8 +82,7 @@ def _write(value: Any, indent: int, depth: int) -> str:  # noqa: ANN401
         if not value:
             return "{}"
         fields = [
-            f"{json.dumps(str(key), ensure_ascii=False)}{colon}"
-            f"{_write(item, indent, depth + 1)}"
+            f"{encode_basestring(str(key))}{colon}{_write(item, indent, depth + 1)}"
             for key, item in value.items()
         ]
         return "{" + inner + ("," + inner).join(fields) + outer + "}"
