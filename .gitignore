@@ -51,9 +51,11 @@ dev/web/*.penpot
 .eval-agent/
 .eval-stack/
 
-# Benchmark output; the checked-in reference is eval/baseline.*.json.
+# Benchmark output; the checked-in references are eval/baseline.*.json and
+# the recording `make parity` checks against.
 eval/results/
-eval/parity/
+eval/parity/*
+!eval/parity/answers.json
 
 # OIDC client id and secret, written by `make auth-secret`.
 /secrets/

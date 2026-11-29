@@ -253,7 +253,8 @@ Both make the same calls: every tool once, then other scopes, shapes and
 refusals. `make parity` prints a diff for every answer that changed. Times
 and hashes are masked, and files found by text search are compared in one
 order, since the tree search returns them as it finds them. The recording is
-`eval/parity/answers.json`, which git ignores.
+`eval/parity/answers.json`, kept in git: commit it with the change that moved
+the answers.
 
 The dashboard's `/api` is held the same way, on the same stack:
 
@@ -263,7 +264,8 @@ make parity-web
 ```
 
 That walk asks every address once, then its refusals, then writes that put
-back what they changed. Its recording is `eval/parity/web.json`.
+back what they changed. Its recording is `eval/parity/web.json`, which git
+ignores.
 
 ## Where the code is
 
