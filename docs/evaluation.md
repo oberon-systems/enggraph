@@ -106,6 +106,7 @@ make eval ARGS=--update-baseline
 make eval ARGS=--tolerance=0.05
 make eval ARGS=--repeat=5
 make eval ARGS=--ab
+make eval ARGS=--suite=heldout
 ```
 
 Each query is asked once to warm the caches and then `--repeat` times, 3 by
@@ -130,8 +131,14 @@ packet for every query:
 | `mrr`               | 1 / rank of the first expected file the search returns  |
 | `context_recall`    | share of expected files present in the packet           |
 | `context_precision` | share of packet entries that sit in an expected file    |
+| `context_rank`      | mean of 1 / place of each expected file, 0 when missing |
+| `tight_recall`      | `context_recall` of a packet cut to 900 tokens          |
 | `tokens_mean`       | tokens the packet spent                                 |
 | `*_ms_p50`, `p95`   | latency of the search and of the packet                 |
+
+`context_rank` counts each file of the packet once, at its first entry.
+`tight_recall` builds a second, untimed packet, small enough for the order to
+decide what is left out. A metric the baseline lacks is not gated.
 
 Below the table, `packet stages` gives p50 and p95 of every stage of
 `get_context`: `embed`, `sql`, `snippets`, `rerank`, `hop1`, `chunks1` and
@@ -139,7 +146,8 @@ the rest, as the server logs them.
 
 The results go to `eval/results/<mode>.json`, which git ignores. The mode is
 `lexical` when no embedding server answered and `hybrid` when one did, with
-`-norerank` appended for `--rerank=false`. Each mode has its own baseline in
+`-norerank` appended for `--rerank=false`, and then the name of the suite for
+any suite but `queries`. Each mode has its own baseline in
 `eval/baseline.<mode>.json`.
 
 A `callers`, `tests` or `impact` query that names a `symbol` is also asked of
@@ -176,8 +184,8 @@ prints both summaries, their difference and the stages of each side, writes
   `--time-tolerance` and `--time-floor-ms` both, or
 - is slower on an overview query by more than the rounds below allow.
 
-The switch reorders overview queries only, too few to move the times of the
-whole suite. Each is timed again in `--rounds` rounds, 300 by default and
+The directory credit reorders overview queries only, too few to move the times
+of the whole suite. Each is timed again in `--rounds` rounds, 300 by default and
 rounded up to a multiple of six. A round asks it with the switch off, on and
 off again as the control, and the six orders are used equally often.
 
@@ -187,8 +195,9 @@ bounds of its 95 % interval, the queries sharing the 5 % between them.
 `low` bound in an `on` row may reach `--rerank-limit-ms`, 0.021 by default: the
 accepted cost of the directory credit, about 0.1 % of a `get_context` call.
 That of `search_ms` and `context_ms` may not be above zero. Anything higher
-fails the run. Only medians are held, and only on overview queries; the other
-calls pay for a check that they found no directory, untimed here. The control is never gated: a control interval that leaves out
+fails the run. Only medians are held, and only on overview queries. The rounds
+leave out the other calls, which check for directories and for a question
+about tests or callers, and the new order of those questions. The control is never gated: a control interval that leaves out
 zero may mean a noisy machine. An `on` interval that spans zero shows no
 slowdown, but does not rule out one up to its `high` bound.
 
@@ -219,6 +228,12 @@ Add an entry to `eval/queries.yaml` with an `id`, a `kind` (`discovery`,
 well, which is what the matching tool is asked about. If the answer needs code the corpus lacks, add it to
 `eval/corpus/alpha` first. Then run the benchmark and update the baseline,
 because a new query moves every mean: `make eval-baseline`.
+
+`eval/heldout.yaml` holds queries in the same format that are kept out of
+tuning. Choose a variant on `queries.yaml`, then run `--suite=heldout` once
+for that variant and once for the code before it. The suite has no baseline, so
+compare the two result files. The queries in it have been used for the order
+of tests and callers: write new ones before judging another variant.
 
 ## Replaying the suggestions
 

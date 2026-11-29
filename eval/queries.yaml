@@ -313,3 +313,52 @@ queries:
     kind: overview
     query: Where is the deployment configuration kept?
     expect: [deploy/]
+
+  # Relations: the definition and what uses it, or the tests that do, read
+  # from the corpus. Their held-out half is in heldout.yaml.
+  - id: rel-callers-config
+    kind: callers
+    query: Which code calls loadConfig?
+    expect: [src/config.ts, src/server.ts]
+  - id: rel-callers-purge
+    kind: callers
+    query: Who calls purge_expired_sessions?
+    expect: [worker/cleanup/sessions.py, worker/main.py]
+  - id: rel-callers-login
+    kind: callers
+    query: What calls AuthController.login?
+    expect: [src/auth/controller.ts, src/routes.ts]
+  - id: rel-callers-receipt
+    kind: callers
+    query: Who calls sendRefundReceipt?
+    expect: [src/notifications/mailer.ts, src/payments/service.ts]
+  - id: rel-tests-users
+    kind: tests
+    query: Which tests create a UserRepository?
+    expect: [test/auth.test.ts]
+  - id: rel-tests-hasher
+    kind: tests
+    query: Which tests use PasswordHasher?
+    expect: [test/auth.test.ts]
+  - id: rel-tests-state
+    kind: tests
+    query: Which tests check a state mismatch?
+    expect: [test/oauth.test.ts]
+  - id: rel-impact-export
+    kind: impact
+    query: What breaks if export_csv changes?
+    expect: [worker/reports/export.py, worker/tests/test_daily.py]
+  - id: rel-impact-auth
+    kind: impact
+    query: What depends on AuthService?
+    expect:
+      [
+        src/auth/service.ts,
+        src/auth/controller.ts,
+        src/server.ts,
+        test/auth.test.ts,
+      ]
+  - id: rel-impact-controller
+    kind: impact
+    query: What is affected by changing RefundController?
+    expect: [src/payments/controller.ts, src/routes.ts, src/server.ts]

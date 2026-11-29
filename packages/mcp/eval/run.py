@@ -2,19 +2,20 @@
 
     run.py [--rerank=false] [--update-baseline] [--tolerance=0.02]
            [--repeat=3] [--time-tolerance=0.15] [--time-floor-ms=1] [--ab]
-           [--rounds=300] [--rerank-limit-ms=0.021]
+           [--rounds=300] [--rerank-limit-ms=0.021] [--suite=queries]
 
-Reads EVAL_DATABASE_URL, asks every query of eval/queries.yaml, and writes
-eval/results/<mode>.json. A quality metric below the baseline by more than
-the tolerance fails the run; a search or packet time above it by more than
-the time tolerance and the floor both is reported. Each query is asked once to
-warm up and then `repeat` times, and its median time is kept.
+Reads EVAL_DATABASE_URL, asks every query of eval/<suite>.yaml, and writes
+eval/results/<mode>.json; another suite than queries is named in the mode.
+A quality metric below the baseline by more than the tolerance fails the run;
+a search or packet time above it by more than the time tolerance and the floor
+both is reported. Each query is asked once to warm up and then `repeat` times,
+and its median time is kept.
 
 `--ab` asks every query with MCP_GRAPH_RANK off and on, alternating which goes
 first, and gates the "on" side against the "off" side, quality and time both.
-There the quality tolerance is zero by default. The overview queries, the only
-ones the switch reorders, are then timed in `rounds` rounds of off, on and a
-second off as the control, and any significant slowdown fails the run; only
+There the quality tolerance is zero by default. The overview queries, the ones
+the directory credit reorders, are then timed in `rounds` rounds of off, on and
+a second off as the control, and any significant slowdown fails the run; only
 the rerank time may grow, by `rerank-limit-ms`.
 """
 
@@ -49,7 +50,11 @@ QUALITY = [
     "mrr",
     "context_recall",
     "context_precision",
+    "context_rank",
+    "tight_recall",
 ]
+# Small enough that the order of a packet decides what is left out of it.
+TIGHT_BUDGET = 900
 TIMINGS = ["search_ms_p50", "search_ms_p95", "context_ms_p50", "context_ms_p95"]
 PAIRED = ["rerank_ms", "search_ms", "context_ms"]
 SIDES = ("off", "on", "control")
@@ -81,6 +86,7 @@ def options(argv: list[str]) -> dict[str, Any]:
         "time_tolerance": number("time-tolerance", 0.15),
         "time_floor_ms": number("time-floor-ms", 1),
         "ab": flag("ab") is not None,
+        "suite": (flag("suite") or "--suite=queries").split("=", 1)[1],
         "rounds": max(int(number("rounds", 300)), 1),
         "rerank_limit_ms": number("rerank-limit-ms", RERANK_LIMIT_MS),
     }
@@ -124,6 +130,12 @@ def first_of(files: list[str], expect: list[str]) -> float:
     return 0
 
 
+def file_rank(files: list[str], expect: list[str]) -> float:
+    """Return the mean reciprocal place of every expected file, zero when missing."""
+    places = {path: at for at, path in enumerate(dict.fromkeys(files), start=1)}
+    return mean([1 / places[path] if path in places else 0 for path in expect])
+
+
 def noise_by(entries: list[dict[str, Any]], expect: list[str]) -> dict[str, int]:
     """Count the entries outside the expected files by the tier that brought them.
 
@@ -144,6 +156,29 @@ def noise_by(entries: list[dict[str, Any]], expect: list[str]) -> dict[str, int]
     return counts
 
 
+def packet_for(
+    project: str,
+    q: Query,
+    opts: dict[str, Any],
+    budget: int,
+    watch: Stopwatch | None = None,
+) -> dict[str, Any]:
+    """Ask one query of the packet within a budget."""
+    return build_context(
+        q["query"],
+        project,
+        None,
+        8,
+        budget,
+        DEFAULT_EXPAND,
+        True,
+        opts["rerank"],
+        # The code kinds keep the packet the baselines were recorded against.
+        "summary" if q["kind"] == "overview" else "source",
+        watch=watch,
+    )
+
+
 def asked(project: str, q: Query, opts: dict[str, Any]) -> dict[str, Any]:
     """Ask one query once of search and of the packet, timing both."""
     started = time.perf_counter()
@@ -157,19 +192,7 @@ def asked(project: str, q: Query, opts: dict[str, Any]) -> dict[str, Any]:
 
     watch = Stopwatch()
     started = time.perf_counter()
-    packet = build_context(
-        q["query"],
-        project,
-        None,
-        8,
-        DEFAULT_TOKEN_BUDGET,
-        DEFAULT_EXPAND,
-        True,
-        opts["rerank"],
-        # The code kinds keep the packet the baselines were recorded against.
-        "summary" if q["kind"] == "overview" else "source",
-        watch=watch,
-    )
+    packet = packet_for(project, q, opts, DEFAULT_TOKEN_BUDGET, watch)
     context_ms = (time.perf_counter() - started) * 1000
     return {
         "found": found,
@@ -205,6 +228,8 @@ def score(project: str, q: Query, opts: dict[str, Any]) -> tuple[Scored, bool]:
     entries = packet["entries"]
     in_packet = [path for path in map(place, entries) if path is not None]
     relevant = [entry for entry in entries if place(entry) in expect]
+    tight = packet_for(project, q, opts, TIGHT_BUDGET)["entries"]
+    in_tight = [path for path in map(place, tight) if path is not None]
 
     semantic = found["vectorAvailable"] and any(
         row["vector_rank"] is not None for row in found["rows"]
@@ -218,6 +243,8 @@ def score(project: str, q: Query, opts: dict[str, Any]) -> tuple[Scored, bool]:
             "mrr": first_of(files, expect),
             "context_recall": recall(expect, in_packet),
             "context_precision": len(relevant) / len(entries) if entries else 0,
+            "context_rank": file_rank(in_packet, expect),
+            "tight_recall": recall(expect, in_tight),
             "tokens": packet["budget"]["used"],
             "search_ms": search_ms,
             "context_ms": context_ms,
@@ -319,7 +346,7 @@ def regressions(
     return [
         f"{metric}: {current[metric]} < baseline {baseline[metric]} - {tolerance}"
         for metric in QUALITY
-        if current[metric] < baseline[metric] - tolerance
+        if metric in baseline and current[metric] < baseline[metric] - tolerance
     ]
 
 
@@ -459,6 +486,8 @@ def run_ab(project: str, suite: dict[str, Any], opts: dict[str, Any]) -> int:
     mode = "hybrid" if semantic else "lexical"
     if not opts["rerank"]:
         mode += "-norerank"
+    if opts["suite"] != "queries":
+        mode += f"-{opts['suite']}"
     mode += "-ab"
     off = summarize(sides["off"])
     on = summarize(sides["on"])
@@ -527,7 +556,8 @@ def main() -> int:
         return 2
     os.environ["DATABASE_URL"] = url
     opts = options(sys.argv[1:])
-    suite = yaml.safe_load((EVAL_DIR / "queries.yaml").read_text(encoding="utf-8"))
+    source = EVAL_DIR / f"{opts['suite']}.yaml"
+    suite = yaml.safe_load(source.read_text(encoding="utf-8"))
     project = suite["project"]
     if opts["ab"]:
         return run_ab(project, suite, opts)
@@ -549,6 +579,8 @@ def main() -> int:
     mode = "hybrid" if semantic else "lexical"
     if not opts["rerank"]:
         mode += "-norerank"
+    if opts["suite"] != "queries":
+        mode += f"-{opts['suite']}"
     overall = summarize(rows)
     stages = summarize_stages(rows)
     by_kind = {

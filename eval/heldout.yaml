@@ -1,0 +1,54 @@
+# Held out: run only for a final variant, never to tune one. The format and the
+# rules are those of queries.yaml.
+
+project: alpha
+
+queries:
+  - id: rel-callers-run
+    kind: callers
+    query: What runs its actions through RetryPolicy.run?
+    expect: [src/payments/retry.ts, src/payments/service.ts]
+  - id: rel-callers-consume
+    kind: callers
+    query: Where is consume called?
+    expect: [worker/queue/consumer.py, worker/main.py]
+  - id: rel-callers-routes
+    kind: callers
+    query: Who calls buildRoutes?
+    expect: [src/routes.ts, src/server.ts]
+  - id: rel-callers-hasher
+    kind: callers
+    query: Who calls PasswordHasher.verify?
+    expect: [src/auth/password.ts, src/auth/service.ts]
+  - id: rel-tests-net
+    kind: tests
+    query: Which tests check the net revenue?
+    expect: [worker/tests/test_daily.py]
+  - id: rel-tests-csv
+    kind: tests
+    query: Which tests cover the CSV export?
+    expect: [worker/tests/test_daily.py]
+  - id: rel-tests-backoff
+    kind: tests
+    query: Which tests check the delay between attempts?
+    expect: [test/payments.test.ts]
+  - id: rel-impact-mailer
+    kind: impact
+    query: What is affected by changing Mailer?
+    expect:
+      [src/notifications/mailer.ts, src/payments/service.ts, src/server.ts]
+  - id: rel-impact-payments
+    kind: impact
+    query: What depends on PaymentService?
+    expect:
+      [
+        src/payments/service.ts,
+        src/payments/controller.ts,
+        src/jobs/refundJob.ts,
+        src/server.ts,
+        test/refundJob.test.ts,
+      ]
+  - id: rel-impact-gateway
+    kind: impact
+    query: What breaks if the PaymentGateway interface changes?
+    expect: [src/payments/gateway.ts, src/payments/service.ts]

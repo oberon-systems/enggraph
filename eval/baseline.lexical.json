@@ -1,13 +1,15 @@
 {
-  "queries": 65,
-  "recall_at_5": 0.7359,
-  "recall_at_10": 0.7513,
-  "mrr": 0.7787,
-  "context_recall": 0.9487,
-  "context_precision": 0.3079,
-  "tokens_mean": 1610,
-  "search_ms_p50": 7.354,
-  "search_ms_p95": 9.9671,
-  "context_ms_p50": 11.2012,
-  "context_ms_p95": 15.8837
+  "queries": 75,
+  "recall_at_5": 0.6889,
+  "recall_at_10": 0.7056,
+  "mrr": 0.7682,
+  "context_recall": 0.9422,
+  "context_precision": 0.3112,
+  "context_rank": 0.7223,
+  "tight_recall": 0.9133,
+  "tokens_mean": 1651,
+  "search_ms_p50": 6.6219,
+  "search_ms_p95": 8.706,
+  "context_ms_p50": 9.691,
+  "context_ms_p95": 13.1818
 }
