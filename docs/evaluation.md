@@ -181,9 +181,12 @@ prints both summaries, their difference and the stages of each side, writes
 `eval/results/<mode>-ab.json`, and fails when the side with the graph:
 
 - loses more than `--tolerance` on a quality metric, zero by default here,
-- is slower on `search_ms` or `context_ms`, at p50 or p95, by more than
-  `--time-tolerance` and `--time-floor-ms` both, or
-- is slower on an overview query by more than the rounds below allow.
+- is slower on `context_ms` over all queries, or on `search_ms` over the
+  queries whose search runs no extra statement, at p50 or p95, by more than
+  `--time-tolerance` and `--time-floor-ms` both,
+- is slower on an overview query by more than the rounds below allow, or
+- is slower on `search_ms` over the queries whose search runs the extra
+  statement by more than their own rounds allow.
 
 The directory credit reorders overview queries only, too few to move the times
 of the whole suite. Each is timed again in `--rounds` rounds, 300 by default and
@@ -196,11 +199,26 @@ bounds of its 95 % interval, the queries sharing the 5 % between them.
 `low` bound in an `on` row may reach `--rerank-limit-ms`, 0.021 by default: the
 accepted cost of the directory credit, about 0.1 % of a `get_context` call.
 That of `search_ms` and `context_ms` may not be above zero. Anything higher
-fails the run. Only medians are held, and only on overview queries. The rounds
-leave out the other calls, which check for directories and for a question
-about tests or callers, and the new order of those questions. The control is never gated: a control interval that leaves out
-zero may mean a noisy machine. An `on` interval that spans zero shows no
-slowdown, but does not rule out one up to its `high` bound.
+fails the run. These rounds hold medians, and only those of overview queries.
+They leave out the other calls, which check for directories and for a question
+about tests or callers, and the new order of those questions. The control is
+never gated: a control interval that leaves out zero may mean a noisy machine.
+An `on` interval that spans zero shows no slowdown, but does not rule out one
+up to its `high` bound.
+
+A question about tests or callers can make `search_code` run one more
+statement, at an accepted cost. The benchmark sees which queries do, so there
+is no list of them to keep, and it prints how many there are. Check that
+number: a query that starts to run the statement moves to the looser limit.
+One pass over them is too noisy to hold a limit, so they get their own rounds:
+`--related-rounds`, 60 by default and rounded up to a multiple of six, in the
+same orders. A round asks all of them. On each side a query is asked once to
+warm the caches and then five times, and the median of the five is its time,
+as when the cost was measured. The p50 and p95 of `search_ms` over the queries
+are compared with off. The run fails when the `low` bound of either change, at
+95 % each, is above `--related-limit-ms`, 2.2 by default: the upper bound of
+the p95 change measured then. A smaller further slowdown can pass. With 23 such
+queries, these rounds add about 8 minutes to a run.
 
 A query that got worse while the mean held is listed as `worse`.
 

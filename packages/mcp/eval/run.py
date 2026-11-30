@@ -3,6 +3,7 @@
     run.py [--rerank=false] [--update-baseline] [--tolerance=0.02]
            [--repeat=3] [--time-tolerance=0.15] [--time-floor-ms=1] [--ab]
            [--rounds=300] [--rerank-limit-ms=0.021] [--suite=queries]
+           [--related-rounds=60] [--related-limit-ms=2.2]
 
 Reads EVAL_DATABASE_URL, asks every query of eval/<suite>.yaml, and writes
 eval/results/<mode>.json; another suite than queries is named in the mode.
@@ -16,7 +17,11 @@ first, and gates the "on" side against the "off" side, quality and time both.
 There the quality tolerance is zero by default. The overview queries, the ones
 the directory credit reorders, are then timed in `rounds` rounds of off, on and
 a second off as the control, and any significant slowdown fails the run; only
-the rerank time may grow, by `rerank-limit-ms`.
+the rerank time may grow, by `rerank-limit-ms`. The queries whose search runs
+an extra statement for their tests or callers are timed in `related-rounds`
+rounds, all of them in each. The run fails when their search p50 or p95 is
+proven to grow by more than `related-limit-ms`. The search time of the others
+is gated without them.
 """
 
 from __future__ import annotations
@@ -57,12 +62,18 @@ QUALITY = [
 ]
 # Small enough that the order of a packet decides what is left out of it.
 TIGHT_BUDGET = 900
-TIMINGS = ["search_ms_p50", "search_ms_p95", "context_ms_p50", "context_ms_p95"]
+SEARCH_TIMINGS = ["search_ms_p50", "search_ms_p95"]
+CONTEXT_TIMINGS = ["context_ms_p50", "context_ms_p95"]
+TIMINGS = [*SEARCH_TIMINGS, *CONTEXT_TIMINGS]
 PAIRED = ["rerank_ms", "search_ms", "context_ms"]
 SIDES = ("off", "on", "control")
 ALPHA = 0.05
 # The cost of the directory credit that was accepted, the largest median seen.
 RERANK_LIMIT_MS = 0.021
+# That of the statement for tests or callers: the upper bound measured at p95.
+RELATED_LIMIT_MS = 2.2
+# As that bound was measured: one time is the median of this many calls.
+RELATED_REPEAT = 5
 # The kinds a symbol tool answers, scored through that tool as well as search.
 KIND_TOOL = {"callers": "find_callers", "tests": "find_tests", "impact": "impact"}
 
@@ -91,6 +102,8 @@ def options(argv: list[str]) -> dict[str, Any]:
         "suite": (flag("suite") or "--suite=queries").split("=", 1)[1],
         "rounds": max(int(number("rounds", 300)), 1),
         "rerank_limit_ms": number("rerank-limit-ms", RERANK_LIMIT_MS),
+        "related_rounds": max(int(number("related-rounds", 60)), 1),
+        "related_limit_ms": number("related-limit-ms", RELATED_LIMIT_MS),
     }
 
 
@@ -183,6 +196,7 @@ def packet_for(
 
 def asked(project: str, q: Query, opts: dict[str, Any]) -> dict[str, Any]:
     """Ask one query once of search and of the packet, timing both."""
+    arranging = Stopwatch()
     started = time.perf_counter()
     found = hybrid_search(
         project, None, q["query"], SEARCH_LIMIT, q["kind"] == "overview"
@@ -194,6 +208,7 @@ def asked(project: str, q: Query, opts: dict[str, Any]) -> dict[str, Any]:
         SEARCH_LIMIT,
         opts["rerank"],
         deadline=Deadline(),
+        watch=arranging,
     )
     ended = time.perf_counter()
     search_ms = (ended - started) * 1000
@@ -205,6 +220,8 @@ def asked(project: str, q: Query, opts: dict[str, Any]) -> dict[str, Any]:
     return {
         "found": found,
         "ranked": ranked,
+        # arrange laps this stage only when it runs its statement.
+        "related": "links" in arranging.spent,
         "packet": packet,
         "rerank_ms": (ended - reranking) * 1000,
         "search_ms": search_ms,
@@ -246,6 +263,7 @@ def score(project: str, q: Query, opts: dict[str, Any]) -> tuple[Scored, bool]:
         {
             "id": q["id"],
             "kind": q["kind"],
+            "related": last["related"],
             "recall_at_5": recall(expect, files[:5]),
             "recall_at_10": recall(expect, files[:10]),
             "mrr": first_of(files, expect),
@@ -336,12 +354,13 @@ def slowdowns(
     reference: dict[str, Any],
     tolerance: float,
     floor_ms: float,
+    timings: list[str] = TIMINGS,
 ) -> list[str]:
     """Name every timing above the reference by the tolerance and the floor."""
     return [
         f"{key}: {current[key]} ms > {reference[key]} ms "
         f"+ {tolerance:.0%} and + {floor_ms:g} ms"
-        for key in TIMINGS
+        for key in timings
         if key in reference
         and current[key] > reference[key] * (1 + tolerance)
         and current[key] - reference[key] > floor_ms
@@ -423,6 +442,38 @@ def timed_rounds(
     return taken
 
 
+def timed_together(
+    project: str, queries: list[Query], opts: dict[str, Any]
+) -> list[dict[str, dict[str, float]]]:
+    """Return the search p50 and p95 over the queries, per round and side.
+
+    Every round asks all of them, so each percentile is of one moment. A time
+    is the median of `RELATED_REPEAT` calls after one that warms the caches.
+    """
+    if not queries:
+        return []
+    orders = list(itertools.permutations(SIDES))
+    rounds = math.ceil(opts["related_rounds"] / len(orders)) * len(orders)
+    taken = []
+    for at in range(rounds):
+        spent: dict[str, list[float]] = {side: [] for side in SIDES}
+        for q in queries:
+            for side in orders[at % len(orders)]:
+                os.environ[GRAPH_SWITCH] = "1" if side == "on" else "0"
+                asked(project, q, opts)
+                times = [
+                    asked(project, q, opts)["search_ms"] for _ in range(RELATED_REPEAT)
+                ]
+                spent[side].append(statistics.median(times))
+        taken.append(
+            {
+                side: {f"search_ms_p{p}": percentile(times, p) for p in (50, 95)}
+                for side, times in spent.items()
+            }
+        )
+    return taken
+
+
 def compared(
     rounds: list[dict[str, Any]], metric: str, side: str, alpha: float
 ) -> dict[str, float]:
@@ -469,6 +520,26 @@ def paired_gate(
     return rows, slower
 
 
+def related_gate(
+    taken: list[dict[str, dict[str, float]]], limit_ms: float
+) -> tuple[dict[str, dict[str, float]], list[str]]:
+    """Compare on and the control with off, and name what on slowed past the limit."""
+    if not taken:
+        return {}, []
+    rows = {
+        f"related {metric} {side}": compared(taken, metric, side, ALPHA)
+        for metric in SEARCH_TIMINGS
+        for side in SIDES[1:]
+    }
+    slower = [
+        f"{name}: {row['change']:+} ms, at least {row['low']:+} ms, "
+        f"limit {limit_ms:+g} ms"
+        for name, row in rows.items()
+        if name.endswith(" on") and row["low"] > limit_ms
+    ]
+    return rows, slower
+
+
 def run_ab(project: str, suite: dict[str, Any], opts: dict[str, Any]) -> int:
     """Ask every query with the graph switch off and on, and gate on against off."""
     sides: dict[str, list[Scored]] = {"off": [], "on": []}
@@ -485,6 +556,10 @@ def run_ab(project: str, suite: dict[str, Any], opts: dict[str, Any]) -> int:
                 sides[side].append(scored)
         overview = [q for q in suite["queries"] if q["kind"] == "overview"]
         taken = timed_rounds(project, overview, opts)
+        related = {row["id"] for row in sides["on"] if row["related"]}
+        together = timed_together(
+            project, [q for q in suite["queries"] if q["id"] in related], opts
+        )
     finally:
         if saved is None:
             os.environ.pop(GRAPH_SWITCH, None)
@@ -504,6 +579,11 @@ def run_ab(project: str, suite: dict[str, Any], opts: dict[str, Any]) -> int:
     delta = {key: rounded(on[key] - off[key]) for key in off if key != "queries"}
     stages = {side: summarize_stages(rows) for side, rows in sides.items()}
     paired, slower = paired_gate(taken, opts["rerank_limit_ms"])
+    joined, slower_related = related_gate(together, opts["related_limit_ms"])
+    other = {
+        side: summarize([row for row in rows if row["id"] not in related])
+        for side, rows in sides.items()
+    }
 
     latest = EVAL_DIR / "results" / f"{mode}.json"
     latest.parent.mkdir(parents=True, exist_ok=True)
@@ -516,7 +596,9 @@ def run_ab(project: str, suite: dict[str, Any], opts: dict[str, Any]) -> int:
                 "delta": delta,
                 "worse": worse,
                 "stages": stages,
+                "other": other,
                 "paired": paired,
+                "related": joined,
                 "queries": sides,
             }
         ),
@@ -539,15 +621,46 @@ def run_ab(project: str, suite: dict[str, Any], opts: dict[str, Any]) -> int:
             }
         )
     )
+    print("search times of the queries that run no extra statement, ms")
+    print(
+        table(
+            {
+                side: {key: row[key] for key in ("queries", *SEARCH_TIMINGS)}
+                for side, row in other.items()
+            }
+        )
+    )
     count = len(next(iter(taken.values()), []))
     print(f"overview queries against off, {count} rounds each, ms")
     print(table(paired))
+    print(
+        f"{len(related)} queries that run the extra statement against off, "
+        f"{len(together)} rounds, ms"
+    )
+    print(table(joined))
     for line in worse:
         print(f"  worse: {line}")
     failed = [
         *slower,
+        *slower_related,
+        *(
+            f"other {line}"
+            for line in slowdowns(
+                other["on"],
+                other["off"],
+                opts["time_tolerance"],
+                opts["time_floor_ms"],
+                SEARCH_TIMINGS,
+            )
+        ),
         *regressions(on, off, opts["tolerance"]),
-        *slowdowns(on, off, opts["time_tolerance"], opts["time_floor_ms"]),
+        *slowdowns(
+            on,
+            off,
+            opts["time_tolerance"],
+            opts["time_floor_ms"],
+            CONTEXT_TIMINGS,
+        ),
     ]
     for line in failed:
         print(f"REGRESSION {line}", file=sys.stderr)
