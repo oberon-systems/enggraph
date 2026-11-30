@@ -1,0 +1,73 @@
+# Held out for search_code_nodes: run once per version, only for a final
+# variant, never to tune one. The format is that of nodes.yaml.
+
+project: alpha
+
+queries:
+  - {
+      id: nh-payments,
+      kind: name,
+      query: payments,
+      limit: 5,
+      expect: [src/payments/],
+    }
+  - {
+      id: nh-reports,
+      kind: name,
+      query: reports,
+      limit: 5,
+      expect: [worker/reports/],
+    }
+  - {
+      id: nh-cleanup,
+      kind: name,
+      query: cleanup,
+      limit: 5,
+      expect: [worker/cleanup/],
+    }
+  - id: nh-storage
+    kind: name
+    query: storage
+    limit: 5
+    expect: [infra/circuits/storage/]
+  - id: nh-gateway
+    kind: name
+    query: gateway
+    limit: 5
+    expect: [src/payments/gateway.ts]
+  - id: nh-controller
+    kind: name
+    query: controller
+    limit: 5
+    expect: [src/auth/controller.ts, src/payments/controller.ts]
+  - id: nh-sessions
+    kind: name
+    query: sessions
+    limit: 5
+    expect: [worker/cleanup/sessions.py]
+  - id: nh-segment-circuits
+    kind: segment
+    query: circuits
+    limit: 5
+    expect: [infra/circuits/]
+  - id: nh-hyphen-sessions
+    kind: separator
+    query: test-sessions
+    expect: [worker/tests/test_sessions.py]
+  - id: nh-plain-user-repository
+    kind: plain
+    query: UserRepository
+    expect: ["src/users/repository.ts::UserRepository"]
+  - id: nh-text-oauth
+    kind: text
+    query: oauth state mismatch
+    expect: [src/oauth/callback.ts, test/oauth.test.ts]
+  - id: nh-text-queue
+    kind: text
+    query: consume background jobs
+    expect: [worker/queue/consumer.py]
+  - id: nh-text-bucket
+    kind: text
+    query: buckets package repository
+    expect: [infra/circuits/storage/config.yaml]
+  - { id: nh-absent-symbol, kind: absent, query: InvoiceGateway, expect: [] }

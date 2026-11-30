@@ -1,0 +1,92 @@
+# Searches of search_code_nodes and the nodes that answer them, by id without
+# the line a symbol starts on. An empty list means that no row may come back.
+
+project: alpha
+
+queries:
+  - { id: nd-worker, kind: name, query: worker, limit: 5, expect: [worker/] }
+  - id: nd-service
+    kind: name
+    query: service
+    limit: 5
+    expect: [src/auth/service.ts, src/payments/service.ts]
+  - id: nd-config
+    kind: name
+    query: config
+    limit: 5
+    expect:
+      - src/config.ts
+      - infra/circuits/storage/config.yaml
+      - infra/circuits/web/config.yaml
+  - {
+      id: nd-retry,
+      kind: name,
+      query: retry,
+      limit: 5,
+      expect: [src/payments/retry.ts],
+    }
+  - { id: nd-jobs, kind: name, query: jobs, limit: 5, expect: [src/jobs/] }
+  - { id: nd-auth, kind: name, query: auth, limit: 5, expect: [src/auth/] }
+  - { id: nd-users, kind: name, query: users, limit: 5, expect: [src/users/] }
+  - {
+      id: nd-queue,
+      kind: name,
+      query: queue,
+      limit: 5,
+      expect: [worker/queue/],
+    }
+  - {
+      id: nd-web,
+      kind: name,
+      query: web,
+      limit: 5,
+      expect: [infra/circuits/web/],
+    }
+  - id: nd-main
+    kind: name
+    query: main
+    limit: 5
+    expect:
+      - worker/main.py
+      - infra/circuits/storage/main.tf
+      - infra/circuits/web/main.tf
+      - infra/modules/compute/main.tf
+  - id: nd-segment-compute
+    kind: segment
+    query: compute
+    limit: 5
+    expect: [infra/modules/compute/, infra/modules/compute/main.tf]
+  - id: nd-hyphen-daily
+    kind: separator
+    query: test-daily
+    expect: [worker/tests/test_daily.py]
+  - id: nd-underscore-compose
+    kind: separator
+    query: docker_compose
+    expect: [deploy/docker-compose.yml]
+  - id: nd-plain-payment-service
+    kind: plain
+    query: PaymentService
+    expect: ["src/payments/service.ts::PaymentService"]
+  - id: nd-plain-jwt-provider
+    kind: plain
+    query: JwtProvider
+    expect: ["src/auth/jwt.ts::JwtProvider"]
+  - id: nd-text-password
+    kind: text
+    query: password salt sha256
+    expect: [src/auth/password.ts]
+  - id: nd-text-receipt
+    kind: text
+    query: refund issued mail
+    expect: [src/notifications/mailer.ts]
+  - id: nd-text-expired
+    kind: text
+    query: remove expired login sessions
+    expect: [worker/cleanup/sessions.py]
+  - id: nd-text-csv
+    kind: text
+    query: daily totals csv
+    expect: [worker/reports/export.py]
+  - { id: nd-absent-word, kind: absent, query: zzz, expect: [] }
+  - { id: nd-absent-symbol, kind: absent, query: LedgerService, expect: [] }

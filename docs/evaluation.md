@@ -255,6 +255,26 @@ compare the two result files. Its queries have been used for the order of
 `get_context`, and those of `eval/heldout-search.yaml` (`--suite=heldout-search`)
 are for that of `search_code`. Write new ones before judging another variant.
 
+## Scoring the search by name
+
+The benchmark does not ask `search_code_nodes`. `packages/mcp/eval/nodes.py`
+asks the tool every query of `eval/nodes.yaml` and prints where the expected
+nodes are:
+
+```bash
+EVAL_DATABASE_URL=postgresql://eval@127.0.0.1:55432/eval PGPASSFILE=$PWD/.eval-stack/pgpass .venv/bin/python packages/mcp/eval/nodes.py
+```
+
+A query names its expected nodes by id, without the line of a symbol. Its rank
+is the mean of 1 / place over them, 0 for one that is missing. A query that
+expects no node scores 1 only when no row comes back. `limit` is the limit of
+the call. The results go to `eval/results/<suite>.json`. Nothing is gated, so
+compare the files of two versions.
+
+`eval/heldout-nodes.yaml` (`--suite=heldout-nodes`) is kept out of tuning, as
+`heldout.yaml` is. It has been used for the order of whole matches: write new
+queries before judging another variant.
+
 ## Replaying the suggestions
 
 The corpus is small and written by hand; the questions the graph actually
