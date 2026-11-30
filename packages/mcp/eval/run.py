@@ -36,8 +36,9 @@ import yaml
 
 from enggraph.core import db, jsjson
 from enggraph.mcp.context import DEFAULT_EXPAND, DEFAULT_TOKEN_BUDGET, build_context
-from enggraph.mcp.deadline import Stopwatch
-from enggraph.mcp.rerank import GRAPH_SWITCH, rerank
+from enggraph.mcp.deadline import Deadline, Stopwatch
+from enggraph.mcp.related import arrange
+from enggraph.mcp.rerank import GRAPH_SWITCH
 from enggraph.mcp.search import hybrid_search
 from enggraph.mcp.symbols import find_symbol, impact_analysis
 
@@ -48,6 +49,7 @@ QUALITY = [
     "recall_at_5",
     "recall_at_10",
     "mrr",
+    "search_rank",
     "context_recall",
     "context_precision",
     "context_rank",
@@ -186,7 +188,13 @@ def asked(project: str, q: Query, opts: dict[str, Any]) -> dict[str, Any]:
         project, None, q["query"], SEARCH_LIMIT, q["kind"] == "overview"
     )
     reranking = time.perf_counter()
-    ranked = rerank(found["rows"], q["query"], SEARCH_LIMIT, opts["rerank"])
+    ranked, _ = arrange(
+        found["rows"],
+        q["query"],
+        SEARCH_LIMIT,
+        opts["rerank"],
+        deadline=Deadline(),
+    )
     ended = time.perf_counter()
     search_ms = (ended - started) * 1000
 
@@ -241,6 +249,7 @@ def score(project: str, q: Query, opts: dict[str, Any]) -> tuple[Scored, bool]:
             "recall_at_5": recall(expect, files[:5]),
             "recall_at_10": recall(expect, files[:10]),
             "mrr": first_of(files, expect),
+            "search_rank": file_rank(files, expect),
             "context_recall": recall(expect, in_packet),
             "context_precision": len(relevant) / len(entries) if entries else 0,
             "context_rank": file_rank(in_packet, expect),

@@ -1,0 +1,93 @@
+# Held out for the tests and callers order of search_code: run only for a
+# final variant, never to tune one. The format is that of queries.yaml.
+
+project: alpha
+
+queries:
+  - id: sc-callers-exchange
+    kind: callers
+    query: Who calls exchangeCode?
+    expect: [src/oauth/callback.ts]
+  - id: sc-callers-delay
+    kind: callers
+    query: What calls delayFor?
+    expect: [src/payments/retry.ts, test/payments.test.ts]
+  - id: sc-callers-disable
+    kind: callers
+    query: Does anything call disable?
+    expect: [src/users/repository.ts]
+  - id: sc-callers-report
+    kind: callers
+    query: Who calls build_daily_report?
+    expect: [worker/reports/daily.py, worker/tests/test_daily.py]
+  - id: sc-callers-from-config
+    kind: callers
+    query: Which code calls RetryPolicy.fromConfig?
+    expect: [src/payments/retry.ts, src/server.ts]
+  - id: sc-callers-send
+    kind: callers
+    query: What uses Mailer.send?
+    expect: [src/notifications/mailer.ts]
+  - id: sc-tests-attempts
+    kind: tests
+    query: Which tests check that it gives up after the last attempt?
+    expect: [test/payments.test.ts]
+  - id: sc-tests-pending
+    kind: tests
+    query: Which tests cover pending refunds?
+    expect: [test/refundJob.test.ts]
+  - id: sc-tests-jwt
+    kind: tests
+    query: Which tests create a JwtProvider?
+    expect: [test/auth.test.ts]
+  - id: sc-tests-header
+    kind: tests
+    query: Which test checks the header row of the report?
+    expect: [worker/tests/test_daily.py]
+  - id: sc-tests-config
+    kind: tests
+    query: Which tests call loadConfig?
+    expect: [test/auth.test.ts]
+  - id: sc-tests-ttl
+    kind: tests
+    query: Which tests cover the session ttl?
+    expect: [worker/tests/test_sessions.py]
+  - id: sc-impact-users
+    kind: impact
+    query: What breaks if UserRepository changes?
+    expect:
+      [
+        src/users/repository.ts,
+        src/auth/service.ts,
+        src/oauth/callback.ts,
+        src/server.ts,
+        test/auth.test.ts,
+        test/oauth.test.ts,
+      ]
+  - id: sc-impact-hasher
+    kind: impact
+    query: What depends on PasswordHasher?
+    expect:
+      [
+        src/auth/password.ts,
+        src/auth/service.ts,
+        src/server.ts,
+        test/auth.test.ts,
+      ]
+  - id: sc-impact-http-gateway
+    kind: impact
+    query: What is affected by changing HttpPaymentGateway?
+    expect: [src/payments/gateway.ts, src/server.ts]
+  - id: sc-impact-auth-controller
+    kind: impact
+    query: What depends on AuthController?
+    expect:
+      [src/auth/controller.ts, src/routes.ts, src/server.ts, test/auth.test.ts]
+  - id: sc-plain-mail
+    kind: discovery
+    query: Which text is used in the refund mail?
+    expect: [src/notifications/mailer.ts]
+  - id: sc-plain-timeout
+    kind: discovery
+    query: Where is the timeout used when a message is taken off the queue?
+    expect: [worker/queue/consumer.py]

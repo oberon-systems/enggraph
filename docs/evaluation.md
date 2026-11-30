@@ -129,6 +129,7 @@ packet for every query:
 | ------------------- | ------------------------------------------------------- |
 | `recall_at_5`, `10` | share of expected files in the top 5 or 10 search files |
 | `mrr`               | 1 / rank of the first expected file the search returns  |
+| `search_rank`       | `context_rank` of the files the search returns          |
 | `context_recall`    | share of expected files present in the packet           |
 | `context_precision` | share of packet entries that sit in an expected file    |
 | `context_rank`      | mean of 1 / place of each expected file, 0 when missing |
@@ -232,8 +233,9 @@ because a new query moves every mean: `make eval-baseline`.
 `eval/heldout.yaml` holds queries in the same format that are kept out of
 tuning. Choose a variant on `queries.yaml`, then run `--suite=heldout` once
 for that variant and once for the code before it. The suite has no baseline, so
-compare the two result files. The queries in it have been used for the order
-of tests and callers: write new ones before judging another variant.
+compare the two result files. Its queries have been used for the order of
+`get_context`, and those of `eval/heldout-search.yaml` (`--suite=heldout-search`)
+are for that of `search_code`. Write new ones before judging another variant.
 
 ## Replaying the suggestions
 
