@@ -54,7 +54,7 @@ from enggraph.mcp.overview import (
     MAX_OVERVIEW_DEPTH,
     build_overview,
 )
-from enggraph.mcp.rerank import rerank
+from enggraph.mcp.related import arrange
 from enggraph.mcp.scope import (
     CALLER,
     DEFAULT_TEXT_LINES,
@@ -1575,7 +1575,18 @@ def search_code(args: Args, session_project: str | None) -> Result:
         return text_result(
             deadline.note(hit.stage, "no search answered in time") + "\n\n[]"
         )
-    cut = deadline.expired()
+    cut = "snippets" if deadline.expired() else None
+    # A mode that leaves a half out shows that half alone.
+    ranked, missed = arrange(
+        found["rows"],
+        query,
+        limit,
+        use_rerank,
+        mode in (None, "hybrid"),
+        deadline,
+        watch,
+    )
+    cut = cut or missed or ("snippets" if deadline.expired() else None)
     LOG.info(
         "search_code scope=%s mode=%s total=%dms %s rows=%d cut_at=%s",
         named or f"type:{kind or '*'}",
@@ -1583,7 +1594,7 @@ def search_code(args: Args, session_project: str | None) -> Result:
         watch.total(),
         watch.line(),
         len(found["rows"]),
-        "snippets" if cut else "-",
+        cut or "-",
     )
     if mode == "vector" and not found["vectorAvailable"]:
         raise ToolError(
@@ -1595,7 +1606,6 @@ def search_code(args: Args, session_project: str | None) -> Result:
         raise ToolError(
             "mode vector cannot answer: nothing in scope has embeddings yet."
         )
-    ranked = rerank(found["rows"], query, limit, use_rerank)
     # The project columns are noise when every row carries the same two values.
     spread = len({item["row"]["project"] for item in ranked}) > 1
     rows = []
@@ -1622,13 +1632,18 @@ def search_code(args: Args, session_project: str | None) -> Result:
                 "snippet": row["snippet"],
             }
         )
-        if row.get("matched") == "summary":
-            shown["matched"] = "summary"
+        if row.get("matched") in ("summary", "graph"):
+            shown["matched"] = row["matched"]
         rows.append(shown)
 
     note = semantic_note(found) if mode is None else mode_note(mode, found)
     if cut:
-        late = deadline.note("snippets", "some rows carry no snippet")
+        late = deadline.note(
+            cut,
+            "the tests or callers asked about are not in the order"
+            if cut == "links"
+            else "some rows carry no snippet",
+        )
         note = late if note is None else f"{note}\n{late}"
     text = jsjson.dumps(provenance.stamp(rows), 2)
     return text_result(text if note is None else f"{note}\n\n{text}")

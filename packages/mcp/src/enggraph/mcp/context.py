@@ -395,6 +395,15 @@ def asked_about(query: str, seeds: list[Candidate]) -> tuple[str | None, set[Key
     }
 
 
+def tie(ties: dict[Key, dict[Key, float]], link: db.Row, tier: str) -> None:
+    """Tie a neighbour to the hit its edge comes from."""
+    # A test is tied to what it covers by the import alone.
+    whole = tier == "test" or link["relation_type"] not in IMPORT_RELATIONS
+    tied = ties.setdefault((link["project"], link["seed_id"]), {})
+    node = (link["project"], link["node_id"])
+    tied[node] = max(tied.get(node, 0), 1.0 if whole else IMPORT_SHARE)
+
+
 def lifts(
     ties: dict[Key, dict[Key, float]], scores: dict[Key, float]
 ) -> dict[Key, float]:
@@ -644,11 +653,7 @@ def build_context(
                 continue
             seed_key = (row["project"], row["seed_id"])
             if hop == 1 and tier == asked and seed_key in sources:
-                # A test is tied to what it covers by the import alone.
-                whole = tier == "test" or row["relation_type"] not in IMPORT_RELATIONS
-                tied = ties.setdefault(seed_key, {})
-                node = (row["project"], row["node_id"])
-                tied[node] = max(tied.get(node, 0), 1.0 if whole else IMPORT_SHARE)
+                tie(ties, row, tier)
             # A second hop stays in the tier that reached it: the caller of a
             # caller is still what calls this code, an import of a caller is not.
             if hop > 1 and reached.get(seed_key) != tier:

@@ -141,6 +141,17 @@ move up. So does a directory holding files of the strongest rows, where
 directories are searched. `rerank: false` returns the combined order
 untouched, which is how a ranking is compared against it.
 
+A question about tests or callers, as `get_context` reads them in
+[Assembling context in one call](#assembling-context-in-one-call), also
+lets the graph change the order. The first ten rows lift their tests or
+callers by the same rules. A neighbour that gains more than the weakest of
+the ten scores joins the list, even when no search found it. Such a row
+carries `matched: "graph"`, an `rrf` of 0 and no search ranks, and its
+`score` is its gain. The answer still holds at most `limit` rows, so it can
+push the last ones out. These questions cost one more statement; every other
+question keeps its order. So does every question with `rerank: false`, a
+`mode` of `lexical` or `vector`, or `MCP_GRAPH_RANK=0`.
+
 The vector half needs the files embedded. Nothing is embedded until embedding
 is switched on for the project in the dashboard settings, and until then
 `search_code` answers with its lexical half alone and says so in the reply.
@@ -192,7 +203,8 @@ tests or callers, so a hub lifts none of them far. A neighbour that gains
 more than the weakest hit of its project scores is placed among the hits.
 Only direct neighbours are lifted, and the words are matched in English only.
 Every other question keeps the order above, and so does every question with
-`MCP_GRAPH_RANK=0`. `search_code` is not affected.
+`MCP_GRAPH_RANK=0`. `search_code` follows the same rules, as described in
+[Searching by meaning](#searching-by-meaning).
 
 Each seed may keep only so much of a tier, and the bulk tiers - what a file
 defines, what it imports - decay with the rank of the hit that pulled them in.
