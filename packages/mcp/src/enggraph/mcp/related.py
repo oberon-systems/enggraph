@@ -7,6 +7,8 @@ from typing import Any
 
 from enggraph.core import db
 from enggraph.mcp.context import (
+    CALLER_WORDS,
+    QUERY_WORD,
     Key,
     asked_about,
     classify,
@@ -16,13 +18,15 @@ from enggraph.mcp.context import (
     tie,
 )
 from enggraph.mcp.deadline import Deadline, DeadlineHit, Stopwatch
-from enggraph.mcp.rerank import graph_enabled, rerank
+from enggraph.mcp.rerank import TEST_WORDS, graph_enabled, rerank
 from enggraph.mcp.search import with_snippets
 
 Item = dict[str, Any]
 
 # The rows that lift their neighbours, whatever the limit of the call.
 HITS = 10
+# Without one of these `asked_about` finds nothing, whatever the hits are.
+ASKING_WORDS = TEST_WORDS | CALLER_WORDS
 
 
 def key_of(row: db.Row) -> Key:
@@ -101,7 +105,9 @@ def arrange(
     `get_context` does. Returns the stage the deadline cut too, if any: the
     reranked order stands then.
     """
-    if not (enabled and related and graph_enabled()):
+    if not (enabled and related and graph_enabled()) or ASKING_WORDS.isdisjoint(
+        QUERY_WORD.findall(query.lower())
+    ):
         return rerank(rows, query, limit, enabled), None
     items = rerank(rows, query, len(rows), True)
     hits = [

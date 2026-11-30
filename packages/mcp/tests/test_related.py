@@ -158,6 +158,22 @@ def test_any_other_question_asks_nothing_of_the_graph(
     assert items == rerank(rows, query, 4, True)
 
 
+def test_a_question_without_the_words_builds_no_candidates(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Most questions are such, and pay for a look at their words alone."""
+
+    def built(*_: object) -> Row:
+        raise AssertionError("a candidate was built")
+
+    graph(monkeypatch, [])
+    monkeypatch.setattr(related, "seed_candidate", built)
+    rows = [found(LOAD, 0.016, symbol="load"), *FILLERS]
+    items, cut = arrange(rows, "Where is load defined?", 4)
+    assert cut is None
+    assert items == rerank(rows, "Where is load defined?", 4, True)
+
+
 @pytest.mark.parametrize(
     ("enabled", "wanted", "switch"),
     [(False, True, "1"), (True, False, "1"), (True, True, "0")],
