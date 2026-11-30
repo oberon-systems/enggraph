@@ -1,0 +1,226 @@
+"""What search_code_nodes finds: whole matches first, and text when no name is."""
+
+from __future__ import annotations
+
+from typing import Any
+
+from enggraph.core import db
+from enggraph.mcp import collate
+from enggraph.mcp.deadline import Deadline, DeadlineHit
+from enggraph.mcp.rerank import rerank
+from enggraph.mcp.scope import unknown_project
+from enggraph.mcp.search import hybrid_search
+
+# The longest extension, its dot included, a file name still is whole without.
+EXTENSION = 12
+
+ABOUT = """SELECT p.type,
+                  EXISTS (
+                    SELECT 1 FROM org_members AS m WHERE m.organization = p.name
+                  ) AS spans
+             FROM projects AS p
+            WHERE p.name = $1"""
+
+# Round robin, not concatenation: each project's first hit, then each
+# project's second, so one project cannot spend the whole limit.
+SEVERAL = """WITH scope AS (
+             SELECT p.name, p.type FROM projects AS p
+              WHERE ($1::text IS NULL
+                     OR p.name = $1
+                     OR EXISTS (
+                          SELECT 1 FROM org_members AS m
+                           WHERE m.organization = $1 AND m.project = p.name
+                        ))
+                AND ($2::text IS NULL OR p.type = $2)
+           ),
+           hits AS (
+             SELECT n.project, s.type AS project_type, n.id, n.name, n.type,
+                    n.file_path, n.summary,
+                    n.metadata ->> 'summary_source' AS summary_source,
+                    ROW_NUMBER() OVER (
+                      PARTITION BY n.project ORDER BY n.id
+                    ) AS rn
+               FROM nodes AS n
+               JOIN scope AS s ON s.name = n.project
+              WHERE n.name ILIKE $3 OR n.id ILIKE $3
+           )
+           SELECT project, project_type, id, name, type, file_path, summary,
+                  summary_source
+             FROM hits
+            ORDER BY rn, project, id
+            LIMIT $4"""
+
+
+def about(project: str) -> db.Row:
+    """Return the type of a project and whether it holds others."""
+    rows = db.query(ABOUT, [project])
+    if not rows:
+        raise unknown_project(project)
+    return rows[0]
+
+
+def whole_name(query: str) -> str:
+    """Return a query as a whole name or path segment is compared with it."""
+    return query.strip().lower().rstrip("/()").strip("/").replace("-", "_")
+
+
+def grade(row: db.Row, wanted: str) -> int:
+    """Say how whole a match is: the name 0, a path segment 1, a part 2."""
+    name = row["name"].lower().replace("-", "_")
+    if name.rstrip("/()") == wanted:
+        return 0
+    extension = name.removeprefix(wanted)
+    if (
+        row["type"] == "file"
+        and extension != name
+        and 2 <= len(extension) <= EXTENSION
+        and extension.rfind(".") == 0
+    ):
+        return 0
+    path = row["id"].lower().replace("-", "_")
+    return 1 if f"/{wanted}/" in f"/{path}/" else 2
+
+
+def one_project(query: str) -> tuple[str, list[str]]:
+    """Build the search of one project, and its parameters after the limit.
+
+    It takes the project as $1, the pattern as $2 and the limit as $3. Only
+    the rows answered are kept sorted, however many nodes match.
+    """
+    wanted = whole_name(query)
+    params: list[str] = []
+    ranks: list[str] = []
+    if "-" in query:
+        params.append(f"%{query}%")
+        ranks.append("(n.name ILIKE $4 OR n.id ILIKE $4) DESC")
+    if wanted:
+        params.append(wanted)
+        at = f"${len(params) + 3}"
+        # ASCII needs no rules of a language, and is cheaper to lower without.
+        cast = ' COLLATE "C"' if wanted.isascii() else ""
+
+        def plain(column: str) -> str:
+            lower = f"lower({column}{cast})"
+            return f"translate({lower}, '-', '_')" if "_" in wanted else lower
+
+        ranks.append(f"""CASE
+                WHEN length(n.name) BETWEEN length({at}) AND length({at}) + 3
+                 AND rtrim({plain("n.name")}, '/()') = {at} THEN 0
+                WHEN n.type = 'file'
+                 AND length(n.name) BETWEEN length({at}) + 2
+                                        AND length({at}) + {EXTENSION}
+                 AND starts_with({plain("n.name")}, {at} || '.')
+                 AND strpos(substr(n.name, length({at}) + 2), '.') = 0 THEN 0
+                WHEN strpos('/' || {plain("n.id")} || '/',
+                            '/' || {at} || '/') > 0 THEN 1
+                ELSE 2 END""")
+    return (
+        f"""SELECT n.id, n.name, n.type, n.file_path, n.summary,
+                  n.metadata ->> 'summary_source' AS summary_source
+             FROM nodes AS n
+            WHERE n.project = $1 AND (n.name ILIKE $2 OR n.id ILIKE $2)
+            ORDER BY {", ".join([*ranks, "n.id"])}
+            LIMIT $3""",
+        params,
+    )
+
+
+def named_in_one(project: str, query: str, limit: int) -> list[db.Row]:
+    """Return the nodes of one project a query names, the whole matches first.
+
+    `_` is the one-character wildcard, so writing - as it finds both spellings.
+    """
+    sql, params = one_project(query)
+    return db.query(sql, [project, f"%{query.replace('-', '_')}%", limit, *params])
+
+
+def named_in_several(
+    named: str | None, kind: str | None, query: str, limit: int
+) -> list[db.Row]:
+    """Return the nodes a query names across projects, grouped by project.
+
+    The statement takes each project's first nodes by id. Ranking all of them
+    there slows a search of many projects, so only the rows it returns are.
+    """
+    found = db.query(SEVERAL, [named, kind, f"%{query}%", limit])
+    wanted = whole_name(query)
+    found.sort(
+        key=lambda row: (
+            collate.key(str(row["project"])),
+            grade(row, wanted) if wanted else 0,
+            collate.key(str(row["id"])),
+        )
+    )
+    if named is not None and len({row["project"] for row in found}) <= 1:
+        return [without_project(row) for row in found]
+    return found
+
+
+def without_project(row: db.Row) -> db.Row:
+    """Drop the two columns every row of one project repeats."""
+    return {
+        key: value
+        for key, value in row.items()
+        if key not in {"project", "project_type"}
+    }
+
+
+def by_text(
+    named: str | None, kind: str | None, query: str, limit: int
+) -> list[db.Row]:
+    """Return the nodes whose text or summary answers a query, the best first.
+
+    Past the deadline there are none, which is what no match by name answers.
+    """
+    try:
+        found = hybrid_search(
+            named,
+            kind,
+            query,
+            limit,
+            mode="lexical",
+            deadline=Deadline(),
+            snippets=False,
+        )
+    except DeadlineHit:
+        return []
+    rows = [
+        {
+            "project": row["project"],
+            "project_type": row["project_type"],
+            "id": row["id"],
+            "name": row["name"],
+            "type": row["type"],
+            "file_path": row["file_path"],
+            "summary": row["summary"],
+            "summary_source": row.get("summary_source"),
+            "matched": "text",
+        }
+        for row in (
+            item["row"] for item in rerank(found["rows"], query, limit, enabled=True)
+        )
+    ]
+    if named is not None and len({row["project"] for row in rows}) <= 1:
+        return [without_project(row) for row in rows]
+    return rows
+
+
+def find_nodes(
+    named: str | None, kind: str | None, query: str, limit: int
+) -> list[dict[str, Any]]:
+    """Find nodes by name or id, and by text when no name matches.
+
+    Without a match one word stays an empty answer outside docs projects: it
+    says that nothing bears the name.
+    """
+    if named is None:
+        found, all_of = named_in_several(None, kind, query, limit), kind
+    else:
+        held = about(named)
+        if held["spans"]:
+            found, all_of = named_in_several(named, kind, query, limit), None
+        else:
+            found, all_of = named_in_one(named, query, limit), held["type"]
+    if not found and (len(query.split()) > 1 or all_of == "docs"):
+        return by_text(named, kind, query, limit)
+    return found

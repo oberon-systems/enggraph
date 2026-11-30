@@ -487,13 +487,15 @@ def hybrid_search(
     mode: str = "hybrid",
     watch: Stopwatch | None = None,
     deadline: Deadline | None = None,
+    snippets: bool = True,
 ) -> dict[str, Any]:
     """Gather the fused lexical and semantic candidate pool for one query.
 
     The rows come back in no useful order: `rerank` is what orders them.
     `mode` leaves one half out: "lexical" embeds nothing, "vector" matches
     no words. Past `deadline` the statement is cancelled and DeadlineHit
-    names the stage "search"; snippets left unread stay None.
+    names the stage "search"; snippets left unread stay None. Without
+    `snippets` none are read, and the rows are as the statement gave them.
     """
     pattern = f"%{query}%"
     lexical = mode != "vector"
@@ -562,7 +564,7 @@ def hybrid_search(
         raise DeadlineHit("search") from cancelled
     if watch is not None:
         watch.lap("sql")
-    shown = with_snippets(rows, deadline)
+    shown = with_snippets(rows, deadline) if snippets else rows
     if watch is not None:
         watch.lap("snippets")
     return {

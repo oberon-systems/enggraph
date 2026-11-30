@@ -340,7 +340,7 @@
   },
   {
     "name": "search_code_nodes",
-    "description": "Find nodes by name or identifier, in one project or across every project of a kind. Naming an organization searches every project it holds, which is what an organization is for",
+    "description": "Find nodes by name or identifier, in one project or across every project of a kind. Whole names come first, then whole path segments, and in one project - and _ match each other. When no name matches, several words, or any query of docs projects, are looked for in text and summaries instead: those rows say `matched: text`. Naming an organization searches every project it holds, which is what an organization is for",
     "inputSchema": {
       "type": "object",
       "properties": {

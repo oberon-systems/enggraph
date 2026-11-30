@@ -348,6 +348,21 @@ def test_a_cancelled_search_without_a_deadline_stays_an_error(
         hybrid_search("alpha", None, "queue depth", 20)
 
 
+def test_the_snippets_are_not_read_when_they_are_not_wanted(
+    monkeypatch: pytest.MonkeyPatch, asked: Recorder
+) -> None:
+    """A caller that shows none spares the trees the read."""
+
+    def read(*_: object) -> list[str | None]:
+        raise AssertionError("a tree was read")
+
+    monkeypatch.setattr(search, "with_snippets", read)
+    found = hybrid_search("alpha", None, "queue", 20, mode="lexical", snippets=False)
+    assert found["rows"] == []
+    with pytest.raises(AssertionError, match="a tree was read"):
+        hybrid_search("alpha", None, "queue", 20, mode="lexical")
+
+
 def test_a_spent_deadline_runs_no_statement(
     asked: Recorder, embedded: list[str]
 ) -> None:

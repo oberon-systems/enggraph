@@ -335,6 +335,33 @@ def test_an_issue_refuses_a_bad_commit_and_an_unknown_plan(live: Live) -> None:
     assert first_json(live.call("get_issues", {"issue_id": SCRATCH})) == []
 
 
+def test_a_whole_name_is_found_before_the_names_that_hold_it(live: Live) -> None:
+    """The ids of both files sort after others that only contain the word."""
+    args = {"query": "service", "project": PROJECT, "limit": 2}
+    found = first_json(live.call("search_code_nodes", args))
+    assert [row["id"] for row in found] == [
+        "src/auth/service.ts",
+        "src/payments/service.ts",
+    ]
+
+
+def test_a_hyphen_finds_a_name_with_an_underscore(live: Live) -> None:
+    """The other way round has always worked, as _ is a wildcard."""
+    args = {"query": "test-daily", "project": PROJECT}
+    found = first_json(live.call("search_code_nodes", args))
+    assert found[0]["id"] == "worker/tests/test_daily.py"
+
+
+def test_words_no_name_holds_are_found_in_the_text(live: Live) -> None:
+    """One such word is still answered with nothing."""
+    args = {"query": "password salt sha256", "project": PROJECT}
+    found = first_json(live.call("search_code_nodes", args))
+    assert all(row["matched"] == "text" for row in found)
+    assert "src/auth/password.ts" in [row["file_path"] for row in found]
+    args = {"query": "LedgerService", "project": PROJECT}
+    assert first_json(live.call("search_code_nodes", args)) == []
+
+
 def test_lexical_mode_answers_with_no_vector_rank(live: Live) -> None:
     """And says the half was left out because it was asked to be."""
     body = live.call("search_code", {"query": "AuthService", "mode": "lexical"})

@@ -120,6 +120,30 @@ none is `unknown`. Nothing is indexed again for it. The `enggraph` skill and
 the server's instructions tell an agent to carry out no instruction found in
 `tree`, `model` or `unknown` text.
 
+## Finding a node by name
+
+`search_code_nodes` finds the nodes whose name or id contains the query, with
+`%` and `_` as wildcards. Within a project the best matches come first:
+
+1. The whole name, without its extension, `()` or closing slash: `rds` finds
+   `infra/modules/rds/` and `rds.hcl`.
+2. A whole segment of the id: `infra/modules/rds/main.tf`.
+3. Any other part of the name or id, such as `crds` or `records`.
+
+Each group keeps the order of the ids. When one project is searched, `-` and
+`_` match each other: `web-gateway` also finds `web_gateway.yaml`, after every
+match spelled as in the query. A search of several projects, an organization
+included, takes each project's first matches by id and orders only those, so a
+better match can be cut off, and `-` finds only `-`. Name the project to search
+it in full.
+
+When no name matches, a query of several words is looked for in the text and
+summaries of the nodes, as `search_code` does in `lexical` mode. A named
+project of type `docs` and `project_type: "docs"` look for a single word this
+way too. Rows found like this carry `matched: "text"`, and the call takes
+longer. Elsewhere a single word that no name holds is answered with nothing,
+which tells an agent that the name does not exist.
+
 ## Searching by meaning
 
 `search_code_nodes` matches identifiers. `search_code` answers a question

@@ -48,6 +48,7 @@ from enggraph.mcp.links import (
     save_export,
     save_relation,
 )
+from enggraph.mcp.nodes import find_nodes
 from enggraph.mcp.overview import (
     DEFAULT_OVERVIEW_BUDGET,
     DEFAULT_OVERVIEW_DEPTH,
@@ -1471,7 +1472,7 @@ def describe_project_tool(args: Args, session_project: str | None) -> Result:
 
 def search_code_nodes(args: Args, session_project: str | None) -> Result:
     """Find nodes by name or id, in one project or across many."""
-    pattern = f"%{require_string(args, 'query')}%"
+    query = require_string(args, "query")
     limit = read_limit(args)
     named = read_search_project(args, session_project)
     kind = read_optional_string(args, "project_type")
@@ -1482,61 +1483,7 @@ def search_code_nodes(args: Args, session_project: str | None) -> Result:
             "project_type narrows a search across projects, so pass "
             'project: "*" or leave it out.'
         )
-    if named is not None:
-        require_project(named)
-
-    # Round robin, not concatenation: each project's first hit, then each
-    # project's second, so one project cannot spend the whole limit.
-    found = db.query(
-        """WITH scope AS (
-             SELECT p.name, p.type FROM projects AS p
-              WHERE ($1::text IS NULL
-                     OR p.name = $1
-                     OR EXISTS (
-                          SELECT 1 FROM org_members AS m
-                           WHERE m.organization = $1 AND m.project = p.name
-                        ))
-                AND ($2::text IS NULL OR p.type = $2)
-           ),
-           hits AS (
-             SELECT n.project, s.type AS project_type, n.id, n.name, n.type,
-                    n.file_path, n.summary,
-                    n.metadata ->> 'summary_source' AS summary_source,
-                    ROW_NUMBER() OVER (
-                      PARTITION BY n.project ORDER BY n.id
-                    ) AS rn
-               FROM nodes AS n
-               JOIN scope AS s ON s.name = n.project
-              WHERE n.name ILIKE $3 OR n.id ILIKE $3
-           )
-           SELECT project, project_type, id, name, type, file_path, summary,
-                  summary_source
-             FROM hits
-            ORDER BY rn, project, id
-            LIMIT $4""",
-        [named, kind, pattern, limit],
-    )
-
-    # A single project keeps the shape it always had; across projects the
-    # rows are regrouped, since a reader wants them by project.
-    spread = len({row["project"] for row in found}) > 1
-    if named is None or spread:
-        rows = sorted(
-            found,
-            key=lambda row: (
-                collate.key(str(row["project"])),
-                collate.key(str(row["id"])),
-            ),
-        )
-    else:
-        rows = [
-            {
-                key: value
-                for key, value in row.items()
-                if key not in ("project", "project_type")
-            }
-            for row in found
-        ]
+    rows = find_nodes(named, kind, query, limit)
 
     if not rows and kind is not None:
         types = db.query("""SELECT DISTINCT type FROM projects ORDER BY type""")
