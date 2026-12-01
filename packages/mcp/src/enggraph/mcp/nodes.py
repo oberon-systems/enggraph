@@ -14,10 +14,6 @@ from enggraph.mcp.search import hybrid_search
 # The longest extension, its dot included, a file name still is whole without.
 EXTENSION = 12
 
-# Broad searches of many projects ran faster with it than with the default
-# 4 MB; 32 MB brought no more.
-SEVERAL_MEMORY = "SET LOCAL work_mem = '16MB'"
-
 ABOUT = """SELECT p.type,
                   EXISTS (
                     SELECT 1 FROM org_members AS m WHERE m.organization = p.name
@@ -25,8 +21,8 @@ ABOUT = """SELECT p.type,
              FROM projects AS p
             WHERE p.name = $1"""
 
-# Round robin, not concatenation: each project's first hit, then each
-# project's second, so one project cannot spend the whole limit.
+# Round robin: each project's first hit, then each one's second. Past its
+# first $4 by id, no row of a project can be answered, so none is read.
 SEVERAL = """WITH scope AS (
              SELECT p.name, p.type FROM projects AS p
               WHERE ($1::text IS NULL
@@ -38,21 +34,34 @@ SEVERAL = """WITH scope AS (
                 AND ($2::text IS NULL OR p.type = $2)
            ),
            hits AS (
-             SELECT n.project, s.type AS project_type, n.id, n.name, n.type,
-                    n.file_path, n.summary,
-                    n.metadata ->> 'summary_source' AS summary_source,
-                    ROW_NUMBER() OVER (
-                      PARTITION BY n.project ORDER BY n.id
-                    ) AS rn
-               FROM nodes AS n
-               JOIN scope AS s ON s.name = n.project
-              WHERE n.name ILIKE $3 OR n.id ILIKE $3
+             SELECT s.name AS project, s.type AS project_type, h.id, h.rn
+               FROM scope AS s
+              CROSS JOIN LATERAL (
+                SELECT f.id, ROW_NUMBER() OVER (ORDER BY f.id) AS rn
+                  FROM (
+                    SELECT n.id
+                      FROM nodes AS n
+                     WHERE n.project = s.name
+                       AND (n.name ILIKE $3 OR n.id ILIKE $3)
+                     ORDER BY n.id
+                     LIMIT $4
+                  ) AS f
+              ) AS h
+           ),
+           cut AS (
+             SELECT * FROM hits ORDER BY rn, project, id LIMIT $4
            )
-           SELECT project, project_type, id, name, type, file_path, summary,
-                  summary_source
-             FROM hits
-            ORDER BY rn, project, id
-            LIMIT $4"""
+           SELECT c.project, c.project_type, n.id, n.name, n.type,
+                  n.file_path, n.summary, n.summary_source
+             FROM cut AS c
+            CROSS JOIN LATERAL (
+              SELECT n.id, n.name, n.type, n.file_path, n.summary,
+                     n.metadata ->> 'summary_source' AS summary_source
+                FROM nodes AS n
+               WHERE n.project = c.project AND n.id = c.id
+              OFFSET 0
+            ) AS n
+            ORDER BY c.rn, c.project, c.id"""
 
 
 def about(project: str) -> db.Row:
@@ -146,9 +155,7 @@ def named_in_several(
     The statement takes each project's first nodes by id. Ranking all of them
     there slows a search of many projects, so only the rows it returns are.
     """
-    with db.transaction() as client:
-        client.query(SEVERAL_MEMORY)
-        found = client.query(SEVERAL, [named, kind, f"%{query}%", limit])
+    found = db.query(SEVERAL, [named, kind, f"%{query}%", limit])
     wanted = whole_name(query)
     found.sort(
         key=lambda row: (

@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterator
-from contextlib import contextmanager
 from typing import Any
 
 import pytest
@@ -38,7 +36,6 @@ class Asked:
         self.one: list[Row] = []
         self.several: list[Row] = []
         self.statements: list[tuple[str, list[Any]]] = []
-        self.transactions: list[list[str]] = []
         self.text: list[dict[str, Any]] = []
 
     def query(self, sql: str, params: list[Any] | None = None) -> list[Row]:
@@ -47,13 +44,6 @@ class Asked:
         if sql == nodes.ABOUT:
             return self.about
         return list(self.several if sql == nodes.SEVERAL else self.one)
-
-    @contextmanager
-    def transaction(self) -> Iterator[Asked]:
-        """Lend itself, and keep what was sent before it ended."""
-        start = len(self.statements)
-        yield self
-        self.transactions.append([sql for sql, _ in self.statements[start:]])
 
 
 @pytest.fixture
@@ -77,7 +67,6 @@ def asked(monkeypatch: pytest.MonkeyPatch) -> Asked:
         return [{"row": row, "score": row["rrf"]} for row in rows[:limit]]
 
     monkeypatch.setattr(nodes.db, "query", stand_in.query)
-    monkeypatch.setattr(nodes.db, "transaction", stand_in.transaction)
     monkeypatch.setattr(nodes, "hybrid_search", searched)
     monkeypatch.setattr(nodes, "rerank", ranked)
     return stand_in
@@ -140,7 +129,6 @@ def test_one_project_is_searched_without_the_scope(asked: Asked) -> None:
     assert sql.rstrip().endswith("LIMIT $3")
     assert "~" not in sql
     assert asked.text == []
-    assert asked.transactions == []
 
 
 def test_the_order_of_one_project_costs_only_what_the_query_needs() -> None:
@@ -178,11 +166,7 @@ def test_several_projects_keep_their_statement_and_order_its_rows(
         ("beta", "lib/rds.py"),
         ("beta", "charts/crds/"),
     ]
-    assert asked.statements == [
-        (nodes.SEVERAL_MEMORY, []),
-        (nodes.SEVERAL, [None, "codebase", "%rds%", 5]),
-    ]
-    assert asked.transactions == [[nodes.SEVERAL_MEMORY, nodes.SEVERAL]]
+    assert asked.statements == [(nodes.SEVERAL, [None, "codebase", "%rds%", 5])]
 
 
 def test_an_organization_is_searched_as_its_members(asked: Asked) -> None:
@@ -190,11 +174,7 @@ def test_an_organization_is_searched_as_its_members(asked: Asked) -> None:
     asked.about = [{"type": "organization", "spans": True}]
     asked.several = [node("roles/a-b/", "a-b/", "directory")]
     found = nodes.find_nodes("acme", None, "a-b", 5)
-    assert asked.statements[1:] == [
-        (nodes.SEVERAL_MEMORY, []),
-        (nodes.SEVERAL, ["acme", None, "%a-b%", 5]),
-    ]
-    assert asked.transactions == [[nodes.SEVERAL_MEMORY, nodes.SEVERAL]]
+    assert asked.statements[1] == (nodes.SEVERAL, ["acme", None, "%a-b%", 5])
     assert "project" not in found[0]
     assert found[0]["id"] == "roles/a-b/"
 

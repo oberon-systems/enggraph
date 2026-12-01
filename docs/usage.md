@@ -150,13 +150,15 @@ little CPU, memory or disk speed:
 - A search of the text reads names, summaries and chunks, as `search_code`
   does. A question made of common words can take several seconds.
 - A search of many projects (`project: "*"`, `project_type` or an
-  organization) for a common word can take several seconds too. Name one
-  project when you know which one it is.
+  organization) for two letters that few nodes hold can take several seconds,
+  because an index needs at least three. Name one project when you know which
+  one it is.
 
 For scale: on synthetic data modelled on a server with 2.2 million nodes, in a
 database with 1.2 CPUs and 2 GB of memory, seven or eight of ten text searches
 in a large project took under half a second and the slowest took about 9.5
-seconds. A very common word across all projects took 6 to 8 seconds. Your times
+seconds. Across all projects, two letters that few nodes hold took up to 3.9
+seconds, and every longer word tried took about 0.3 seconds or less. Your times
 depend on your data and hardware. The text search gives up after
 `MCP_CONTEXT_DEADLINE_S` (45 seconds by default) and finds nothing then.
 
