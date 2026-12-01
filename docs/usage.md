@@ -140,9 +140,25 @@ it in full.
 When no name matches, a query of several words is looked for in the text and
 summaries of the nodes, as `search_code` does in `lexical` mode. A named
 project of type `docs` and `project_type: "docs"` look for a single word this
-way too. Rows found like this carry `matched: "text"`, and the call takes
-longer. Elsewhere a single word that no name holds is answered with nothing,
-which tells an agent that the name does not exist.
+way too. Rows found like this carry `matched: "text"`. Elsewhere a single word
+that no name holds is answered with nothing, which tells an agent that the name
+does not exist.
+
+Some searches can be slow, above all on large projects and on a database with
+little CPU, memory or disk speed:
+
+- A search of the text reads names, summaries and chunks, as `search_code`
+  does. A question made of common words can take several seconds.
+- A search of many projects (`project: "*"`, `project_type` or an
+  organization) for a common word can take several seconds too. Name one
+  project when you know which one it is.
+
+For scale: on synthetic data modelled on a server with 2.2 million nodes, in a
+database with 1.2 CPUs and 2 GB of memory, seven or eight of ten text searches
+in a large project took under half a second and the slowest took about 9.5
+seconds. A very common word across all projects took 6 to 8 seconds. Your times
+depend on your data and hardware. The text search gives up after
+`MCP_CONTEXT_DEADLINE_S` (45 seconds by default) and finds nothing then.
 
 ## Searching by meaning
 

@@ -14,6 +14,10 @@ from enggraph.mcp.search import hybrid_search
 # The longest extension, its dot included, a file name still is whole without.
 EXTENSION = 12
 
+# Broad searches of many projects ran faster with it than with the default
+# 4 MB; 32 MB brought no more.
+SEVERAL_MEMORY = "SET LOCAL work_mem = '16MB'"
+
 ABOUT = """SELECT p.type,
                   EXISTS (
                     SELECT 1 FROM org_members AS m WHERE m.organization = p.name
@@ -142,7 +146,9 @@ def named_in_several(
     The statement takes each project's first nodes by id. Ranking all of them
     there slows a search of many projects, so only the rows it returns are.
     """
-    found = db.query(SEVERAL, [named, kind, f"%{query}%", limit])
+    with db.transaction() as client:
+        client.query(SEVERAL_MEMORY)
+        found = client.query(SEVERAL, [named, kind, f"%{query}%", limit])
     wanted = whole_name(query)
     found.sort(
         key=lambda row: (
