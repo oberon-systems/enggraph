@@ -156,6 +156,27 @@ def test_a_later_revision_can_be_run_again() -> None:
             assert "IF NOT EXISTS" in statement, statement
 
 
+def test_the_node_indexes_are_replaced_after_the_new_ones_are_there(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A search always has an index, and every step can be run again."""
+    scripts = ScriptDirectory.from_config(migrate.config())
+    revision = scripts.get_revision("0012").module
+    sent: list[str] = []
+    monkeypatch.setattr(revision.op, "execute", sent.append)
+    revision.upgrade()
+    assert [re.findall(r"btree_gin|idx_\w+", statement) for statement in sent] == [
+        ["btree_gin"],
+        ["idx_nodes_project_name_trgm"],
+        ["idx_nodes_project_id_trgm"],
+        ["idx_nodes_name_trgm"],
+        ["idx_nodes_id_trgm"],
+    ]
+    for statement in sent:
+        guard = "IF EXISTS" if statement.startswith("DROP") else "IF NOT EXISTS"
+        assert guard in statement, statement
+
+
 def test_every_run_drops_the_old_version_table(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

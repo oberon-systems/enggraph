@@ -279,6 +279,19 @@ def test_no_table_holds_a_foreign_key(cursor: Cursor) -> None:
     assert cursor.fetchall() == []
 
 
+def test_the_name_and_id_indexes_of_nodes_hold_the_project(cursor: Cursor) -> None:
+    """The two that held every project together are gone."""
+    cursor.execute(
+        "SELECT indexname FROM pg_indexes"
+        " WHERE schemaname = 'public' AND tablename = 'nodes'"
+        "   AND indexdef LIKE '%gin_trgm_ops%' ORDER BY indexname;"
+    )
+    assert [row[0] for row in cursor.fetchall()] == [
+        "idx_nodes_project_id_trgm",
+        "idx_nodes_project_name_trgm",
+    ]
+
+
 def test_every_table_naming_a_project_is_dropped(cursor: Cursor) -> None:
     """A table left out of the drop would keep rows of a project that is gone."""
     cursor.execute(

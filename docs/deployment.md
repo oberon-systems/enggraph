@@ -662,6 +662,11 @@ make up
   once it succeeds.
 - A migration that copies a large table needs free space for the copy on the
   database volume until it commits.
+- A migration that replaces an index builds the new one first, so it needs
+  space for both until it commits. Revision 0012 replaces the name and id
+  indexes of `nodes`. On synthetic data with 2.2 million nodes, in a database
+  with 1.2 CPUs, the builds took about 1.5 minutes and 650 MB more, not counting
+  the write-ahead log.
 
 Check the result:
 
