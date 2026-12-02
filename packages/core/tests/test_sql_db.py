@@ -287,6 +287,8 @@ def test_the_name_and_id_indexes_of_nodes_hold_the_project(cursor: Cursor) -> No
         "   AND indexdef LIKE '%gin_trgm_ops%' ORDER BY indexname;"
     )
     assert [row[0] for row in cursor.fetchall()] == [
+        "idx_nodes_file_name_trgm",
+        "idx_nodes_file_path_trgm",
         "idx_nodes_project_id_trgm",
         "idx_nodes_project_name_trgm",
     ]

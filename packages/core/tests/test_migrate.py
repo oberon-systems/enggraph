@@ -177,6 +177,23 @@ def test_the_node_indexes_are_replaced_after_the_new_ones_are_there(
         assert guard in statement, statement
 
 
+def test_the_file_indexes_hold_only_files_and_directories(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """search_text repeats the same condition, or the indexes are not used."""
+    scripts = ScriptDirectory.from_config(migrate.config())
+    revision = scripts.get_revision("0013").module
+    sent: list[str] = []
+    monkeypatch.setattr(revision.op, "execute", sent.append)
+    revision.upgrade()
+    assert [re.findall(r"idx_\w+", statement) for statement in sent] == [
+        ["idx_nodes_file_name_trgm"],
+        ["idx_nodes_file_path_trgm"],
+    ]
+    for statement in sent:
+        assert "WHERE type IN ('file', 'directory')" in statement, statement
+
+
 def test_every_run_drops_the_old_version_table(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
