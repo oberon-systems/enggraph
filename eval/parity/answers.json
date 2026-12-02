@@ -121,7 +121,7 @@
       },
       {
         "name": "search_text",
-        "description": "Find a string in the files themselves, the way grep does: every line of the indexed trees containing it, with the file and the line number, unranked. For an exact name - a host, a key, an error message - that search_code splits into words. The trees are read through their host agents; no file text is kept in the database. `unread` names the projects whose tree could not be read, so no match there is not an answer about them. `loose` matches a name whatever separates its words (web_01_example_com finds web-01.example.com), `regex` takes the pattern as a regular expression. Projects are read in turn until the limit is met",
+        "description": "Find a string in the files themselves, the way grep does: every line of the indexed trees containing it, with the file and the line number, unranked. `paths` adds the indexed files and directories whose name holds the pattern, or whose path does when the pattern has a slash, each with its node id and summary: a file named after a host is there even when no line names it. Over 20 of them the list is never cut: only whole matches are listed, or none, and `paths_note` says so. With `regex`, unless `loose` is also given, no names are searched. To find a text in files of one name, give the name as `path`. For an exact name - a host, a key, an error message - that search_code splits into words. The trees are read through their host agents; no file text is kept in the database. `unread` names the projects whose tree could not be read, so no match there is not an answer about them. `loose` matches a name whatever separates its words (web_01_example_com finds web-01.example.com), `regex` takes the pattern as a regular expression. Projects are read in turn until the limit is met",
         "inputSchema": {
           "type": "object",
           "properties": {
@@ -139,7 +139,7 @@
             },
             "path": {
               "type": "string",
-              "description": "A glob narrowing the files, e.g. **/*.yaml"
+              "description": "A glob narrowing the files, e.g. **/*.yaml or **/config.yaml. `paths` then holds files alone"
             },
             "project": {
               "type": "string",
@@ -1608,7 +1608,7 @@
           "pattern": "web-01.example.com"
         },
         "error": false,
-        "text": "{\n  \"provenance\": \"tree\",\n  \"matches\": [\n    {\n      \"project\": \"alpha\",\n      \"path\": \"infra/circuits/web/config.yaml\",\n      \"line\": 3,\n      \"text\": \"  web-01.example.com:\"\n    }\n  ],\n  \"truncated\": false,\n  \"unread\": []\n}"
+        "text": "{\n  \"provenance\": \"tree\",\n  \"matches\": [\n    {\n      \"project\": \"alpha\",\n      \"path\": \"infra/circuits/web/config.yaml\",\n      \"line\": 3,\n      \"text\": \"  web-01.example.com:\"\n    }\n  ],\n  \"truncated\": false,\n  \"unread\": [],\n  \"paths\": []\n}"
       },
       {
         "tool": "get_context",
@@ -2000,7 +2000,7 @@
           "project": "*"
         },
         "error": false,
-        "text": "{\n  \"provenance\": \"tree\",\n  \"matches\": [\n    {\n      \"project\": \"alpha\",\n      \"path\": \"infra/circuits/web/config.yaml\",\n      \"line\": 3,\n      \"text\": \"  web-01.example.com:\"\n    },\n    {\n      \"project\": \"beta\",\n      \"path\": \"README.md\",\n      \"line\": 11,\n      \"text\": \"`hierarchy:` in `data/common.yaml`: the node `web-01.example.com`, which\"\n    }\n  ],\n  \"truncated\": false,\n  \"unread\": [\n    \"_settings\"\n  ]\n}"
+        "text": "{\n  \"provenance\": \"tree\",\n  \"matches\": [\n    {\n      \"project\": \"alpha\",\n      \"path\": \"infra/circuits/web/config.yaml\",\n      \"line\": 3,\n      \"text\": \"  web-01.example.com:\"\n    },\n    {\n      \"project\": \"beta\",\n      \"path\": \"README.md\",\n      \"line\": 11,\n      \"text\": \"`hierarchy:` in `data/common.yaml`: the node `web-01.example.com`, which\"\n    }\n  ],\n  \"truncated\": false,\n  \"unread\": [\n    \"_settings\"\n  ],\n  \"paths\": [\n    {\n      \"project\": \"beta\",\n      \"type\": \"file\",\n      \"id\": \"deploy/data/nodes/web-01.example.com.yaml\",\n      \"path\": \"deploy/data/nodes/web-01.example.com.yaml\",\n      \"summary\": \"key: role\"\n    }\n  ]\n}"
       },
       {
         "tool": "find_linked_name",
@@ -2618,7 +2618,7 @@
       },
       {
         "name": "search_text",
-        "description": "Find a string in the files themselves, the way grep does: every line of the indexed trees containing it, with the file and the line number, unranked. For an exact name - a host, a key, an error message - that search_code splits into words. The trees are read through their host agents; no file text is kept in the database. `unread` names the projects whose tree could not be read, so no match there is not an answer about them. `loose` matches a name whatever separates its words (web_01_example_com finds web-01.example.com), `regex` takes the pattern as a regular expression. Projects are read in turn until the limit is met",
+        "description": "Find a string in the files themselves, the way grep does: every line of the indexed trees containing it, with the file and the line number, unranked. `paths` adds the indexed files and directories whose name holds the pattern, or whose path does when the pattern has a slash, each with its node id and summary: a file named after a host is there even when no line names it. Over 20 of them the list is never cut: only whole matches are listed, or none, and `paths_note` says so. With `regex`, unless `loose` is also given, no names are searched. To find a text in files of one name, give the name as `path`. For an exact name - a host, a key, an error message - that search_code splits into words. The trees are read through their host agents; no file text is kept in the database. `unread` names the projects whose tree could not be read, so no match there is not an answer about them. `loose` matches a name whatever separates its words (web_01_example_com finds web-01.example.com), `regex` takes the pattern as a regular expression. Projects are read in turn until the limit is met",
         "inputSchema": {
           "type": "object",
           "properties": {
@@ -2636,7 +2636,7 @@
             },
             "path": {
               "type": "string",
-              "description": "A glob narrowing the files, e.g. **/*.yaml"
+              "description": "A glob narrowing the files, e.g. **/*.yaml or **/config.yaml. `paths` then holds files alone"
             },
             "project": {
               "type": "string",
@@ -4055,7 +4055,7 @@
           "project": "*"
         },
         "error": false,
-        "text": "{\n  \"provenance\": \"tree\",\n  \"matches\": [\n    {\n      \"project\": \"alpha\",\n      \"path\": \"infra/circuits/web/config.yaml\",\n      \"line\": 3,\n      \"text\": \"  web-01.example.com:\"\n    },\n    {\n      \"project\": \"beta\",\n      \"path\": \"README.md\",\n      \"line\": 11,\n      \"text\": \"`hierarchy:` in `data/common.yaml`: the node `web-01.example.com`, which\"\n    }\n  ],\n  \"truncated\": false,\n  \"unread\": [\n    \"_settings\"\n  ]\n}"
+        "text": "{\n  \"provenance\": \"tree\",\n  \"matches\": [\n    {\n      \"project\": \"alpha\",\n      \"path\": \"infra/circuits/web/config.yaml\",\n      \"line\": 3,\n      \"text\": \"  web-01.example.com:\"\n    },\n    {\n      \"project\": \"beta\",\n      \"path\": \"README.md\",\n      \"line\": 11,\n      \"text\": \"`hierarchy:` in `data/common.yaml`: the node `web-01.example.com`, which\"\n    }\n  ],\n  \"truncated\": false,\n  \"unread\": [\n    \"_settings\"\n  ],\n  \"paths\": [\n    {\n      \"project\": \"beta\",\n      \"type\": \"file\",\n      \"id\": \"deploy/data/nodes/web-01.example.com.yaml\",\n      \"path\": \"deploy/data/nodes/web-01.example.com.yaml\",\n      \"summary\": \"key: role\"\n    }\n  ]\n}"
       },
       {
         "tool": "search_code_nodes",
