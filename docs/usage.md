@@ -39,7 +39,7 @@ problem from the stack being down.
 | `get_code_graph_neighbors` | `node_id`                                                                                                                | Incoming and outgoing edges of a node, with the relation type                                                |
 | `search_code_nodes`        | `query`, optional `project`, `project_type`, `limit`                                                                     | Nodes whose name or id matches, in one project, a whole kind, or every member of an organization             |
 | `search_code`              | `query`, optional `project`, `project_type`, `limit`, `rerank`, `mode`                                                   | Files whose text or name answers the question, ranked, with the line range to read                           |
-| `search_text`              | `pattern`, optional `loose`, `regex`, `path`, `project`, `project_type`, `limit`                                         | Every line of the indexed trees containing a string, with file and line, like grep                           |
+| `search_text`              | `pattern`, optional `loose`, `regex`, `path`, `project`, `project_type`, `limit`                                         | Every line of the indexed trees containing a string, like grep, and the files and directories it names       |
 | `get_context`              | `query`, optional `project`, `project_type`, `token_budget`, `seeds`, `expand`, `include_chunks`, `detail`               | One context packet: the search hits, the graph around them, the relations between them, within budget        |
 | `shortest_path`            | `source_id`, `target_id`, optional `max_hops`                                                                            | Shortest chain of relations between two nodes                                                                |
 | `find_definition`          | `symbol`, optional `project`, `file_path`                                                                                | Where a symbol is defined: file, line, the class holding it, summary                                         |
@@ -372,6 +372,36 @@ a regular expression, and `path` narrows the files by a glob. The trees are
 read as the indexer reads them: the ignore lines, the default skip list and
 the deny list leave the same files out. Projects are read in turn until the
 limit is met.
+
+`paths` in the answer lists the indexed files and directories that the pattern
+names, with the node id, the path and the summary if there is one. A pattern
+without a slash is looked for in the name, and one with a slash in the path:
+
+```text
+search_text(pattern: "web-01.example.com")                # data/nodes/web-01.example.com.yaml
+search_text(pattern: "rds")                               # common/rds.hcl, modules/rds/
+search_text(pattern: "modules/rds")                       # the directory and what is in it
+search_text(pattern: "terragrunt.hcl", path: "**/rds/**") # files of one name, in some directories
+search_text(pattern: "redis", path: "**/config.yaml")     # a text in files of one name
+```
+
+The list is never cut at random. Up to 20 matches are all listed, across every
+project searched. Past that only the whole matches are: the same name, with or
+without the extension of a file, or a path that ends with the pattern. When
+there are none or over 20 of those as well, `paths` is empty. `paths_note` says
+which of the two happened; narrow the search with `project`, with `path` or
+with a longer part of the path.
+
+- With `path`, only files are listed, narrowed by the same glob.
+- With `regex`, names are not searched and the answer has no `paths`, unless
+  `loose` is given as well.
+- `loose` works on names as it does on text.
+- The order does not depend on the summary. Many are written by a model and can
+  be wrong, so check the file itself.
+- Names come from the last index run: a new file is missing, and a deleted one
+  may still be listed. Names on the deny list are left out.
+- A match says nothing about what is in the file. When only the meaning is
+  known, ask `get_context` or `search_code` instead.
 
 `impact_analysis` walks what depends on the symbol, `depth` hops out, and
 adds the files that mention it. It answers with counts and capped lists:

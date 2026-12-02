@@ -275,6 +275,19 @@ compare the files of two versions.
 `heldout.yaml` is. It has been used for the order of whole matches: write new
 queries before judging another variant.
 
+## Checking the paths of the text search
+
+`packages/mcp/eval/text.py` asks the running server every query of
+`eval/text.yaml` with `search_text`, and fails when `paths` holds another file
+or directory than expected, misses one, or has no note when there are too many:
+
+```bash
+.venv/bin/python packages/mcp/eval/text.py
+```
+
+`eval/heldout-text.yaml` (`--suite=heldout-text`) is kept out of tuning, as
+`heldout.yaml` is. The time of the call is not measured.
+
 ## Replaying the suggestions
 
 The corpus is small and written by hand; the questions the graph actually

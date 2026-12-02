@@ -1,0 +1,41 @@
+# Held-out searches of search_text, written with text.yaml before the code.
+# Run once per version, never to choose between variants.
+
+queries:
+  - id: hx-role-file
+    kind: name
+    args: { pattern: portal, project: beta }
+    expect: [beta:deploy/data/roles/portal.yaml]
+  - id: hx-directory
+    kind: directory
+    args: { pattern: redhat, project: "*" }
+    expect: [beta:deploy/data/os/redhat/]
+  - id: hx-same-name
+    kind: name
+    args: { pattern: requires.yaml, project: beta }
+    expect:
+      - beta:deploy/modules/base/requires.yaml
+      - beta:deploy/modules/nginx/requires.yaml
+  - id: hx-same-name-narrowed
+    kind: glob
+    args:
+      { pattern: __init__, path: "worker/{queue,reports}/*", project: alpha }
+    expect: [alpha:worker/queue/__init__.py, alpha:worker/reports/__init__.py]
+  - id: hx-part-of-path
+    kind: path
+    args: { pattern: modules/nginx, project: beta }
+    expect:
+      - beta:deploy/modules/nginx/
+      - beta:deploy/modules/nginx/requires.yaml
+  - id: hx-loose
+    kind: loose
+    args: { pattern: test-daily, loose: true, project: alpha }
+    expect: [alpha:worker/tests/test_daily.py]
+  - id: hx-both-projects
+    kind: name
+    args: { pattern: docker-compose, project: "*" }
+    expect: [alpha:deploy/docker-compose.yml, beta:docker-compose.yml]
+  - id: hx-absent
+    kind: absent
+    args: { pattern: LedgerService, project: "*" }
+    expect: []

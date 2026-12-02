@@ -1,0 +1,99 @@
+# Searches of search_text and every file and directory they must answer under
+# `paths`, as project:path. No other row may come back.
+
+queries:
+  - id: tx-host-file
+    kind: name
+    args: { pattern: web-01.example.com, project: beta }
+    expect: [beta:deploy/data/nodes/web-01.example.com.yaml]
+  - id: tx-host-everywhere
+    kind: name
+    args: { pattern: web-01, project: "*" }
+    expect: [beta:deploy/data/nodes/web-01.example.com.yaml]
+  - id: tx-directory
+    kind: directory
+    args: { pattern: compute, project: alpha }
+    expect: [alpha:infra/modules/compute/]
+  - id: tx-directory-and-files
+    kind: directory
+    args: { pattern: queue, project: alpha }
+    expect: [alpha:worker/queue/]
+  - id: tx-same-name
+    kind: name
+    args: { pattern: service.ts, project: alpha }
+    expect: [alpha:src/auth/service.ts, alpha:src/payments/service.ts]
+  - id: tx-same-name-narrowed
+    kind: glob
+    args: { pattern: main.tf, path: "infra/circuits/**", project: alpha }
+    expect:
+      - alpha:infra/circuits/storage/main.tf
+      - alpha:infra/circuits/web/main.tf
+  - id: tx-glob-hides-directories
+    kind: glob
+    args: { pattern: web, path: "**/*.{yaml,tf}", project: alpha }
+    expect: []
+  - id: tx-part-of-path
+    kind: path
+    args: { pattern: circuits/web, project: alpha }
+    expect:
+      - alpha:infra/circuits/web/
+      - alpha:infra/circuits/web/config.yaml
+      - alpha:infra/circuits/web/main.tf
+  - id: tx-loose
+    kind: loose
+    args: { pattern: web_01_example_com, loose: true, project: "*" }
+    expect: [beta:deploy/data/nodes/web-01.example.com.yaml]
+  - id: tx-not-loose
+    kind: absent
+    args: { pattern: web_01_example_com, project: "*" }
+    expect: []
+  - id: tx-case
+    kind: name
+    args: { pattern: refundjob, project: alpha }
+    expect: [alpha:src/jobs/refundJob.ts, alpha:test/refundJob.test.ts]
+  - id: tx-exactly-twenty
+    kind: limit
+    args: { pattern: .ts, project: alpha }
+    expect:
+      - alpha:src/auth/controller.ts
+      - alpha:src/auth/jwt.ts
+      - alpha:src/auth/middleware.ts
+      - alpha:src/auth/password.ts
+      - alpha:src/auth/service.ts
+      - alpha:src/config.ts
+      - alpha:src/jobs/refundJob.ts
+      - alpha:src/notifications/mailer.ts
+      - alpha:src/oauth/callback.ts
+      - alpha:src/payments/controller.ts
+      - alpha:src/payments/gateway.ts
+      - alpha:src/payments/retry.ts
+      - alpha:src/payments/service.ts
+      - alpha:src/routes.ts
+      - alpha:src/server.ts
+      - alpha:src/users/repository.ts
+      - alpha:test/auth.test.ts
+      - alpha:test/oauth.test.ts
+      - alpha:test/payments.test.ts
+      - alpha:test/refundJob.test.ts
+  - id: tx-too-many
+    kind: limit
+    args: { pattern: e, project: alpha }
+    expect: []
+    note: true
+  - id: tx-directory-of-many
+    kind: limit
+    args: { pattern: src/, project: alpha }
+    expect: [alpha:src/]
+    note: true
+  - id: tx-regex
+    kind: absent
+    args: { pattern: "web-0[0-9]", regex: true, project: "*" }
+    expect: []
+  - id: tx-name-and-text
+    kind: text
+    args: { pattern: web-01, path: "**/config.yaml", project: alpha }
+    expect: []
+  - id: tx-absent
+    kind: absent
+    args: { pattern: nosuchname, project: "*" }
+    expect: []

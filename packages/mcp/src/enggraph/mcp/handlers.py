@@ -10,7 +10,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 from enggraph.core import authn, db, jsjson, queue
-from enggraph.mcp import collate, provenance
+from enggraph.mcp import collate, paths, provenance
 from enggraph.mcp.context import (
     DEFAULT_SEEDS,
     DEFAULT_TOKEN_BUDGET,
@@ -1621,36 +1621,30 @@ def get_context(args: Args, session_project: str | None) -> Result:
 
 
 def search_text(args: Args, session_project: str | None) -> Result:
-    """Find a string in the files themselves, the way grep does."""
+    """Find a string in the files, the way grep does, and in their names."""
     named, kind = read_search_scope(args, session_project)
-    scope = db.query(
-        """SELECT p.name FROM projects AS p
-            WHERE p.type NOT IN ('organization', 'memory', 'suggestions',
-                                 'issues', 'plans')
-              AND ($1::text IS NULL
-                   OR p.name = $1
-                   OR EXISTS (
-                        SELECT 1 FROM org_members AS m
-                         WHERE m.organization = $1 AND m.project = p.name
-                      ))
-              AND ($2::text IS NULL OR p.type = $2)
-            ORDER BY p.name""",
-        [named, kind],
-    )
-    projects = [row["name"] for row in scope]
+    pattern = require_string(args, "pattern")
+    regex = given(args, "regex") is True
+    loose = given(args, "loose") is True
+    path = read_optional_string(args, "path") or ""
+    limit = read_bounded(args, "limit", DEFAULT_TEXT_LINES, 1, MAX_TEXT_LINES)
+    # The regexes of the agent and of PostgreSQL differ, so no name is searched.
+    by_name = loose or not regex
+    asked = paths.wanted(pattern, loose, path.strip()) if by_name else None
+    projects, names = paths.look(named, kind, asked)
     if not projects:
         return text_result("No indexed project to search.")
     found = grep_trees(
         {
             "projects": projects,
-            "pattern": require_string(args, "pattern"),
-            "regex": given(args, "regex") is True,
-            "loose": given(args, "loose") is True,
-            "path": read_optional_string(args, "path") or "",
-            "limit": read_bounded(args, "limit", DEFAULT_TEXT_LINES, 1, MAX_TEXT_LINES),
+            "pattern": pattern,
+            "regex": regex,
+            "loose": loose,
+            "path": path,
+            "limit": limit,
         }
     )
-    return json_result(found)
+    return json_result({**found, **names} if by_name else found)
 
 
 def find_linked_name(args: Args, session_project: str | None) -> Result:
