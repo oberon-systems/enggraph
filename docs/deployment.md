@@ -201,7 +201,7 @@ Copy `.env.example` to `.env`. `make up` refuses to run without it.
 | `AUTH_OPERATORS`                 | empty      | Subjects, or emails the issuer says are verified, whose OIDC login makes them an operator       |
 | `MCP_QUERY_TIMEOUT_MS`           | `60000`    | The longest one statement of an MCP tool call may run before PostgreSQL ends it                 |
 | `MCP_CONTEXT_DEADLINE_S`         | `45`       | `get_context` and `search_code` answer within this, with what was ready and `partial: true`     |
-| `MCP_GRAPH_RANK`                 | `1`        | `0` turns graph ranking off: no directory credit, no tests or callers lifted among the hits     |
+| `MCP_GRAPH_RANK`                 | `1`        | `0` turns graph ranking off: no directory credit, no tests, callers or tested code lifted       |
 | `MCP_SESSION_IDLE_SECONDS`       | `14400`    | An MCP session with no request for this long is closed; its client is answered 404 and reopens  |
 | `MCP_MAX_SESSIONS`               | `256`      | MCP sessions open at once on each transport; one more is answered 429 `too_many_sessions`       |
 | `MCP_MAX_SESSIONS_PER_PRINCIPAL` | `48`       | MCP sessions one token or user holds at once, over both transports                              |

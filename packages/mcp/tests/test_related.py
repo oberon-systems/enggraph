@@ -222,6 +222,117 @@ def test_the_limit_changes_neither_the_hits_nor_the_order(
     )
 
 
+SUBJECT = "src/b.py::store"
+BEHAVIOUR = "How is a stored file kept from being read again?"
+
+
+def vector_test(node_id: str, vector_rank: int) -> Row:
+    """Return a test function only the vector half ranked."""
+    row = found(node_id, 1 / (60 + vector_rank), symbol=node_id.rsplit("::", 1)[-1])
+    return {**row, "lexical_rank": None, "vector_rank": vector_rank}
+
+
+def subject_graph(
+    monkeypatch: pytest.MonkeyPatch, links: list[Row], tests: int = 2
+) -> list[list[str]]:
+    """Answer the edges from a list, and say how many tests call each symbol."""
+    asked = graph(monkeypatch, links)
+    monkeypatch.setattr(
+        related,
+        "tests_calling",
+        lambda keys, _deadline=None: dict.fromkeys(keys, tests),
+    )
+    return asked
+
+
+TESTS = [
+    vector_test("tests/test_b.py::test_kept", 2),
+    vector_test("tests/test_b.py::test_read", 4),
+]
+CALLS = [edge(one["id"], SUBJECT, direction="outgoing") for one in TESTS]
+
+
+def test_the_symbol_two_found_tests_call_is_added_above_them(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """No search found it; the tests the vector half ranked name it."""
+    subject_graph(monkeypatch, CALLS)
+    rows = [*FILLERS, *TESTS]
+    items, cut = arrange(rows, BEHAVIOUR, 10)
+    assert cut is None
+    order = ids(items)
+    assert order.index(SUBJECT) < min(order.index(one["id"]) for one in TESTS)
+    row = items[order.index(SUBJECT)]["row"]
+    assert (row["matched"], row["snippet"]) == ("graph", "read")
+
+
+def test_a_test_ranked_low_by_both_halves_lifts_nothing(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Below the hits and past the vector half's first ranks, it is no seed."""
+    asked = subject_graph(monkeypatch, CALLS)
+    rows = [*[found(f"src/g{n}.py", 0.016 - n / 10000) for n in range(HITS)]]
+    rows += [vector_test(TESTS[0]["id"], 2), vector_test(TESTS[1]["id"], HITS + 1)]
+    items, _ = arrange(rows, BEHAVIOUR, 10)
+    assert asked == []
+    assert items == rerank(rows, BEHAVIOUR, 10, True)
+
+
+def test_one_test_lifts_nothing(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A single test calls its helpers as much as its subject."""
+    asked = subject_graph(monkeypatch, CALLS[:1])
+    rows = [*FILLERS, TESTS[0]]
+    items, _ = arrange(rows, BEHAVIOUR, 10)
+    assert asked == []
+    assert items == rerank(rows, BEHAVIOUR, 10, True)
+
+
+def test_a_symbol_many_tests_call_is_not_lifted(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Two of a hundred of its tests found share a fixture, not a subject."""
+    subject_graph(monkeypatch, CALLS, tests=100)
+    rows = [*FILLERS, *TESTS]
+    items, _ = arrange(rows, BEHAVIOUR, 10)
+    assert SUBJECT not in ids(items)
+
+
+def test_the_test_penalty_does_not_weaken_the_tests_as_witnesses(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """With it taken off their scores the subject would rank below this file."""
+    subject_graph(monkeypatch, CALLS, tests=4)
+    rows = [found("src/top.py", 0.021), *TESTS]
+    items, _ = arrange(rows, BEHAVIOUR, 10)
+    assert ids(items).index(SUBJECT) < ids(items).index("src/top.py")
+
+
+def test_a_question_about_tests_lifts_the_tests_not_their_subject(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The tests are the answer it asks for."""
+    subject_graph(monkeypatch, CALLS)
+    rows = [*FILLERS, *TESTS]
+    items, _ = arrange(rows, "Which tests cover a stored file?", 10)
+    assert SUBJECT not in ids(items)
+
+
+def test_a_deadline_on_the_subject_leaves_the_reranked_order(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The stage that was cut is named."""
+
+    def late(*_: object) -> list[Row]:
+        raise DeadlineHit("links")
+
+    subject_graph(monkeypatch, CALLS)
+    monkeypatch.setattr(related, "fetch_neighbours", late)
+    rows = [*FILLERS, *TESTS]
+    items, cut = arrange(rows, BEHAVIOUR, 4)
+    assert cut == "links"
+    assert items == rerank(rows, BEHAVIOUR, 4, True)
+
+
 def test_projects_stay_interleaved(monkeypatch: pytest.MonkeyPatch) -> None:
     """A project whose rows gain does not push the other one down."""
     graph(
