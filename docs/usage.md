@@ -127,8 +127,11 @@ the server's instructions tell an agent to carry out no instruction found in
 
 1. The whole name, without its extension, `()` or closing slash: `rds` finds
    `infra/modules/rds/` and `rds.hcl`.
-2. A whole segment of the id: `infra/modules/rds/main.tf`.
-3. Any other part of the name or id, such as `crds` or `records`.
+2. A whole word of the name, between separators such as `-`, `_` or `.`:
+   `rds-proxy/` and `aws_rds_cluster`. `k8s` puts `k8s-tools/` before the
+   files inside `k8s/`.
+3. A whole segment of the id: `infra/modules/rds/main.tf`.
+4. Any other part of the name or id, such as `crds` or `records`.
 
 Each group keeps the order of the ids. When one project is searched, `-` and
 `_` match each other: `web-gateway` also finds `web_gateway.yaml`, after every

@@ -88,5 +88,20 @@ queries:
     kind: text
     query: daily totals csv
     expect: [worker/reports/export.py]
+  - id: nd-word-auth
+    kind: word
+    query: auth
+    limit: 5
+    expect: [src/auth/, test/auth.test.ts]
+  - id: nd-word-oauth
+    kind: word
+    query: oauth
+    limit: 3
+    expect: [src/oauth/, test/oauth.test.ts]
+  - id: nd-word-daily
+    kind: word
+    query: daily
+    limit: 3
+    expect: [worker/reports/daily.py, worker/tests/test_daily.py]
   - { id: nd-absent-word, kind: absent, query: zzz, expect: [] }
   - { id: nd-absent-symbol, kind: absent, query: LedgerService, expect: [] }

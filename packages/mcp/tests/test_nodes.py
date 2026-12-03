@@ -94,18 +94,21 @@ def test_the_query_is_compared_as_a_bare_name(query: str, wanted: str) -> None:
         ("infra/rds/", "rds/", "directory", 0),
         ("infra/common/RDS.hcl", "RDS.hcl", "file", 0),
         ("src/db.py::rds()@L3", "rds()", "function", 0),
-        ("infra/rds/main.tf", "main.tf", "file", 1),
-        ("infra/rds/main.tf::locals", "locals", "block", 1),
-        ("charts/crds/", "crds/", "directory", 2),
-        ("src/rds.test.ts", "rds.test.ts", "file", 2),
-        ("infra/main.tf::resource.db.rds", "resource.db.rds", "block", 2),
-        ("src/records.py", "records.py", "file", 2),
+        ("src/rds.test.ts", "rds.test.ts", "file", 1),
+        ("infra/main.tf::resource.db.rds", "resource.db.rds", "block", 1),
+        ("infra/rds-proxy/", "rds-proxy/", "directory", 1),
+        ("infra/rds/main.tf::aws_rds_cluster", "aws_rds_cluster", "block", 1),
+        ("infra/rds/main.tf", "main.tf", "file", 2),
+        ("infra/rds/main.tf::locals", "locals", "block", 2),
+        ("charts/crds/", "crds/", "directory", 3),
+        ("src/records.py", "records.py", "file", 3),
+        ("src/RdsClient.ts", "RdsClient.ts", "file", 3),
     ],
 )
 def test_a_whole_match_is_told_from_a_part(
     node_id: str, name: str, kind: str, want: int
 ) -> None:
-    """The name counts most, then one segment of the path."""
+    """The name counts most, then a word of it, then one segment of the path."""
     assert nodes.grade(node(node_id, name, kind), "rds") == want
 
 
@@ -114,7 +117,18 @@ def test_a_separator_does_not_matter_to_the_grade() -> None:
     row = node("roles/web_gateway.yaml", "web_gateway.yaml")
     assert nodes.grade(row, nodes.whole_name("web-gateway")) == 0
     row = node("roles/web-gateway/main.yml", "main.yml")
+    assert nodes.grade(row, nodes.whole_name("web_gateway")) == 2
+    row = node("roles/web-gateway-proxy/", "web-gateway-proxy/", "directory")
     assert nodes.grade(row, nodes.whole_name("web_gateway")) == 1
+
+
+def test_a_word_of_its_own_name_ranks_above_a_folder_it_sits_in() -> None:
+    """k8s-tools/ comes before the keys of the files inside k8s/."""
+    wanted = nodes.whole_name("k8s")
+    inside = nodes.grade(node("k8s/cm_ingress.yml::kind", "kind", "key"), wanted)
+    tools = nodes.grade(node("k8s-tools/", "k8s-tools/", "directory"), wanted)
+    assert (tools, inside) == (1, 2)
+    assert nodes.grade(node("k8s/", "k8s/", "directory"), wanted) == 0
 
 
 def test_one_project_is_searched_without_the_scope(asked: Asked) -> None:
@@ -123,7 +137,14 @@ def test_one_project_is_searched_without_the_scope(asked: Asked) -> None:
     assert nodes.find_nodes("alpha", None, "web-gateway", 7) == asked.one
     (about, named), (sql, params) = asked.statements
     assert (about, named) == (nodes.ABOUT, ["alpha"])
-    assert params == ["alpha", "%web_gateway%", 7, "%web-gateway%", "web_gateway"]
+    assert params == [
+        "alpha",
+        "%web_gateway%",
+        7,
+        "%web-gateway%",
+        "web_gateway",
+        "/web/gateway/",
+    ]
     assert "ORDER BY (n.name ILIKE $4 OR n.id ILIKE $4) DESC, CASE" in sql
     assert "length($5)" in sql
     assert sql.rstrip().endswith("LIMIT $3")
@@ -132,16 +153,19 @@ def test_one_project_is_searched_without_the_scope(asked: Asked) -> None:
 
 
 def test_the_order_of_one_project_costs_only_what_the_query_needs() -> None:
-    """No separator means no translation; only ASCII is compared as bytes."""
+    """No separator means no - to _; only ASCII is compared as bytes."""
     sql, params = nodes.one_project("worker")
-    assert params == ["worker"]
+    assert params == ["worker", "/worker/"]
     assert "ILIKE $4" not in sql
-    assert "translate(" not in sql
+    assert "'-', '_')" not in sql
     assert 'COLLATE "C"' in sql
     sql, params = nodes.one_project("caf\u00e9_menu")
-    assert params == ["caf\u00e9_menu"]
-    assert "translate(" in sql
+    assert params == ["caf\u00e9_menu", "/caf\u00e9/menu/"]
+    assert "'-', '_')" in sql
     assert "COLLATE" not in sql
+    sql, params = nodes.one_project("-")
+    assert params == ["%-%", "_"]
+    assert "THEN 1" not in sql
     sql, params = nodes.one_project("/")
     assert params == []
     assert "ORDER BY n.id" in sql

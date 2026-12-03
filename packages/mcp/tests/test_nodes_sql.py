@@ -1,4 +1,4 @@
-"""The search of several projects against the statement it replaced.
+"""The searches of nodes against what their answers must equal.
 
 Skipped unless EVAL_DATABASE_URL names a throwaway database (`make eval-up`).
 Everything is written in a transaction that is rolled back.
@@ -14,6 +14,7 @@ import pytest
 from psycopg2.extras import execute_values
 
 from enggraph.core import db
+from enggraph.mcp import nodes
 from enggraph.mcp.nodes import SEVERAL
 
 DATABASE_URL = os.environ.get("EVAL_DATABASE_URL")
@@ -139,3 +140,61 @@ def test_the_words_of_these_tests_are_found(searched: db.Session) -> None:
         for word in ("frequent", "middle", "only_here", "zz-none")
     }
     assert found == {"frequent": 660, "middle": 330, "only_here": 1, "zz-none": 0}
+
+
+GRADED = [
+    ("k8s/", "k8s/", "directory"),
+    ("k8s/cm_ingress.yml", "cm_ingress.yml", "file"),
+    ("k8s/cm_ingress.yml::kind", "kind", "key"),
+    ("k8s-tools/", "k8s-tools/", "directory"),
+    ("k8s-tools/k8s-debug/", "k8s-debug/", "directory"),
+    ("k8s-tools/k8s-debug/run.sh", "run.sh", "file"),
+    ("roles/k8s_key.yml::k8s_key", "k8s_key", "key"),
+    ("roles/k8s.yml", "k8s.yml", "file"),
+    ("roles/k8sx.yml", "k8sx.yml", "file"),
+    ("roles/web-gateway/", "web-gateway/", "directory"),
+    ("roles/web-gateway/main.yml", "main.yml", "file"),
+    ("roles/web_gateway-proxy.yml", "web_gateway-proxy.yml", "file"),
+    (
+        "roles/main.tf::resource.aws_rds_cluster.main",
+        "resource.aws_rds_cluster.main",
+        "block",
+    ),
+    ("roles/rds (copy).md", "rds (copy).md", "file"),
+    ("charts/crds/", "crds/", "directory"),
+    ("charts/crds/records.yaml", "records.yaml", "file"),
+    ("charts/rds/", "rds/", "directory"),
+    ("charts/rds/values.yaml", "values.yaml", "file"),
+    ("src/caf\u00e9/menu.py", "menu.py", "file"),
+    ("src/caf\u00e9-menu.py", "caf\u00e9-menu.py", "file"),
+    ("src/grand_caf\u00e9.py", "grand_caf\u00e9.py", "file"),
+]
+
+
+@pytest.mark.parametrize(
+    "query", ["k8s", "rds", "web_gateway", "gateway", "caf\u00e9", "yml", "a"]
+)
+def test_one_project_is_ordered_by_the_grades_of_python(query: str) -> None:
+    """The statement and grade() put the same rows in the same groups."""
+    conn = psycopg2.connect(DATABASE_URL)
+    try:
+        with conn.cursor() as cursor:
+            cursor.execute(
+                "INSERT INTO projects (name, root_path, type) VALUES (%s, %s, %s)",
+                ("graded", "/srv/graded", "codebase"),
+            )
+            execute_values(
+                cursor,
+                "INSERT INTO nodes (project, id, name, type, file_path) VALUES %s",
+                [("graded", *row, None) for row in GRADED],
+            )
+        session = db.Session(conn)
+        sql, params = nodes.one_project(query)
+        rows = session.query(sql, ["graded", f"%{query}%", 100, *params])
+    finally:
+        conn.rollback()
+        conn.close()
+    wanted = nodes.whole_name(query)
+    grades = [nodes.grade(row, wanted) for row in rows]
+    assert rows
+    assert grades == sorted(grades)

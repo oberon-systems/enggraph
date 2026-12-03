@@ -13,6 +13,9 @@ from enggraph.mcp.search import hybrid_search
 
 # The longest extension, its dot included, a file name still is whole without.
 EXTENSION = 12
+# What parts a name into words; each becomes a slash on both sides of a test.
+SEPARATORS = "-_./():@ "
+WORDS = str.maketrans(dict.fromkeys(SEPARATORS, "/"))
 
 ABOUT = """SELECT p.type,
                   EXISTS (
@@ -77,8 +80,13 @@ def whole_name(query: str) -> str:
     return query.strip().lower().rstrip("/()").strip("/").replace("-", "_")
 
 
+def as_words(text: str) -> str:
+    """Return a text as its words are compared: each between two slashes."""
+    return f"/{text.translate(WORDS)}/"
+
+
 def grade(row: db.Row, wanted: str) -> int:
-    """Say how whole a match is: the name 0, a path segment 1, a part 2."""
+    """Say how whole a match is: name 0, word of the name 1, segment 2, part 3."""
     name = row["name"].lower().replace("-", "_")
     if name.rstrip("/()") == wanted:
         return 0
@@ -90,8 +98,10 @@ def grade(row: db.Row, wanted: str) -> int:
         and extension.rfind(".") == 0
     ):
         return 0
+    if any(char.isalnum() for char in wanted) and as_words(wanted) in as_words(name):
+        return 1
     path = row["id"].lower().replace("-", "_")
-    return 1 if f"/{wanted}/" in f"/{path}/" else 2
+    return 2 if f"/{wanted}/" in f"/{path}/" else 3
 
 
 def one_project(query: str) -> tuple[str, list[str]]:
@@ -116,6 +126,14 @@ def one_project(query: str) -> tuple[str, list[str]]:
             lower = f"lower({column}{cast})"
             return f"translate({lower}, '-', '_')" if "_" in wanted else lower
 
+        word = ""
+        if any(char.isalnum() for char in wanted):
+            params.append(as_words(wanted))
+            slashes = "/" * len(SEPARATORS)
+            spaced = f"translate(lower(n.name{cast}), '{SEPARATORS}', '{slashes}')"
+            word = f"""
+                WHEN strpos('/' || {spaced} || '/', ${len(params) + 3}) > 0 THEN 1"""
+
         ranks.append(f"""CASE
                 WHEN length(n.name) BETWEEN length({at}) AND length({at}) + 3
                  AND rtrim({plain("n.name")}, '/()') = {at} THEN 0
@@ -123,10 +141,10 @@ def one_project(query: str) -> tuple[str, list[str]]:
                  AND length(n.name) BETWEEN length({at}) + 2
                                         AND length({at}) + {EXTENSION}
                  AND starts_with({plain("n.name")}, {at} || '.')
-                 AND strpos(substr(n.name, length({at}) + 2), '.') = 0 THEN 0
+                 AND strpos(substr(n.name, length({at}) + 2), '.') = 0 THEN 0{word}
                 WHEN strpos('/' || {plain("n.id")} || '/',
-                            '/' || {at} || '/') > 0 THEN 1
-                ELSE 2 END""")
+                            '/' || {at} || '/') > 0 THEN 2
+                ELSE 3 END""")
     return (
         f"""SELECT n.id, n.name, n.type, n.file_path, n.summary,
                   n.metadata ->> 'summary_source' AS summary_source
