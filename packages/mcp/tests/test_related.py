@@ -10,6 +10,7 @@ from enggraph.mcp import context, related
 from enggraph.mcp.deadline import DeadlineHit
 from enggraph.mcp.related import HITS, arrange
 from enggraph.mcp.rerank import rerank
+from enggraph.mcp.search import with_snippets
 
 Row = dict[str, Any]
 
@@ -224,6 +225,24 @@ def test_the_limit_changes_neither_the_hits_nor_the_order(
 
 SUBJECT = "src/b.py::store"
 BEHAVIOUR = "How is a stored file kept from being read again?"
+
+
+def test_a_symbol_without_a_chunk_shows_the_line_of_its_id_and_its_summary() -> None:
+    """A function's lines are in no chunk of its own: its id and summary stand in."""
+    link = {
+        **edge(LOAD, "src/b.py::store@L7"),
+        "type": "function",
+        "file_path": "src/b.py",
+        "summary": "Keeps the row.",
+        "start_line": None,
+        "end_line": None,
+    }
+    row = with_snippets([related.neighbour_row(link)])[0]
+    assert (row["start_line"], row["end_line"], row["snippet"]) == (
+        7,
+        7,
+        "Keeps the row.",
+    )
 
 
 def vector_test(node_id: str, vector_rank: int) -> Row:

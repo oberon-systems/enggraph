@@ -17,6 +17,7 @@ from enggraph.mcp.context import (
     fetch_neighbours,
     key_of,
     lifts,
+    line_from_id,
     seed_candidate,
     subject_lift,
     subject_seeds,
@@ -34,6 +35,10 @@ ASKING_WORDS = TEST_WORDS | CALLER_WORDS
 
 def neighbour_row(link: db.Row) -> db.Row:
     """Return a neighbour as a search row that no search ranked."""
+    start, end = link["start_line"], link["end_line"]
+    ranged = start is not None and end is not None
+    if not ranged:
+        start = end = line_from_id(link["node_id"])
     return {
         "project": link["project"],
         "project_type": link["project_type"],
@@ -41,10 +46,10 @@ def neighbour_row(link: db.Row) -> db.Row:
         "name": link["name"],
         "type": link["type"],
         "file_path": link["file_path"],
-        "start_line": link["start_line"],
-        "end_line": link["end_line"],
-        # Read as source, like the rows around it, and named after that.
-        "matched": "source",
+        "start_line": start,
+        "end_line": end,
+        # A symbol has no chunk of its own: its summary is shown, as for a symbol hit.
+        "matched": "source" if ranged else "summary",
         "rrf": 0.0,
         "lexical_rank": None,
         "vector_rank": None,
