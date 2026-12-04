@@ -58,7 +58,7 @@ repos:
   # The dashboard's pages are Jinja templates, which prettier would read as
   # plain HTML and rewrite; djlint knows the tags.
   - repo: https://github.com/djlint/djLint
-    rev: 9cf2467f5e6af251156f9b08a7a78ed11a89cc1d # frozen: v1.50.0
+    rev: ba83fa585bc2e2bf853a8eb50e297c14f0a652b5 # frozen: v1.54.0
     hooks:
       - id: djlint-jinja
         files: ^packages/web/src/enggraph/web/templates/.*\.html$
