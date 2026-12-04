@@ -8,55 +8,28 @@ from typing import Any
 from enggraph.core import db
 from enggraph.mcp.context import (
     CALLER_WORDS,
-    IMPORT_RELATIONS,
+    HITS,
     QUERY_WORD,
-    SYMBOL_TYPES,
+    SUBJECT_SEEDS,
     Key,
     asked_about,
     classify,
     fetch_neighbours,
-    is_test_hit,
+    key_of,
     lifts,
     seed_candidate,
+    subject_lift,
+    subject_seeds,
     tie,
 )
-from enggraph.mcp.deadline import Deadline, DeadlineHit, Stopwatch, bounded_query
-from enggraph.mcp.rerank import (
-    TEST_PENALTY,
-    TEST_WORDS,
-    UNIT,
-    graph_enabled,
-    is_test,
-    is_vendored,
-    rerank,
-)
+from enggraph.mcp.deadline import Deadline, DeadlineHit, Stopwatch
+from enggraph.mcp.rerank import TEST_WORDS, graph_enabled, rerank
 from enggraph.mcp.search import with_snippets
 
 Item = dict[str, Any]
 
-# The rows that lift their neighbours, whatever the limit of the call.
-HITS = 10
 # Without one of these `asked_about` finds nothing, whatever the hits are.
 ASKING_WORDS = TEST_WORDS | CALLER_WORDS
-# A symbol is the subject of the tests found once this many of them call it.
-SUBJECT_SEEDS = 2
-
-TEST_CALLERS = """SELECT e.project, e.target_id AS node_id, n.file_path,
-                         COALESCE((n.metadata ->> 'test') = 'true', false) AS test,
-                         COUNT(DISTINCT e.source_id)::int AS callers
-                    FROM UNNEST($1::text[], $2::text[]) AS s (project, id)
-                    JOIN edges AS e
-                      ON e.project = s.project AND e.target_id = s.id
-                    JOIN nodes AS n
-                      ON n.project = e.project AND n.id = e.source_id
-                   WHERE e.relation_type <> 'contains'
-                     AND e.relation_type <> ALL($3::text[])
-                   GROUP BY e.project, e.target_id, n.file_path, 4"""
-
-
-def key_of(row: db.Row) -> Key:
-    """Return what tells a row from the rows of other projects."""
-    return (row["project"], row["id"])
 
 
 def neighbour_row(link: db.Row) -> db.Row:
@@ -114,77 +87,6 @@ def merged(
     return [one for _, one in placed]
 
 
-def tests_calling(keys: list[Key], deadline: Deadline | None = None) -> dict[Key, int]:
-    """Count, per symbol, the tests anywhere in its project that call it."""
-    params = [
-        [project for project, _ in keys],
-        [node for _, node in keys],
-        sorted(IMPORT_RELATIONS),
-    ]
-    found = (
-        db.query(TEST_CALLERS, params)
-        if deadline is None
-        else bounded_query(TEST_CALLERS, params, deadline, "links")
-    )
-    counts: dict[Key, int] = {}
-    for row in found:
-        if is_test_hit(row):
-            key = (row["project"], row["node_id"])
-            counts[key] = counts.get(key, 0) + row["callers"]
-    return counts
-
-
-def evidence(one: Item) -> float:
-    """Return a test seed's score without the penalty that ranks it below code.
-
-    The penalty is for a test as an answer; as a witness to its subject it
-    counts whole.
-    """
-    path = one["row"]["file_path"]
-    penalised = (
-        path is not None
-        and not is_vendored(path)
-        and (is_test(path) or bool(one["row"].get("test")))
-    )
-    return one["score"] - (TEST_PENALTY * UNIT if penalised else 0.0)
-
-
-def subject_gains(
-    seeds: list[Item], links: list[db.Row], deadline: Deadline | None
-) -> dict[Key, float]:
-    """Return what each symbol two or more of the test seeds call gains.
-
-    A share of its tests the search found: two of three name the subject, two of
-    a hundred share a fixture.
-    """
-    called: dict[Key, set[str]] = {}
-    for link in links:
-        tier = classify(
-            link["relation_type"],
-            link["direction"],
-            link["file_path"],
-            bool(link.get("test")),
-        )
-        if tier == "callee":
-            called.setdefault((link["project"], link["node_id"]), set()).add(
-                link["seed_id"]
-            )
-    shared = {key: by for key, by in called.items() if len(by) >= SUBJECT_SEEDS}
-    if not shared:
-        return {}
-    ties: dict[Key, dict[Key, float]] = {}
-    for key, by in shared.items():
-        for seed in by:
-            ties.setdefault((key[0], seed), {})[key] = 1.0
-    gained = lifts(ties, {key_of(one["row"]): evidence(one) for one in seeds})
-    tested = tests_calling(list(shared), deadline)
-    return {
-        key: gain
-        * math.sqrt(len(shared[key]) / max(tested.get(key, 0), len(shared[key])))
-        for key, gain in gained.items()
-    }
-
-
 def with_added(
     ranked: list[Item], deadline: Deadline | None, watch: Stopwatch | None
 ) -> list[Item]:
@@ -205,30 +107,12 @@ def lift_subject(
     deadline: Deadline | None,
     watch: Stopwatch | None,
 ) -> tuple[list[Item], str | None]:
-    """Lift the symbol the tests among the hits call, for any other question.
-
-    A test the vector half ranked high counts even when the reranker put it
-    lower: its name says what the code does in the words a question uses.
-    """
-    seeds = [
-        one
-        for place, one in enumerate(items)
-        if (place < HITS or (one["row"]["vector_rank"] or HITS + 1) <= HITS)
-        and one["row"]["type"] in SYMBOL_TYPES
-        and is_test_hit(one["row"])
-    ]
+    """Lift the symbol the tests among the hits call, for any other question."""
+    seeds = subject_seeds(items)
     if len(seeds) < SUBJECT_SEEDS:
         return items[:limit], None
     try:
-        links = fetch_neighbours(
-            [
-                {"project": one["row"]["project"], "id": one["row"]["id"]}
-                for one in seeds
-            ],
-            deadline,
-            "links",
-        )
-        gained = subject_gains(seeds, links, deadline)
+        links, gained = subject_lift(seeds, deadline)
     except DeadlineHit as hit:
         return items[:limit], hit.stage
     finally:

@@ -11,10 +11,14 @@ from enggraph.core import db, jsjson
 from enggraph.mcp.deadline import Deadline, DeadlineHit, Stopwatch, bounded_query
 from enggraph.mcp.knowledge import knowledge_for
 from enggraph.mcp.rerank import (
+    TEST_PENALTY,
     TEST_WORDS,
+    UNIT,
     bare_name,
     graph_enabled,
     identifiers,
+    is_test,
+    is_vendored,
     rerank,
 )
 from enggraph.mcp.search import hybrid_search, semantic_note
@@ -103,6 +107,10 @@ CALLER_WORDS = set(
     "referenced references use used user users uses using".split()
 )
 QUERY_WORD = re.compile(r"[a-z]+")
+# The rows that lift their neighbours, whatever the limit of the call.
+HITS = 10
+# A symbol is the subject of the tests found once this many of them call it.
+SUBJECT_SEEDS = 2
 
 Entry = dict[str, Any]
 Candidate = dict[str, Any]
@@ -367,6 +375,35 @@ def seed_candidate(row: db.Row, score: float, seed_order: int) -> Candidate:
     }
 
 
+def subject_candidate(link: db.Row, seed_order: int) -> Candidate:
+    """Turn the symbol the tests found call into a candidate for the packet."""
+    start_line = link["start_line"]
+    return {
+        "key": (link["project"], link["node_id"]),
+        "tier": "subject",
+        "chunk": None,
+        "seedOrder": seed_order,
+        "place": 0,
+        "row": link,
+        "entry": {
+            "project": link["project"],
+            "project_type": link["project_type"],
+            "id": link["node_id"],
+            "name": link["name"],
+            "type": link["type"],
+            "file_path": link["file_path"],
+            "start_line": line_from_id(link["node_id"])
+            if start_line is None
+            else start_line,
+            "end_line": link["end_line"],
+            "origin": "expansion",
+            "why": "called by the tests the search found",
+            "summary": link["summary"],
+            "summary_source": link.get("summary_source"),
+        },
+    }
+
+
 def asked_about(query: str, seeds: list[Candidate]) -> tuple[str | None, set[Key]]:
     """Return the tier a question is about, and the hits that lift it.
 
@@ -418,6 +455,122 @@ def lifts(
         for key, share in tied.items():
             gained[key] = gained.get(key, 0) + passed * share
     return gained
+
+
+TEST_CALLERS = """SELECT e.project, e.target_id AS node_id, n.file_path,
+                         COALESCE((n.metadata ->> 'test') = 'true', false) AS test,
+                         COUNT(DISTINCT e.source_id)::int AS callers
+                    FROM UNNEST($1::text[], $2::text[]) AS s (project, id)
+                    JOIN edges AS e
+                      ON e.project = s.project AND e.target_id = s.id
+                    JOIN nodes AS n
+                      ON n.project = e.project AND n.id = e.source_id
+                   WHERE e.relation_type <> 'contains'
+                     AND e.relation_type <> ALL($3::text[])
+                   GROUP BY e.project, e.target_id, n.file_path, 4"""
+
+
+def key_of(row: db.Row) -> Key:
+    """Return what tells a row from the rows of other projects."""
+    return (row["project"], row["id"])
+
+
+def tests_calling(keys: list[Key], deadline: Deadline | None = None) -> dict[Key, int]:
+    """Count, per symbol, the tests anywhere in its project that call it."""
+    params = [
+        [project for project, _ in keys],
+        [node for _, node in keys],
+        sorted(IMPORT_RELATIONS),
+    ]
+    found = (
+        db.query(TEST_CALLERS, params)
+        if deadline is None
+        else bounded_query(TEST_CALLERS, params, deadline, "links")
+    )
+    counts: dict[Key, int] = {}
+    for row in found:
+        if is_test_hit(row):
+            key = (row["project"], row["node_id"])
+            counts[key] = counts.get(key, 0) + row["callers"]
+    return counts
+
+
+def evidence(one: dict[str, Any]) -> float:
+    """Return a test seed's score without the penalty that ranks it below code.
+
+    The penalty is for a test as an answer; as a witness to its subject it
+    counts whole.
+    """
+    path = one["row"]["file_path"]
+    penalised = (
+        path is not None
+        and not is_vendored(path)
+        and (is_test(path) or bool(one["row"].get("test")))
+    )
+    return one["score"] - (TEST_PENALTY * UNIT if penalised else 0.0)
+
+
+def subject_gains(
+    seeds: list[dict[str, Any]], links: list[db.Row], deadline: Deadline | None
+) -> dict[Key, float]:
+    """Return what each symbol two or more of the test seeds call gains.
+
+    A share of its tests the search found: two of three name the subject, two of
+    a hundred share a fixture.
+    """
+    called: dict[Key, set[str]] = {}
+    for link in links:
+        tier = classify(
+            link["relation_type"],
+            link["direction"],
+            link["file_path"],
+            bool(link.get("test")),
+        )
+        if tier == "callee":
+            called.setdefault((link["project"], link["node_id"]), set()).add(
+                link["seed_id"]
+            )
+    shared = {key: by for key, by in called.items() if len(by) >= SUBJECT_SEEDS}
+    if not shared:
+        return {}
+    ties: dict[Key, dict[Key, float]] = {}
+    for key, by in shared.items():
+        for seed in by:
+            ties.setdefault((key[0], seed), {})[key] = 1.0
+    gained = lifts(ties, {key_of(one["row"]): evidence(one) for one in seeds})
+    tested = tests_calling(list(shared), deadline)
+    return {
+        key: gain
+        * math.sqrt(len(shared[key]) / max(tested.get(key, 0), len(shared[key])))
+        for key, gain in gained.items()
+    }
+
+
+def subject_seeds(items: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Return the tests among the reranked rows that witness what they call.
+
+    A test the vector half ranked high counts even when the reranker put it
+    lower: its name says what the code does in the words a question uses.
+    """
+    return [
+        one
+        for place, one in enumerate(items)
+        if (place < HITS or (one["row"]["vector_rank"] or HITS + 1) <= HITS)
+        and one["row"]["type"] in SYMBOL_TYPES
+        and is_test_hit(one["row"])
+    ]
+
+
+def subject_lift(
+    seeds: list[dict[str, Any]], deadline: Deadline | None
+) -> tuple[list[db.Row], dict[Key, float]]:
+    """Return the edges of the test seeds, and what their subject gains."""
+    links = fetch_neighbours(
+        [{"project": one["row"]["project"], "id": one["row"]["id"]} for one in seeds],
+        deadline,
+        "links",
+    )
+    return links, subject_gains(seeds, links, deadline)
 
 
 def joined(
@@ -600,7 +753,8 @@ def build_context(
             query, named, kind, detail, token_budget, deadline, hit.stage, watch
         )
     cut_at: str | None = "snippets" if deadline.expired() else None
-    ranked = rerank(found["rows"], query, seeds, rerank_enabled)
+    items = rerank(found["rows"], query, len(found["rows"]), rerank_enabled)
+    ranked = items[:seeds]
     watch.lap("rerank")
     seed_list: list[Candidate] = []
     for index, item in enumerate(ranked):
@@ -768,10 +922,42 @@ def build_context(
             )
         watch.lap("ancestors")
 
+    scores = {seed["key"]: seed["score"] for seed in seed_list}
+    gained = lifts(ties, scores)
+    witnesses = (
+        subject_seeds(items)
+        if asked is None and rerank_enabled and graph_enabled() and cut_at is None
+        else []
+    )
+    if len(witnesses) >= SUBJECT_SEEDS:
+        try:
+            links, subject = subject_lift(witnesses, deadline)
+        except DeadlineHit as hit:
+            cut_at = hit.stage
+            links, subject = [], {}
+        gained.update(subject)
+        fresh: dict[Key, Candidate] = {}
+        for link in links:
+            key = (link["project"], link["node_id"])
+            if key in subject and key not in taken:
+                fresh[key] = subject_candidate(link, len(seed_list))
+        rivals = [
+            one
+            for one in joined(seed_list, list(fresh.values()), gained)
+            if one["tier"] == "subject"
+        ]
+        if include_chunks and detail == "source" and rivals:
+            read = with_chunks([one["row"] for one in rivals], deadline)
+            for one, row in zip(rivals, read, strict=True):
+                one["chunk"] = row["chunk"]
+        for one in rivals:
+            taken.add(one["key"])
+            expanded.append(one)
+        watch.lap("links")
+
     # A slice of the budget is held back for the links: a packet of entries
     # that never says how they connect is half an answer.
     reserve = token_budget // 8
-    scores = {seed["key"]: seed["score"] for seed in seed_list}
     packed = assemble(
         seed_list,
         expanded,
@@ -779,7 +965,7 @@ def build_context(
         include_chunks,
         SUMMARY_TIER_ORDER if detail == "summary" else TIER_ORDER,
         detail == "source",
-        lifts(ties, scores),
+        gained,
     )
     entries: list[Entry] = packed["entries"]
     watch.lap("assemble")
@@ -791,7 +977,7 @@ def build_context(
     knowledge: list[dict[str, Any]] = []
     # Both keep the order of the search, whatever the graph moved.
     found_entries = [entry for entry in entries if entry["origin"] == "search"]
-    if ties:
+    if gained:
         found_entries.sort(key=lambda one: order[(one["project"], one["id"])])
     hits = [
         {"project": entry["project"], "node_id": entry["id"]}

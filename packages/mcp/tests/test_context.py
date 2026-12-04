@@ -785,3 +785,134 @@ def test_the_switch_decides_whether_the_graph_orders_a_packet(
             None,
         )[0]["arguments"]
     )
+
+
+SUBJECT = "src/b.py::store"
+WITNESSES = ["tests/test_b.py::test_kept", "tests/test_b.py::test_read"]
+SCORES = {
+    "s0.py": 0.03,
+    "s1.py": 0.02,
+    "s2.py": 0.01,
+    **dict.fromkeys(WITNESSES, 0.009),
+}
+
+
+def witness_row(node_id: str, vector_rank: int) -> dict[str, Any]:
+    """Return a test function the vector half ranked high and the reranker did not."""
+    return {
+        **seed_row(0),
+        "id": node_id,
+        "name": node_id.split("::")[1],
+        "type": "function",
+        "file_path": node_id.split("::")[0],
+        "lexical_rank": None,
+        "vector_rank": vector_rank,
+    }
+
+
+class Witnessed(Stage):
+    """Three hits, and two tests below them that call one symbol."""
+
+    def __init__(self, monkeypatch: pytest.MonkeyPatch, tests: int = 2) -> None:
+        """Answer the tests' edges apart from the hops of the hits."""
+        super().__init__(monkeypatch)
+        self.frontiers: list[list[str]] = []
+        rows = [seed_row(n) for n in range(3)]
+        rows += [witness_row(node, 2 + 2 * n) for n, node in enumerate(WITNESSES)]
+        found = {"rows": rows, "vectorAvailable": True}
+        monkeypatch.delenv("MCP_GRAPH_RANK", raising=False)
+        monkeypatch.setattr(context, "hybrid_search", lambda *a, **k: found)
+        monkeypatch.setattr(
+            context,
+            "rerank",
+            lambda rows, *args: [
+                {"row": row, "score": SCORES[row["id"]]} for row in rows
+            ],
+        )
+        monkeypatch.setattr(context, "fetch_neighbours", self.neighbours)
+        monkeypatch.setattr(
+            context, "tests_calling", lambda keys, *rest: dict.fromkeys(keys, tests)
+        )
+
+    def neighbours(self, frontier: list[dict[str, str]], *rest: object) -> list[Any]:
+        """Answer the symbol the tests call, or one callee of every hit."""
+        self.frontiers.append([one["id"] for one in frontier])
+        if frontier[0]["id"] not in WITNESSES:
+            return neighbour_rows(frontier)
+        return [
+            {
+                **neighbour_rows([one])[0],
+                "node_id": SUBJECT,
+                "name": "store",
+                "file_path": "src/b.py",
+                "test": False,
+            }
+            for one in frontier
+        ]
+
+
+def built(query: str = "q", rerank_enabled: bool = True) -> dict[str, Any]:
+    """Run build_context over three seeds for a source packet."""
+    return context.build_context(
+        query,
+        "alpha",
+        None,
+        3,
+        60000,
+        dict(DEFAULT_EXPAND),
+        True,
+        rerank_enabled,
+        "source",
+    )
+
+
+def test_the_symbol_two_found_tests_call_joins_the_hits(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """No hit reaches it; the tests below the seeds name it, with its source."""
+    Witnessed(monkeypatch)
+    entries = built()["entries"]
+    assert ids({"entries": entries})[:4] == ["s0.py", SUBJECT, "s1.py", "s2.py"]
+    assert entries[1]["why"] == "called by the tests the search found"
+    assert entries[1]["chunk"] == "text"
+
+
+def test_a_symbol_many_tests_call_stays_out_of_the_packet(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Two of a hundred tests share a fixture rather than name a subject."""
+    Witnessed(monkeypatch, tests=100)
+    assert SUBJECT not in ids(built())
+
+
+@pytest.mark.parametrize(
+    ("query", "rerank_enabled"),
+    [("which tests cover the store", True), ("q", False)],
+)
+def test_a_question_about_tests_or_no_rerank_asks_nothing_of_the_tests(
+    monkeypatch: pytest.MonkeyPatch, query: str, rerank_enabled: bool
+) -> None:
+    """Only the hops run, and the symbol is not in the packet."""
+    stage = Witnessed(monkeypatch)
+    packet = built(query, rerank_enabled)
+    assert all(WITNESSES[0] not in frontier for frontier in stage.frontiers)
+    assert SUBJECT not in ids(packet)
+
+
+def test_the_tests_out_of_time_keep_the_hits_and_their_hops(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The packet is cut at the links, and holds what the hops reached."""
+    stage = Witnessed(monkeypatch)
+
+    def hops_only(frontier: list[dict[str, str]], *rest: object) -> list[Any]:
+        if frontier[0]["id"] in WITNESSES:
+            raise DeadlineHit("links")
+        return stage.neighbours(frontier)
+
+    monkeypatch.setattr(context, "fetch_neighbours", hops_only)
+    packet = built()
+    assert packet["cut_at"] == "links"
+    assert ids(packet)[:3] == ["s0.py", "s1.py", "s2.py"]
+    assert SUBJECT not in ids(packet)
+    assert len(packet["entries"]) == 6

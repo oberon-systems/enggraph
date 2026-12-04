@@ -207,8 +207,8 @@ An `on` interval that spans zero shows no slowdown, but does not rule out one
 up to its `high` bound.
 
 A question about tests or callers can make `search_code` run one more
-statement, and any other question two more when two tests are among its hits,
-at an accepted cost. The benchmark sees which queries do, so there
+statement, and any other question can make `search_code` and `get_context` run
+two more when two tests are among its hits, at an accepted cost. The benchmark sees which queries do, so there
 is no list of them to keep, and it prints how many there are. Check that
 number: a query that starts to run the statement moves to the looser limit.
 One pass over them is too noisy to hold a limit, so they get their own rounds:

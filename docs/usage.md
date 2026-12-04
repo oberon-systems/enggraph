@@ -257,10 +257,13 @@ A hit passes on its score divided by the square root of the number of its
 tests or callers, so a hub lifts none of them far. A neighbour that gains
 more than the weakest hit of its project scores is placed among the hits.
 Only direct neighbours are lifted, and the words are matched in English only.
-Every other question keeps the order above, and so does every question with
-`MCP_GRAPH_RANK=0`. `search_code` follows the same rules, and adds one for the
-code the tests among its hits call, as described in
-[Searching by meaning](#searching-by-meaning).
+
+Any other question lifts the function, method or class that two of the tests
+among the hits call, as `search_code` does: see
+[Searching by meaning](#searching-by-meaning). One that no hop reached joins
+the packet only when it outranks a hit, and costs the `links` stage two more
+statements. `rerank: false` turns this lift off, and `MCP_GRAPH_RANK=0` all
+three. `search_code` follows the same rules.
 
 Each seed may keep only so much of a tier, and the bulk tiers - what a file
 defines, what it imports - decay with the rank of the hit that pulled them in.

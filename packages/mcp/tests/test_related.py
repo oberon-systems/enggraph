@@ -6,7 +6,7 @@ from typing import Any
 
 import pytest
 
-from enggraph.mcp import related
+from enggraph.mcp import context, related
 from enggraph.mcp.deadline import DeadlineHit
 from enggraph.mcp.related import HITS, arrange
 from enggraph.mcp.rerank import rerank
@@ -237,8 +237,9 @@ def subject_graph(
 ) -> list[list[str]]:
     """Answer the edges from a list, and say how many tests call each symbol."""
     asked = graph(monkeypatch, links)
+    monkeypatch.setattr(context, "fetch_neighbours", related.fetch_neighbours)
     monkeypatch.setattr(
-        related,
+        context,
         "tests_calling",
         lambda keys, _deadline=None: dict.fromkeys(keys, tests),
     )
@@ -326,7 +327,7 @@ def test_a_deadline_on_the_subject_leaves_the_reranked_order(
         raise DeadlineHit("links")
 
     subject_graph(monkeypatch, CALLS)
-    monkeypatch.setattr(related, "fetch_neighbours", late)
+    monkeypatch.setattr(context, "fetch_neighbours", late)
     rows = [*FILLERS, *TESTS]
     items, cut = arrange(rows, BEHAVIOUR, 4)
     assert cut == "links"
