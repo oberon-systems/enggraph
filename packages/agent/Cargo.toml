@@ -9,7 +9,7 @@ readme = "README.md"
 description = "Host agent for enggraph: enrolls with a stack and serves its directories read-only over one signed socket"
 
 [dependencies]
-clap = { version = "=4.6.7", features = ["derive", "env"] }
+clap = { version = "=4.6.9", features = ["derive", "env"] }
 futures-util = { version = "=0.3.34", default-features = false, features = ["sink"] }
 hex = "=0.4.3"
 grep-regex = "=0.1.14"
