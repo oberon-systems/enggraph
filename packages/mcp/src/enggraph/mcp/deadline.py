@@ -7,7 +7,7 @@ import math
 import os
 import time
 from collections.abc import Sequence
-from typing import Any
+from typing import Any, NamedTuple
 
 from psycopg2.errors import QueryCanceled
 
@@ -101,6 +101,39 @@ def bounded_query(
         with db.transaction() as client:
             deadline.bound(client, stage)
             return client.query(sql, params)
+    except QueryCanceled as cancelled:
+        raise DeadlineHit(stage) from cancelled
+
+
+class Statement(NamedTuple):
+    """One read of a shared transaction, and the stage a cancel is charged to.
+
+    A `prepared` name runs it as a statement prepared once per connection.
+    """
+
+    sql: str
+    params: Sequence[Any]
+    stage: str
+    prepared: str | None = None
+
+
+def bounded_queries(
+    statements: Sequence[Statement], deadline: Deadline
+) -> list[list[db.Row]]:
+    """Run read statements in one transaction within the time left."""
+    stage = statements[0].stage
+    try:
+        with db.transaction() as client:
+            # Bound once: each statement may use what was left at the start.
+            deadline.bound(client, stage)
+            answers = []
+            for one in statements:
+                stage = one.stage
+                if one.prepared is None:
+                    answers.append(client.query(one.sql, one.params))
+                else:
+                    answers.append(client.prepared(one.prepared, one.sql, one.params))
+            return answers
     except QueryCanceled as cancelled:
         raise DeadlineHit(stage) from cancelled
 

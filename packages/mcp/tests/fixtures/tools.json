@@ -402,7 +402,7 @@
     },
     {
       "name": "get_context",
-      "description": "Assemble the engineering context for a question in one call: the hybrid search and the reranker pick the seeds, the graph is expanded around them into what depends on them, the tests near them, what they define, call and import, the result is deduplicated and cut to a token budget. Unless the question is about tests or callers, the function, method or class two of the tests among the hits call joins the hits. Every entry says why it is there and whether it was found by the search or reached through the graph, and `knowledge` carries what memories, plans and suggestions say about the hits. Reach for this first on a broad question (\"how does X work\"); search_code and the graph tools stay for precise navigation. Source text is read from the trees for the chunks a project has, so a project without embeddings answers with references and summaries alone. It answers within a server-side deadline: a stage that runs out is cut, and the packet says so with `partial`, `cut_at` and a note. `follow_up` names up to three calls to make next - the callers and the impact of the best symbol hit, the directory of a summary packet's best hit, a larger budget, or the same question again after a cut",
+      "description": "Assemble the engineering context for a question in one call: the hybrid search and the reranker pick the seeds, the graph is expanded around them into what depends on them, the tests near them, what they define, call and import, and the nodes of other projects linked to them, the result is deduplicated and cut to a token budget. Unless the question is about tests or callers, the function, method or class two of the tests among the hits call joins the hits. Every entry says why it is there and whether it was found by the search or reached through the graph, and `knowledge` carries what memories, plans and suggestions say about the hits. Reach for this first on a broad question (\"how does X work\"); search_code and the graph tools stay for precise navigation. Source text is read from the trees for the chunks a project has, so a project without embeddings answers with references and summaries alone. It answers within a server-side deadline: a stage that runs out is cut, and the packet says so with `partial`, `cut_at` and a note. `follow_up` names up to three calls to make next - the callers and the impact of the best symbol hit, the directory of a summary packet's best hit, a larger budget, or the same question again after a cut",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -428,7 +428,7 @@
           },
           "expand": {
             "type": "object",
-            "description": "Hops to follow per relationship tier, 0 to switch one off (max 2). Defaults to one hop of each",
+            "description": "Hops to follow per relationship tier, 0 to switch one off (max 2). Defaults to one hop of each. `links` (0 or 1) adds what other projects a hit is linked to: an image it runs, a host it deploys to, a package it takes, or a relation declared by hand",
             "properties": {
               "callers": {
                 "type": "number"
@@ -443,6 +443,9 @@
                 "type": "number"
               },
               "defines": {
+                "type": "number"
+              },
+              "links": {
                 "type": "number"
               }
             }
@@ -1944,7 +1947,7 @@
     },
     {
       "name": "get_context",
-      "description": "Assemble the engineering context for a question in one call: the hybrid search and the reranker pick the seeds, the graph is expanded around them into what depends on them, the tests near them, what they define, call and import, the result is deduplicated and cut to a token budget. Unless the question is about tests or callers, the function, method or class two of the tests among the hits call joins the hits. Every entry says why it is there and whether it was found by the search or reached through the graph, and `knowledge` carries what memories, plans and suggestions say about the hits. Reach for this first on a broad question (\"how does X work\"); search_code and the graph tools stay for precise navigation. Source text is read from the trees for the chunks a project has, so a project without embeddings answers with references and summaries alone. It answers within a server-side deadline: a stage that runs out is cut, and the packet says so with `partial`, `cut_at` and a note. `follow_up` names up to three calls to make next - the callers and the impact of the best symbol hit, the directory of a summary packet's best hit, a larger budget, or the same question again after a cut",
+      "description": "Assemble the engineering context for a question in one call: the hybrid search and the reranker pick the seeds, the graph is expanded around them into what depends on them, the tests near them, what they define, call and import, and the nodes of other projects linked to them, the result is deduplicated and cut to a token budget. Unless the question is about tests or callers, the function, method or class two of the tests among the hits call joins the hits. Every entry says why it is there and whether it was found by the search or reached through the graph, and `knowledge` carries what memories, plans and suggestions say about the hits. Reach for this first on a broad question (\"how does X work\"); search_code and the graph tools stay for precise navigation. Source text is read from the trees for the chunks a project has, so a project without embeddings answers with references and summaries alone. It answers within a server-side deadline: a stage that runs out is cut, and the packet says so with `partial`, `cut_at` and a note. `follow_up` names up to three calls to make next - the callers and the impact of the best symbol hit, the directory of a summary packet's best hit, a larger budget, or the same question again after a cut",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -1970,7 +1973,7 @@
           },
           "expand": {
             "type": "object",
-            "description": "Hops to follow per relationship tier, 0 to switch one off (max 2). Defaults to one hop of each",
+            "description": "Hops to follow per relationship tier, 0 to switch one off (max 2). Defaults to one hop of each. `links` (0 or 1) adds what other projects a hit is linked to: an image it runs, a host it deploys to, a package it takes, or a relation declared by hand",
             "properties": {
               "callers": {
                 "type": "number"
@@ -1985,6 +1988,9 @@
                 "type": "number"
               },
               "defines": {
+                "type": "number"
+              },
+              "links": {
                 "type": "number"
               }
             }

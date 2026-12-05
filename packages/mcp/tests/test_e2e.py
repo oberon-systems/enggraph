@@ -164,6 +164,23 @@ def test_a_change_under_the_alpha_worker_reaches_beta(live: Live) -> None:
     assert any((hit.get("link") or {}).get("from") == LINKED for hit in crossing)
 
 
+WORKER_QUESTION = "worker entry point that wires the queue handlers"
+
+
+def test_a_packet_about_the_alpha_worker_brings_what_beta_takes_of_it(
+    live: Live,
+) -> None:
+    """Beta depends on the package worker/, the directory holding the hit."""
+    asked = {"query": WORKER_QUESTION, "include_chunks": False}
+    packet = first_json(live.call("get_context", asked))
+    linked = [one for one in packet["entries"] if one.get("project") == LINKED]
+    assert any(one["why"] == "depends_on into worker/" for one in linked)
+    crossing = [one for one in packet["relationships"] if "to_project" in one]
+    assert all(one["to_project"] == LINKED for one in crossing)
+    alone = first_json(live.call("get_context", {**asked, "expand": {"links": 0}}))
+    assert not any(one.get("project") == LINKED for one in alone["entries"])
+
+
 def test_a_memory_comes_back_from_the_code_it_names(live: Live) -> None:
     """From the node, from a file below it, and from a change to that file."""
     record = f"{PROJECT}/{SCRATCH}"

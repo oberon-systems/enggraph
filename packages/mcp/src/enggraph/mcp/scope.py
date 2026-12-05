@@ -132,6 +132,7 @@ def read_expand(args: Args) -> dict[str, int]:
         "test": hops("tests", DEFAULT_EXPAND["test"]),
         "import": hops("imports", DEFAULT_EXPAND["import"]),
         "defines": hops("defines", DEFAULT_EXPAND["defines"]),
+        "linked": read_bounded(source, "links", DEFAULT_EXPAND["linked"], 0, 1),
     }
 
 

@@ -281,6 +281,20 @@ says how the pieces connect rather than only which they are.
 get_context(query: "authentication", expand: { callers: 2, defines: 1, tests: 1, imports: 0 })
 ```
 
+The last tier crosses projects. For the three best hits, the hit, its file
+and the directory that holds it, never the repository root, are looked up
+among the links between projects that `get_project_links` lists: an image a
+manifest runs, a host a node file deploys to, a package a manifest takes, a
+relation declared by hand. The lookup shares the transaction of the first hop,
+and is skipped for a hit of a project that takes part in no link; that set is
+read again once a minute, so a link written since may wait that long.
+Each of those hits brings up to three nodes of other projects, nearest link
+first, with their summary but no source text, and only from projects the
+token holds.
+`why` names the relation, its direction and the node of this project it starts
+at, and the relation row carries `to_project`. `expand: { links: 0 }` turns
+the tier off.
+
 The source text in a packet is read from the tree, for the chunks
 `search_code` finds: the database keeps where a chunk is and its words, never
 its text. A project with embedding switched off still answers, with

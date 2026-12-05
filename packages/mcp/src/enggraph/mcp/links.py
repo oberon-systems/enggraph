@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import re
+import threading
+import time
 from typing import Any
 
 from enggraph.core import db
@@ -371,6 +373,104 @@ def links_into(targets: list[dict[str, str]]) -> list[db.Row]:
         if held is not None and row["source_project"] not in held:
             row.update(node_name=None, node_type=None, file_path=None)
     return rows
+
+
+# Read from the tables rather than through project_links, which the planner
+# builds whole before joining: the near nodes drive every lookup here.
+LINKS_AROUND = """WITH near AS (
+       SELECT * FROM unnest($1::text[], $2::text[]) AS t (project, id)
+     ),
+     crossing AS (
+       SELECT t.project AS near_project, t.id AS near_id,
+              e.project AS far_project, e.node_id AS far_id,
+              i.relation_type, 'outgoing' AS direction
+         FROM near AS t
+         JOIN taken_names AS i ON i.project = t.project AND i.source_id = t.id
+         JOIN provided_names AS e
+           ON e.kind = i.kind AND e.name = i.name AND e.project <> i.project
+        WHERE NOT EXISTS (
+                SELECT 1 FROM provided_names AS x
+                 WHERE x.kind = i.kind AND x.name = i.name
+                   AND x.project <> e.project
+              )
+       UNION ALL
+       SELECT t.project, t.id, i.project, i.source_id, i.relation_type, 'incoming'
+         FROM near AS t
+         JOIN provided_names AS e ON e.project = t.project AND e.node_id = t.id
+         JOIN taken_names AS i
+           ON i.kind = e.kind AND i.name = e.name AND i.project <> e.project
+        WHERE NOT EXISTS (
+                SELECT 1 FROM provided_names AS x
+                 WHERE x.kind = e.kind AND x.name = e.name
+                   AND x.project <> e.project
+              )
+       UNION ALL
+       SELECT t.project, t.id, r.target_project, r.target_id, r.relation_type,
+              'outgoing'
+         FROM near AS t
+         JOIN declared_links AS r
+           ON r.source_project = t.project AND r.source_id = t.id
+       UNION ALL
+       SELECT t.project, t.id, r.source_project, r.source_id, r.relation_type,
+              'incoming'
+         FROM near AS t
+         JOIN declared_links AS r
+           ON r.target_project = t.project AND r.target_id = t.id
+     ),
+     ranked AS (
+       SELECT c.*, ROW_NUMBER() OVER (
+                PARTITION BY c.near_project, c.near_id
+                ORDER BY c.relation_type, c.far_project, c.far_id
+              ) AS rn
+         FROM crossing AS c
+        WHERE $3::text[] IS NULL OR c.far_project = ANY ($3::text[])
+     )
+     SELECT r.near_project, r.near_id, r.far_project, r.far_id, r.relation_type,
+            r.direction, p.type AS project_type, n.name AS far_name,
+            n.type AS far_type, n.file_path AS far_file, n.summary AS far_summary,
+            n.summary_source
+       FROM ranked AS r
+       JOIN projects AS p ON p.name = r.far_project
+       LEFT JOIN LATERAL (
+         SELECT m.name, m.type, m.file_path, m.summary,
+                m.metadata ->> 'summary_source' AS summary_source
+           FROM nodes AS m
+          WHERE m.project = r.far_project AND m.id = r.far_id
+       ) AS n ON TRUE
+      WHERE r.rn <= $4
+      ORDER BY r.near_project, r.near_id, r.rn"""
+
+
+LINKED_PROJECTS = """SELECT source_project AS project FROM project_links
+     UNION
+     SELECT target_project FROM project_links"""
+# How long the set of linked projects is trusted: a link written since is
+# missed by get_context for at most this long.
+LINKED_TTL_S = 60.0
+
+_linked_lock = threading.Lock()
+_linked: tuple[float, frozenset[str]] | None = None
+
+
+def linked_projects() -> frozenset[str]:
+    """Return the projects at either end of any link, read again once a minute."""
+    global _linked
+    with _linked_lock:
+        now = time.monotonic()
+        if _linked is None or now - _linked[0] > LINKED_TTL_S:
+            rows = db.query(LINKED_PROJECTS)
+            _linked = (now, frozenset(row["project"] for row in rows))
+        return _linked[1]
+
+
+def links_params(near: list[dict[str, str]], per_node: int) -> list[Any]:
+    """Return the parameters of LINKS_AROUND for the (project, id) pairs given."""
+    return [
+        [one["project"] for one in near],
+        [one["id"] for one in near],
+        held_list(),
+        per_node,
+    ]
 
 
 def node_exists(project: str, node_id: str) -> bool:

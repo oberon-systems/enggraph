@@ -188,3 +188,38 @@ def test_knowledge_is_held_to_the_projects_the_caller_may_read(
     knowledge.knowledge_for([{"project": "alpha", "node_id": "src/app.py"}])
     caller.CALLER.reset(everything)
     assert held_to_alpha[-1][1][-1] is None
+
+
+def test_links_around_a_hit_are_held_to_the_projects_the_caller_may_read(
+    held_to_alpha: list[tuple[str, list[Any]]],
+) -> None:
+    """The far end is filtered in the statement, and each near node keeps a few."""
+    del held_to_alpha
+    near = [{"project": "alpha", "id": "deploy/"}, {"project": "alpha", "id": "a.py"}]
+    params = links.links_params(near, 3)
+    assert params == [["alpha", "alpha"], ["deploy/", "a.py"], ["alpha"], 3]
+    assert "c.far_project = ANY ($3::text[])" in links.LINKS_AROUND
+    assert "r.rn <= $4" in links.LINKS_AROUND
+
+
+def test_the_linked_projects_are_read_once_a_minute(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Calls within the minute share one read; the next minute reads again."""
+    reads: list[str] = []
+    clock = [100.0]
+
+    def query(sql: str, params: list[Any] | None = None) -> list[dict[str, str]]:
+        reads.append(sql)
+        return [{"project": "alpha"}, {"project": "beta"}]
+
+    monkeypatch.setattr(links.db, "query", query)
+    monkeypatch.setattr(links.time, "monotonic", lambda: clock[0])
+    monkeypatch.setattr(links, "_linked", None)
+    assert links.linked_projects() == frozenset({"alpha", "beta"})
+    clock[0] += links.LINKED_TTL_S - 1
+    links.linked_projects()
+    assert len(reads) == 1
+    clock[0] += 2
+    links.linked_projects()
+    assert len(reads) == 2

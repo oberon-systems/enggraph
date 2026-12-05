@@ -7,7 +7,7 @@ from typing import Any
 
 import pytest
 
-from enggraph.mcp import context
+from enggraph.mcp import context, scope
 from enggraph.mcp.context import (
     DEFAULT_EXPAND,
     SUMMARY_TIER_ORDER,
@@ -510,6 +510,16 @@ class Stage:
         )
         monkeypatch.setattr(context, "knowledge_for", self.knowledge)
         monkeypatch.setattr(context.db, "query", lambda sql, params=None: [])
+        self.links: Any = lambda near, per_node: []
+        monkeypatch.setattr(context, "fetch_first_hop", self.first_hop)
+        monkeypatch.setattr(context, "linked_projects", lambda: frozenset({"alpha"}))
+
+    def first_hop(
+        self, frontier: list[Any], near: list[Any], per_node: int, deadline: Deadline
+    ) -> tuple[list[Any], list[Any]]:
+        """Answer the first hop as fetch_neighbours does, and the links apart."""
+        rows = context.fetch_neighbours(frontier, deadline, "hop1")
+        return rows, self.links(near, per_node) if near else []
 
     def knowledge(self, nodes: list[Any]) -> list[Any]:
         """Count the calls and answer with nothing."""
@@ -915,4 +925,150 @@ def test_the_tests_out_of_time_keep_the_hits_and_their_hops(
     assert packet["cut_at"] == "links"
     assert ids(packet)[:3] == ["s0.py", "s1.py", "s2.py"]
     assert SUBJECT not in ids(packet)
+    assert len(packet["entries"]) == 6
+
+
+def test_a_hit_reaches_links_from_itself_its_file_and_its_directory() -> None:
+    """Nearest first, no directory further up, and never the root."""
+    rows = [
+        {"project": "alpha", "id": "a/b/c.py::f()@L3", "file_path": "a/b/c.py"},
+        {"project": "alpha", "id": "a/d.py", "file_path": "a/d.py"},
+        {"project": "alpha", "id": "./", "file_path": None},
+    ]
+    near = context.near_nodes(rows)
+    first = ("alpha", "a/b/c.py::f()@L3")
+    assert near[("alpha", "a/b/c.py::f()@L3")] == (0, 0, first)
+    assert near[("alpha", "a/b/c.py")] == (0, 1, first)
+    assert near[("alpha", "a/b/")] == (0, 2, first)
+    assert near[("alpha", "a/d.py")] == (1, 0, ("alpha", "a/d.py"))
+    assert near[("alpha", "a/")] == (1, 1, ("alpha", "a/d.py"))
+    assert ("alpha", "./") not in near
+
+
+def link_row(near_id: str, far_id: str, direction: str = "incoming") -> dict[str, Any]:
+    """One link from a node of alpha to a node of beta."""
+    return {
+        "near_project": "alpha",
+        "near_id": near_id,
+        "far_project": "beta",
+        "far_id": far_id,
+        "relation_type": "uses_image",
+        "direction": direction,
+        "kind": "image",
+        "name": "alpha-worker",
+        "origin": "matched",
+        "project_type": "codebase",
+        "far_name": far_id,
+        "far_type": "file",
+        "far_file": far_id,
+        "far_summary": "runs the worker",
+        "summary_source": None,
+    }
+
+
+def test_linked_nodes_of_other_projects_come_last_and_a_few_per_hit(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Three per hit, nearest link first, each saying how it is linked."""
+    stage = Stage(monkeypatch)
+    asked: list[Any] = []
+
+    def around(near: list[dict[str, str]], per_node: int, *rest: object) -> list[Any]:
+        asked.append((near, per_node))
+        return [
+            *[link_row("s0.py", f"far{n}.yaml", "outgoing") for n in range(1, 5)],
+            link_row("s1.py", "compose.yml"),
+        ]
+
+    stage.links = around
+    packet = build(Deadline(60))
+    near, per_node = asked[0]
+    assert per_node == 3
+    assert {"project": "alpha", "id": "./"} not in near
+    origins = [entry.get("project") for entry in packet["entries"]]
+    assert origins[-4:] == ["beta"] * 4
+    linked = [entry for entry in packet["entries"] if entry.get("project") == "beta"]
+    assert [entry["id"] for entry in linked] == [
+        "far1.yaml",
+        "compose.yml",
+        "far2.yaml",
+        "far3.yaml",
+    ]
+    assert linked[0]["why"] == "uses_image from s0.py"
+    assert linked[1]["why"] == "uses_image into s1.py"
+    crossing = [one for one in packet["relationships"] if "to_project" in one]
+    assert crossing[0] == {
+        "project": "alpha",
+        "from": "s0.py",
+        "relation": "uses_image",
+        "to": "far1.yaml",
+        "to_project": "beta",
+        "direction": "outgoing",
+    }
+
+
+def test_links_switched_off_are_never_asked(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Links switched off by expand never reach the database."""
+    stage = Stage(monkeypatch)
+    stage.links = raising("crossing")
+    expand = {**DEFAULT_EXPAND, "linked": 0}
+    packet = context.build_context(
+        "q", "alpha", None, 3, 60000, expand, True, True, "source", Deadline(60)
+    )
+    assert "cut_at" not in packet
+
+
+def test_links_out_of_time_keep_the_hits(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The hits stay, and the packet names the stage; the first hop shared it."""
+    stage = Stage(monkeypatch)
+    stage.links = raising("crossing")
+    packet = build(Deadline(60))
+    assert packet["cut_at"] == "crossing"
+    assert [entry["origin"] for entry in packet["entries"]] == ["search"] * 3
+
+
+def test_the_links_tier_is_switched_by_expand_links() -> None:
+    """On by default, 0 turns it off, and more than one hop is one."""
+    assert scope.read_expand({})["linked"] == 1
+    assert scope.read_expand({"expand": {"links": 0}})["linked"] == 0
+    assert scope.read_expand({"expand": {"links": 5}})["linked"] == 1
+
+
+def test_the_links_share_the_transaction_of_the_first_hop(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """One bound and one commit for both, each cancel charged to its own stage."""
+    sent: list[Any] = []
+
+    def queries(statements: list[Any], deadline: Deadline) -> list[list[Any]]:
+        sent.append([(one.stage, one.prepared) for one in statements])
+        return [[], []]
+
+    monkeypatch.setattr(context, "bounded_queries", queries)
+    near = [{"project": "alpha", "id": "s0.py"}]
+    frontier = [{"project": "alpha", "id": "s0.py"}]
+    assert context.fetch_first_hop(frontier, near, 3, Deadline(60)) == ([], [])
+    assert sent == [[("hop1", None), ("crossing", "links_around")]]
+
+
+def test_no_near_node_runs_the_first_hop_alone(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Links switched off leave the first hop as it was."""
+    monkeypatch.setattr(context, "bounded_queries", raising("crossing"))
+    monkeypatch.setattr(context, "fetch_neighbours", lambda *args: ["row"])
+    assert context.fetch_first_hop([], [], 3, Deadline(60)) == (["row"], [])
+
+
+def test_a_hit_of_a_project_without_links_asks_for_none(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The first hop runs alone when no best hit's project takes part in a link."""
+    stage = Stage(monkeypatch)
+    stage.links = raising("crossing")
+    monkeypatch.setattr(context, "linked_projects", lambda: frozenset({"beta"}))
+    packet = build(Deadline(60))
+    assert "cut_at" not in packet
     assert len(packet["entries"]) == 6

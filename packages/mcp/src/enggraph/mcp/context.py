@@ -8,8 +8,22 @@ import re
 from typing import Any
 
 from enggraph.core import db, jsjson
-from enggraph.mcp.deadline import Deadline, DeadlineHit, Stopwatch, bounded_query
+from enggraph.mcp.deadline import (
+    Deadline,
+    DeadlineHit,
+    Statement,
+    Stopwatch,
+    bounded_queries,
+    bounded_query,
+)
 from enggraph.mcp.knowledge import knowledge_for
+from enggraph.mcp.links import (
+    LINKS_AROUND,
+    ROOT_ID,
+    ancestor_ids,
+    linked_projects,
+    links_params,
+)
 from enggraph.mcp.rerank import (
     TEST_PENALTY,
     TEST_WORDS,
@@ -45,7 +59,11 @@ PER_SEED_CAP = {
     "import": 3,
     "container": 2,
     "ancestor": 16,
+    "linked": 3,
 }
+# Only the best hits cross into other projects: the tail of a search is not
+# what the question is about.
+LINKED_SEEDS = 3
 # Importers share the caller tier but not its budget, and decay like imports.
 IMPORTER_CAP = PER_SEED_CAP["import"]
 MAX_ANCESTOR_DEPTH = 16
@@ -57,11 +75,27 @@ SUMMARY_CHUNK_SEEDS = 2
 # roughly four characters of text.
 CHARS_PER_TOKEN = 4
 
-DEFAULT_EXPAND = {"caller": 1, "callee": 1, "test": 1, "import": 1, "defines": 1}
+DEFAULT_EXPAND = {
+    "caller": 1,
+    "callee": 1,
+    "test": 1,
+    "import": 1,
+    "defines": 1,
+    "linked": 1,
+}
 
 # The order tiers are spent in: what depends on this explains it better than
 # what it depends on, and a test explains it better than an import.
-TIER_ORDER = ["caller", "test", "defines", "callee", "import", "container", "ancestor"]
+TIER_ORDER = [
+    "caller",
+    "test",
+    "defines",
+    "callee",
+    "import",
+    "container",
+    "ancestor",
+    "linked",
+]
 
 # A broad question is answered by the map first: where a hit sits, then what
 # sits beside it, and only then what calls it.
@@ -73,6 +107,7 @@ SUMMARY_TIER_ORDER = [
     "test",
     "callee",
     "import",
+    "linked",
 ]
 
 # The vocabulary is open, so this set names the dependency edges that are
@@ -340,6 +375,76 @@ def fetch_neighbours(
     if deadline is None:
         return db.query(NEIGHBOURS, params)
     return bounded_query(NEIGHBOURS, params, deadline, stage)
+
+
+def fetch_first_hop(
+    frontier: list[dict[str, str]],
+    near: list[dict[str, str]],
+    per_node: int,
+    deadline: Deadline,
+) -> tuple[list[db.Row], list[db.Row]]:
+    """Return the first hop and the links around the hits, in one transaction."""
+    if not near:
+        return fetch_neighbours(frontier, deadline, "hop1"), []
+    neighbours = [
+        [seed["project"] for seed in frontier],
+        [seed["id"] for seed in frontier],
+        NEIGHBOURS_PER_SEED,
+    ]
+    rows, crossing = bounded_queries(
+        [
+            Statement(NEIGHBOURS, neighbours, "hop1"),
+            Statement(
+                LINKS_AROUND, links_params(near, per_node), "crossing", "links_around"
+            ),
+        ],
+        deadline,
+    )
+    return rows, crossing
+
+
+def near_nodes(rows: list[db.Row]) -> dict[Key, tuple[int, int, Key]]:
+    """Map each node a hit's links may start at to its hit: order, depth, key.
+
+    A hit, its file and the directory that holds it; never the root, as a name
+    it provides would bring every project that takes it.
+    """
+    near: dict[Key, tuple[int, int, Key]] = {}
+    for order, row in enumerate(rows):
+        seed = (row["project"], row["id"])
+        file = row["file_path"]
+        ids = [row["id"], *([] if file is None else [file])]
+        ids += ancestor_ids(file or row["id"])[:1]
+        kept = [one for one in dict.fromkeys(ids) if one != ROOT_ID]
+        for depth, one in enumerate(kept):
+            near.setdefault((row["project"], one), (order, depth, seed))
+    return near
+
+
+def linked_candidate(link: db.Row, seed_order: int, place: int) -> Candidate:
+    """Turn a link from a hit into another project into a candidate."""
+    way = "from" if link["direction"] == "outgoing" else "into"
+    return {
+        "key": (link["far_project"], link["far_id"]),
+        "tier": "linked",
+        "chunk": None,
+        "seedOrder": seed_order,
+        "place": place,
+        "entry": {
+            "project": link["far_project"],
+            "project_type": link["project_type"],
+            "id": link["far_id"],
+            "name": link["far_name"] or link["far_id"],
+            "type": link["far_type"] or "link",
+            "file_path": link["far_file"],
+            "start_line": line_from_id(link["far_id"]),
+            "end_line": None,
+            "origin": "expansion",
+            "why": f"{link['relation_type']} {way} {link['near_id']}",
+            "summary": link["far_summary"],
+            "summary_source": link["summary_source"],
+        },
+    }
 
 
 def seed_candidate(row: db.Row, score: float, seed_order: int) -> Candidate:
@@ -783,10 +888,25 @@ def build_context(
     )
     ties: dict[Key, dict[Key, float]] = {}
 
+    near: dict[Key, tuple[int, int, Key]] = {}
+    if expand.get("linked", 0) > 0:
+        best = [item["row"] for item in ranked[:LINKED_SEEDS]]
+        linked = linked_projects() if best else frozenset()
+        near = near_nodes([row for row in best if row["project"] in linked])
+    crossing: list[db.Row] = []
+
     hop = 1
     while hop <= MAX_HOPS and frontier and cut_at is None:
         try:
-            rows = fetch_neighbours(frontier, deadline, f"hop{hop}")
+            if hop == 1:
+                rows, crossing = fetch_first_hop(
+                    frontier,
+                    [{"project": key[0], "id": key[1]} for key in near],
+                    PER_SEED_CAP["linked"],
+                    deadline,
+                )
+            else:
+                rows = fetch_neighbours(frontier, deadline, f"hop{hop}")
         except DeadlineHit as hit:
             watch.lap(f"hop{hop}")
             cut_at = hit.stage
@@ -922,6 +1042,30 @@ def build_context(
             )
         watch.lap("ancestors")
 
+    if crossing:
+        cap = PER_SEED_CAP["linked"]
+        crossing.sort(key=lambda one: near[(one["near_project"], one["near_id"])][:2])
+        for link in crossing:
+            seed_order, _, seed_key = near[(link["near_project"], link["near_id"])]
+            group = (*seed_key, "linked")
+            place = tier_spend.get(group, 0)
+            key = (link["far_project"], link["far_id"])
+            if place >= cap or key in taken:
+                continue
+            taken.add(key)
+            tier_spend[group] = place + 1
+            expanded.append(linked_candidate(link, seed_order, place))
+            relationships.append(
+                {
+                    "project": link["near_project"],
+                    "from": link["near_id"],
+                    "relation": link["relation_type"],
+                    "to": link["far_id"],
+                    "to_project": link["far_project"],
+                    "direction": link["direction"],
+                }
+            )
+
     scores = {seed["key"]: seed["score"] for seed in seed_list}
     gained = lifts(ties, scores)
     witnesses = (
@@ -1033,7 +1177,8 @@ def build_context(
     ]
     for link in by_weight:
         scope = link.get("project") or ""
-        if (scope, link["from"]) not in kept or (scope, link["to"]) not in kept:
+        far = link.get("to_project", scope)
+        if (scope, link["from"]) not in kept or (far, link["to"]) not in kept:
             continue
         price = estimate_tokens(jsjson.dumps(link))
         if spent + price > token_budget:
