@@ -4,7 +4,9 @@
 # root. MRR is scored on the first of them the search ranks. `symbol` names
 # what a callers, tests or impact query is about, and scores that tool too.
 # An `overview` query expects directories, by their id, and is answered with
-# the summary packet rather than the source one.
+# the summary packet rather than the source one. `nodes` lists the symbols
+# and other nodes a good answer reaches, by their id without the `@L<line>`
+# it ends in, and scores node_recall_at_10 and context_node_recall.
 
 project: alpha
 
@@ -14,42 +16,58 @@ queries:
     kind: discovery
     query: How does authentication work?
     expect: [src/auth/service.ts, src/auth/controller.ts, src/auth/jwt.ts]
+    nodes:
+      [
+        src/auth/service.ts::.authenticate(),
+        src/auth/controller.ts::.login(),
+        src/auth/jwt.ts::.sign(),
+      ]
   - id: login-endpoint
     kind: discovery
     query: What handles the login endpoint?
     expect: [src/auth/controller.ts, src/routes.ts]
+    nodes: [src/auth/controller.ts::.login(), src/routes.ts::buildRoutes()]
   - id: token-signing
     kind: discovery
     query: Where are tokens signed?
     expect: [src/auth/jwt.ts]
+    nodes: [src/auth/jwt.ts::.sign()]
   - id: token-expiry
     kind: discovery
     query: How is token expiry checked?
     expect: [src/auth/jwt.ts, src/auth/middleware.ts]
+    nodes: [src/auth/jwt.ts::.verify()]
   - id: password-check
     kind: discovery
     query: How are passwords verified?
     expect: [src/auth/password.ts, src/auth/service.ts]
+    nodes:
+      [src/auth/password.ts::.verify(), src/auth/service.ts::.authenticate()]
   - id: bearer-header
     kind: discovery
     query: Where is the bearer token read from the authorization header?
     expect: [src/auth/middleware.ts]
+    nodes: [src/auth/middleware.ts::requireAuth()]
   - id: oauth-flow
     kind: discovery
     query: How does the OAuth callback log a user in?
     expect: [src/oauth/callback.ts]
+    nodes: [src/oauth/callback.ts::handleOAuthCallback()]
   - id: oauth-state
     kind: discovery
     query: Where is the oauth state validated?
     expect: [src/oauth/callback.ts]
+    nodes: [src/oauth/callback.ts::handleOAuthCallback()]
   - id: user-lookup
     kind: discovery
     query: How is a user looked up by email?
     expect: [src/users/repository.ts]
+    nodes: [src/users/repository.ts::.findByEmail()]
   - id: disable-user
     kind: discovery
     query: How is a user account disabled?
     expect: [src/users/repository.ts]
+    nodes: [src/users/repository.ts::.disable()]
   - id: refund-flow
     kind: discovery
     query: How are refunds processed?
@@ -59,94 +77,122 @@ queries:
         src/payments/controller.ts,
         src/jobs/refundJob.ts,
       ]
+    nodes:
+      [
+        src/payments/service.ts::.refund(),
+        src/payments/controller.ts::.refund(),
+        src/jobs/refundJob.ts::.execute(),
+      ]
   - id: charge-card
     kind: discovery
     query: How is a customer charged?
     expect: [src/payments/service.ts, src/payments/gateway.ts]
+    nodes:
+      [src/payments/service.ts::.charge(), src/payments/gateway.ts::.charge()]
   - id: gateway-http
     kind: discovery
     query: Which HTTP calls go to the payment gateway?
     expect: [src/payments/gateway.ts]
+    nodes: [src/payments/gateway.ts::.post()]
   - id: refund-email
     kind: discovery
     query: Where is the refund receipt email sent?
     expect: [src/notifications/mailer.ts, src/payments/service.ts]
+    nodes: [src/notifications/mailer.ts::.sendRefundReceipt()]
   - id: wiring
     kind: discovery
     query: Where are the services wired together?
     expect: [src/server.ts]
+    nodes: [src/server.ts::createServer()]
   - id: route-table
     kind: discovery
     query: Which routes does the API expose?
     expect: [src/routes.ts]
+    nodes: [src/routes.ts::buildRoutes()]
   - id: nightly-refunds
     kind: discovery
     query: What processes pending refunds in the background?
     expect: [src/jobs/refundJob.ts]
+    nodes: [src/jobs/refundJob.ts::RefundJob]
   - id: daily-report
     kind: discovery
     query: How is the daily revenue report calculated?
     expect: [worker/reports/daily.py]
+    nodes: [worker/reports/daily.py::build_daily_report()]
   - id: csv-export
     kind: discovery
     query: How are reports exported to CSV?
     expect: [worker/reports/export.py]
+    nodes: [worker/reports/export.py::export_csv()]
   - id: session-purge
     kind: discovery
     query: How are expired sessions removed?
     expect: [worker/cleanup/sessions.py]
+    nodes: [worker/cleanup/sessions.py::purge_expired_sessions()]
   - id: queue-consume
     kind: discovery
     query: How does the worker consume queue messages?
     expect: [worker/queue/consumer.py, worker/main.py]
+    nodes: [worker/queue/consumer.py::consume(), worker/main.py::run()]
   - id: worker-entry
     kind: discovery
     query: What is the worker entry point?
     expect: [worker/main.py]
+    nodes: [worker/main.py::run()]
   # Long phrasings: every word of the question was once a required lexeme.
   - id: long-retry-backoff
     kind: discovery
     query: how long does the service wait before it tries a failed payment charge again
     expect: [src/payments/retry.ts]
+    nodes: [src/payments/retry.ts::.delayFor()]
   - id: long-session-purge
     kind: discovery
     query: what removes the login sessions that are older than their time to live
     expect: [worker/cleanup/sessions.py]
+    nodes: [worker/cleanup/sessions.py::purge_expired_sessions()]
   - id: long-report-csv
     kind: discovery
     query: where are the daily charged and refunded totals written out as a spreadsheet file
     expect: [worker/reports/export.py]
+    nodes: [worker/reports/export.py::export_csv()]
   - id: long-pending-refunds
     kind: discovery
     query: which background job goes through the pending refunds and sends each one back
     expect: [src/jobs/refundJob.ts]
+    nodes: [src/jobs/refundJob.ts::RefundJob]
   # A rare word among common ones: "receipt" is in three files, "refund" in twelve.
   - id: rare-word-receipt
     kind: discovery
     query: which code delivers a receipt to the user after a refund
     expect: [src/notifications/mailer.ts, src/payments/service.ts]
 
+    nodes: [src/notifications/mailer.ts::.sendRefundReceipt()]
   # Configuration and deployment.
   - id: retry-config
     kind: config
     query: Where is payment retry configured?
     expect: [src/config.ts, src/payments/retry.ts]
+    nodes: [src/payments/retry.ts::.fromConfig(), src/config.ts::loadConfig()]
   - id: retry-backoff
     kind: config
     query: What backoff does the payment retry use?
     expect: [src/payments/retry.ts]
+    nodes: [src/payments/retry.ts::.delayFor()]
   - id: jwt-ttl
     kind: config
     query: Where is the JWT lifetime set?
     expect: [src/config.ts]
+    nodes: [src/config.ts::loadConfig()]
   - id: mail-sender
     kind: config
     query: Which address are emails sent from?
     expect: [src/config.ts]
+    nodes: [src/config.ts::loadConfig()]
   - id: api-port
     kind: config
     query: Which port does the API listen on?
     expect: [src/config.ts, deploy/docker-compose.yml]
+    nodes: [src/config.ts::loadConfig(), deploy/docker-compose.yml::service.api]
   - id: container-image
     kind: config
     query: How is the API container image built?
@@ -156,43 +202,58 @@ queries:
     query: Which services run in docker compose?
     expect: [deploy/docker-compose.yml]
 
+    nodes:
+      [
+        deploy/docker-compose.yml::service.api,
+        deploy/docker-compose.yml::service.worker,
+        deploy/docker-compose.yml::service.postgres,
+      ]
   # Identifiers: the name is known.
   - id: id-authservice
     kind: symbol
     query: AuthService
     expect: [src/auth/service.ts]
+    nodes: [src/auth/service.ts::AuthService]
   - id: id-jwtprovider
     kind: symbol
     query: JwtProvider
     expect: [src/auth/jwt.ts]
+    nodes: [src/auth/jwt.ts::JwtProvider]
   - id: id-requireauth
     kind: symbol
     query: requireAuth
     expect: [src/auth/middleware.ts]
+    nodes: [src/auth/middleware.ts::requireAuth()]
   - id: id-retrypolicy
     kind: symbol
     query: RetryPolicy
     expect: [src/payments/retry.ts]
+    nodes: [src/payments/retry.ts::RetryPolicy]
   - id: id-refundjob
     kind: symbol
     query: RefundJob
     expect: [src/jobs/refundJob.ts]
+    nodes: [src/jobs/refundJob.ts::RefundJob]
   - id: id-loadconfig
     kind: symbol
     query: loadConfig
     expect: [src/config.ts]
+    nodes: [src/config.ts::loadConfig()]
   - id: id-build-daily
     kind: symbol
     query: build_daily_report
     expect: [worker/reports/daily.py]
+    nodes: [worker/reports/daily.py::build_daily_report()]
   - id: id-purge
     kind: symbol
     query: purge_expired_sessions
     expect: [worker/cleanup/sessions.py]
+    nodes: [worker/cleanup/sessions.py::purge_expired_sessions()]
   - id: id-handle-oauth
     kind: symbol
     query: handleOAuthCallback
     expect: [src/oauth/callback.ts]
+    nodes: [src/oauth/callback.ts::handleOAuthCallback()]
   - id: id-host-name
     kind: symbol
     query: which machine is web-01.example.com
@@ -209,28 +270,42 @@ queries:
         src/jobs/refundJob.ts,
         src/payments/service.ts,
       ]
+    nodes:
+      [src/payments/controller.ts::.refund(), src/jobs/refundJob.ts::.execute()]
   - id: callers-authenticate
     kind: callers
     query: Who calls AuthService.authenticate?
     symbol: AuthService.authenticate
     expect: [src/auth/controller.ts, src/auth/service.ts]
+    nodes: [src/auth/controller.ts::.login()]
   - id: callers-sign
     kind: callers
     query: What uses JwtProvider.sign?
     symbol: JwtProvider.sign
     expect: [src/auth/service.ts, src/oauth/callback.ts, src/auth/jwt.ts]
+    nodes:
+      [
+        src/auth/service.ts::.authenticate(),
+        src/oauth/callback.ts::handleOAuthCallback(),
+      ]
   - id: callers-find-email
     kind: callers
     query: Who uses findByEmail?
     symbol: findByEmail
     expect:
       [src/auth/service.ts, src/oauth/callback.ts, src/users/repository.ts]
+    nodes:
+      [
+        src/auth/service.ts::.authenticate(),
+        src/oauth/callback.ts::handleOAuthCallback(),
+      ]
   - id: callers-mailer
     kind: callers
     query: What sends mail through Mailer?
     symbol: Mailer
     expect: [src/payments/service.ts, src/notifications/mailer.ts]
 
+    nodes: [src/payments/service.ts::.refund()]
   # Tests: which tests cover a thing.
   - id: tests-login
     kind: tests
@@ -257,12 +332,14 @@ queries:
     query: Which tests cover session cleanup?
     symbol: purge_expired_sessions
     expect: [worker/tests/test_sessions.py]
+    nodes: [worker/tests/test_sessions.py::test_purges_only_expired()]
   - id: tests-report
     kind: tests
     query: Which tests cover the daily report?
     symbol: build_daily_report
     expect: [worker/tests/test_daily.py]
 
+    nodes: [worker/tests/test_daily.py::test_net_is_charges_minus_refunds()]
   # Impact: what a change would reach.
   - id: impact-retry
     kind: impact
@@ -270,28 +347,48 @@ queries:
     symbol: RetryPolicy
     expect:
       [src/payments/retry.ts, src/payments/service.ts, test/payments.test.ts]
+    nodes:
+      [src/payments/service.ts::.charge(), src/payments/service.ts::.refund()]
   - id: impact-jwt
     kind: impact
     query: What breaks if JwtProvider.verify changes?
     symbol: JwtProvider.verify
     expect: [src/auth/jwt.ts, src/auth/middleware.ts]
+    nodes: [src/auth/middleware.ts::requireAuth()]
   - id: impact-user
     kind: impact
     query: What depends on the User model?
     symbol: User
     expect: [src/users/repository.ts, src/auth/service.ts]
+    nodes:
+      [
+        src/users/repository.ts::UserRepository,
+        src/auth/service.ts::.authenticate(),
+      ]
   - id: impact-config
     kind: impact
     query: What reads AppConfig?
     symbol: AppConfig
     expect:
       [src/config.ts, src/auth/jwt.ts, src/payments/retry.ts, src/server.ts]
+    nodes:
+      [
+        src/config.ts::loadConfig(),
+        src/auth/jwt.ts::JwtProvider,
+        src/payments/retry.ts::.fromConfig(),
+        src/server.ts::createServer(),
+      ]
   - id: impact-daily
     kind: impact
     query: What uses DailyTotals?
     symbol: DailyTotals
     expect: [worker/reports/daily.py, worker/reports/export.py]
 
+    nodes:
+      [
+        worker/reports/daily.py::build_daily_report(),
+        worker/reports/export.py::export_csv(),
+      ]
   # Overview: where a concern lives, answered from the directory summaries.
   - id: overview-auth
     kind: overview
@@ -320,18 +417,22 @@ queries:
     kind: callers
     query: Which code calls loadConfig?
     expect: [src/config.ts, src/server.ts]
+    nodes: [src/server.ts::createServer()]
   - id: rel-callers-purge
     kind: callers
     query: Who calls purge_expired_sessions?
     expect: [worker/cleanup/sessions.py, worker/main.py]
+    nodes: [worker/main.py::run()]
   - id: rel-callers-login
     kind: callers
     query: What calls AuthController.login?
     expect: [src/auth/controller.ts, src/routes.ts]
+    nodes: [src/routes.ts::buildRoutes()]
   - id: rel-callers-receipt
     kind: callers
     query: Who calls sendRefundReceipt?
     expect: [src/notifications/mailer.ts, src/payments/service.ts]
+    nodes: [src/payments/service.ts::.refund()]
   - id: rel-tests-users
     kind: tests
     query: Which tests create a UserRepository?
@@ -348,6 +449,7 @@ queries:
     kind: impact
     query: What breaks if export_csv changes?
     expect: [worker/reports/export.py, worker/tests/test_daily.py]
+    nodes: [worker/tests/test_daily.py::test_export_has_header()]
   - id: rel-impact-auth
     kind: impact
     query: What depends on AuthService?
@@ -358,7 +460,32 @@ queries:
         src/server.ts,
         test/auth.test.ts,
       ]
+    nodes:
+      [src/auth/controller.ts::AuthController, src/server.ts::createServer()]
   - id: rel-impact-controller
     kind: impact
     query: What is affected by changing RefundController?
     expect: [src/payments/controller.ts, src/routes.ts, src/server.ts]
+    nodes: [src/routes.ts::buildRoutes(), src/server.ts::createServer()]
+  # Across projects: the answer is a node of beta, reached through the names
+  # the two projects trade, written beta:<id>. Search reads alpha alone, so only
+  # the packet is scored by it.
+  - id: linked-worker-image
+    kind: linked
+    query: Which other project runs the worker image?
+    expect: [deploy/docker-compose.yml]
+    nodes:
+      [
+        deploy/docker-compose.yml::service.worker,
+        beta:docker-compose.yml::service.nightly,
+      ]
+  - id: linked-worker-lib
+    kind: linked
+    query: Which project depends on the worker library?
+    expect: [worker/pyproject.toml]
+    nodes: [beta:pyproject.toml]
+  - id: linked-api-package
+    kind: linked
+    query: Which project uses the alpha-api package?
+    expect: [package.json]
+    nodes: [beta:package.json]

@@ -121,25 +121,37 @@ make eval-baseline
 
 ## Reading the benchmark
 
-Each query in `eval/queries.yaml` names the files a good answer must reach.
+Each query in `eval/queries.yaml` names the files a good answer must reach,
+and most also name its `nodes`: the symbols and other nodes it should hold.
 The benchmark scores the reranked `search_code` rows and the `get_context`
 packet for every query:
 
-| Metric              | Meaning                                                 |
-| ------------------- | ------------------------------------------------------- |
-| `recall_at_5`, `10` | share of expected files in the top 5 or 10 search files |
-| `mrr`               | 1 / rank of the first expected file the search returns  |
-| `search_rank`       | `context_rank` of the files the search returns          |
-| `context_recall`    | share of expected files present in the packet           |
-| `context_precision` | share of packet entries that sit in an expected file    |
-| `context_rank`      | mean of 1 / place of each expected file, 0 when missing |
-| `tight_recall`      | `context_recall` of a packet cut to 900 tokens          |
-| `tokens_mean`       | tokens the packet spent                                 |
-| `*_ms_p50`, `p95`   | latency of the search and of the packet                 |
+| Metric                | Meaning                                                 |
+| --------------------- | ------------------------------------------------------- |
+| `recall_at_5`, `10`   | share of expected files in the top 5 or 10 search files |
+| `mrr`                 | 1 / rank of the first expected file the search returns  |
+| `search_rank`         | `context_rank` of the files the search returns          |
+| `context_recall`      | share of expected files present in the packet           |
+| `context_precision`   | share of packet entries that sit in an expected file    |
+| `context_rank`        | mean of 1 / place of each expected file, 0 when missing |
+| `tight_recall`        | `context_recall` of a packet cut to 900 tokens          |
+| `node_recall_at_10`   | share of expected nodes in the top 10 search rows       |
+| `context_node_recall` | share of expected nodes present in the packet           |
+| `tokens_mean`         | tokens the packet spent                                 |
+| `*_ms_p50`, `p95`     | latency of the search and of the packet                 |
 
 `context_rank` counts each file of the packet once, at its first entry.
 `tight_recall` builds a second, untimed packet, small enough for the order to
 decide what is left out. A metric the baseline lacks is not gated.
+
+The two node metrics are means over the queries that list `nodes`, counted in
+`node_queries`, and are left out of a row with none. A file expectation is met
+by any entry of the file, a node expectation only by that node: a packet that
+holds `src/auth/jwt.ts` but not its `sign` method misses `.sign()`. A node of
+another project, written `beta:<id>`, counts only in the packet, because the
+search reads the project of the query alone. The `linked` queries expect such
+nodes, the ones `get_context` reaches through the names two projects trade.
+Every expectation the packet missed is printed below the table.
 
 Below the table, `packet stages` gives p50 and p95 of every stage of
 `get_context`: `embed`, `sql`, `snippets`, `rerank`, `hop1`, `chunks1` and
@@ -243,9 +255,14 @@ Add `--scope=<project>` to read the calls of one project only, and narrow
 ## Adding a query
 
 Add an entry to `eval/queries.yaml` with an `id`, a `kind` (`discovery`,
-`config`, `symbol`, `callers`, `tests`, `impact` or `overview`), the `query` and the
-`expect` list. A `callers`, `tests` or `impact` query takes a `symbol` as
-well, which is what the matching tool is asked about. If the answer needs code the corpus lacks, add it to
+`config`, `symbol`, `callers`, `tests`, `impact`, `overview` or `linked`), the
+`query` and the `expect` list. A `callers`, `tests` or `impact` query takes a
+`symbol` as well, which is what the matching tool is asked about. When the
+answer is a symbol rather than a whole file, list it under `nodes`: the node id
+as the graph has it, without the `@L<line>` it ends in, so
+`src/payments/service.ts::.refund()` for a method and
+`src/auth/jwt.ts::JwtProvider` for a class. Take the id from the graph,
+`get_code_graph_neighbors` on the file lists them. If the answer needs code the corpus lacks, add it to
 `eval/corpus/alpha` first. Then run the benchmark and update the baseline,
 because a new query moves every mean: `make eval-baseline`.
 

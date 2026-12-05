@@ -60,6 +60,8 @@ QUALITY = [
     "context_rank",
     "tight_recall",
 ]
+# Scored only over the queries that name the nodes a good answer reaches.
+NODE_QUALITY = ["node_recall_at_10", "context_node_recall"]
 # Small enough that the order of a packet decides what is left out of it.
 TIGHT_BUDGET = 900
 SEARCH_TIMINGS = ["search_ms_p50", "search_ms_p95"]
@@ -130,11 +132,24 @@ def recall(expect: list[str], found: list[str]) -> float:
     return len([path for path in expect if path in found]) / len(expect)
 
 
-def place(node: dict[str, Any]) -> str | None:
+def owned(node: dict[str, Any], project: str, key: str) -> str:
+    """Name the project of a key when it is not the one the query asks."""
+    owner = node.get("project") or project
+    return key if owner == project else f"{owner}:{key}"
+
+
+def place(node: dict[str, Any], project: str) -> str | None:
     """Return what a hit is scored by: a directory has no file path, only an id."""
     if node["file_path"] is not None:
-        return str(node["file_path"])
-    return str(node["id"]) if node["type"] == "directory" else None
+        return owned(node, project, str(node["file_path"]))
+    if node["type"] == "directory":
+        return owned(node, project, str(node["id"]))
+    return None
+
+
+def node_key(node: dict[str, Any], project: str) -> str:
+    """Return the id a node is expected by, the line its symbol starts on dropped."""
+    return owned(node, project, re.sub(r"@L\d+$", "", str(node["id"])))
 
 
 def first_of(files: list[str], expect: list[str]) -> float:
@@ -151,7 +166,9 @@ def file_rank(files: list[str], expect: list[str]) -> float:
     return mean([1 / places[path] if path in places else 0 for path in expect])
 
 
-def noise_by(entries: list[dict[str, Any]], expect: list[str]) -> dict[str, int]:
+def noise_by(
+    entries: list[dict[str, Any]], expect: list[str], project: str
+) -> dict[str, int]:
     """Count the entries outside the expected files by the tier that brought them.
 
     The relation and direction the `why` of an entry opens with ("calls into",
@@ -159,7 +176,7 @@ def noise_by(entries: list[dict[str, Any]], expect: list[str]) -> dict[str, int]
     """
     counts: dict[str, int] = {}
     for entry in entries:
-        path = place(entry)
+        path = place(entry, project)
         if path is not None and path in expect:
             continue
         if entry["origin"] == "search":
@@ -248,13 +265,18 @@ def score(project: str, q: Query, opts: dict[str, Any]) -> tuple[Scored, bool]:
         stage: statistics.median(run["stages"].get(stage, 0) for run in runs)
         for stage in names
     }
-    places = [place(item["row"]) for item in ranked]
+    places = [place(item["row"], project) for item in ranked]
     files = list(dict.fromkeys(path for path in places if path is not None))
     entries = packet["entries"]
-    in_packet = [path for path in map(place, entries) if path is not None]
-    relevant = [entry for entry in entries if place(entry) in expect]
+    in_packet = [path for path in (place(entry, project) for entry in entries) if path]
+    relevant = [entry for entry in entries if place(entry, project) in expect]
     tight = packet_for(project, q, opts, TIGHT_BUDGET)["entries"]
-    in_tight = [path for path in map(place, tight) if path is not None]
+    in_tight = [path for path in (place(entry, project) for entry in tight) if path]
+    nodes = q.get("nodes")
+    # Search answers in one project: a node of another is scored in the packet alone.
+    own = [one for one in nodes or [] if ":" not in one.split("::")[0]]
+    searched = [node_key(item["row"], project) for item in ranked]
+    packed = [node_key(entry, project) for entry in entries]
 
     semantic = found["vectorAvailable"] and any(
         row["vector_rank"] is not None for row in found["rows"]
@@ -272,12 +294,15 @@ def score(project: str, q: Query, opts: dict[str, Any]) -> tuple[Scored, bool]:
             "context_precision": len(relevant) / len(entries) if entries else 0,
             "context_rank": file_rank(in_packet, expect),
             "tight_recall": recall(expect, in_tight),
+            "node_recall_at_10": recall(own, searched[:10]) if own else None,
+            "context_node_recall": None if nodes is None else recall(nodes, packed),
             "tokens": packet["budget"]["used"],
             "search_ms": search_ms,
             "context_ms": context_ms,
             "stages": stages,
             "missed": [path for path in expect if path not in in_packet],
-            "noise": noise_by(entries, expect),
+            "missed_nodes": [one for one in nodes or [] if one not in packed],
+            "noise": noise_by(entries, expect, project),
         },
         bool(semantic),
     )
@@ -327,6 +352,11 @@ def summarize(rows: list[Scored]) -> dict[str, Any]:
     out: dict[str, Any] = {"queries": len(rows)}
     for metric in QUALITY:
         out[metric] = rounded(mean([row[metric] for row in rows]))
+    for metric in NODE_QUALITY:
+        named = [row[metric] for row in rows if row[metric] is not None]
+        if named:
+            out[metric] = rounded(mean(named))
+            out["node_queries"] = len(named)
     out["tokens_mean"] = math.floor(mean([row["tokens"] for row in rows]) + 0.5)
     for timing in ("search_ms", "context_ms"):
         for p in (50, 95):
@@ -373,8 +403,10 @@ def regressions(
     """Name every quality metric that fell below the baseline."""
     return [
         f"{metric}: {current[metric]} < baseline {baseline[metric]} - {tolerance}"
-        for metric in QUALITY
-        if metric in baseline and current[metric] < baseline[metric] - tolerance
+        for metric in [*QUALITY, *NODE_QUALITY]
+        if metric in baseline
+        and metric in current
+        and current[metric] < baseline[metric] - tolerance
     ]
 
 
@@ -408,8 +440,8 @@ def worsened(off: list[Scored], on: list[Scored]) -> list[str]:
         f"{before['id']} {metric}: {rounded(before[metric])} -> "
         f"{rounded(after[metric])}"
         for before, after in zip(off, on, strict=True)
-        for metric in QUALITY
-        if after[metric] < before[metric]
+        for metric in [*QUALITY, *NODE_QUALITY]
+        if after[metric] is not None and after[metric] < before[metric]
     ]
 
 
@@ -740,6 +772,8 @@ def main() -> int:
     for row in rows:
         if row["missed"]:
             print(f"  {row['id']}: packet missed {', '.join(row['missed'])}")
+        if row["missed_nodes"]:
+            print(f"  {row['id']}: packet missed {', '.join(row['missed_nodes'])}")
     print(table(by_tool))
     print("entries outside the expected files, by what brought them in")
     print(table(noise))
