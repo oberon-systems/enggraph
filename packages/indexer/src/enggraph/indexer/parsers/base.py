@@ -26,17 +26,18 @@ def strip_literal(value: str) -> str:
 # What a code reference names: a module, a module that may be the name a
 # `from` import takes, a called name, a base class, the type a Go method
 # declared in another file of its package belongs to, the qualified name a PHP
-# symbol declares.
+# symbol declares, a constant or field a scope reads.
 IMPORTS = "imports"
 IMPORTS_NAME = "imports_name"
 CALLS = "calls"
 INHERITS = "inherits"
 RECEIVER = "receiver"
 DECLARES = "declares"
+READS = "reads"
 
 
 class CodeSymbol(NamedTuple):
-    """A function, method or class a file declares."""
+    """A function, method, class, constant or field a file declares."""
 
     key: str
     label: str

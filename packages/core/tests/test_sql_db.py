@@ -19,7 +19,7 @@ import pytest
 from psycopg2.extensions import connection as Connection
 from psycopg2.extensions import cursor as Cursor
 
-from enggraph.core import embedjobs, queue, storage
+from enggraph.core import embedjobs, jobs, queue, storage
 from enggraph.core.config import EMBED_DIM
 
 DATABASE_URL = os.environ.get("EVAL_DATABASE_URL")
@@ -194,6 +194,26 @@ def test_chunker_revision_requeues(cursor: Cursor) -> None:
         (project,),
     )
     assert embedjobs.enqueue_project(cursor, project, "model-a") == 1
+
+
+def test_a_constant_cuts_no_entity_and_is_owed_no_summary(cursor: Cursor) -> None:
+    """Constants and fields carry a line, yet only symbols are entities."""
+    project = f"alpha-{uuid.uuid4().hex[:8]}"
+    storage.ensure_project(cursor, project, f"/srv/{project}")
+    storage.upsert_file_node(cursor, project, "a.py", "a")
+    for key, kind in (
+        ("run()@L1", "function"),
+        ("LIMIT@L5", "constant"),
+        (".port@L7", "field"),
+    ):
+        storage.upsert_extracted_node(
+            cursor, project, f"a.py::{key}", key.split("@")[0], kind, "a.py", "", {}
+        )
+    run = ("a.py::run()@L1", "a.py")
+    assert storage.entity_lines(cursor, project, "a.py") == [(run[0], 1)]
+    assert [line for line, _ in storage.entity_starts(cursor, project, "a.py")] == [1]
+    assert storage.list_entities_without_llm_summary(cursor, project) == [run]
+    assert jobs.owed_entities(cursor, project, False, ("", ""), 10) == [run]
 
 
 def test_failure_sets_the_skip_bit(cursor: Cursor) -> None:

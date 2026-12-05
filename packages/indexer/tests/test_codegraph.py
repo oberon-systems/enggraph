@@ -402,6 +402,87 @@ def test_python_references_keep_their_scope_and_receiver() -> None:
     }
 
 
+def test_python_constants_and_fields_are_symbols() -> None:
+    """An UPPER_CASE module name is a constant, a class body name a field."""
+    symbols, _ = PythonParser().extract_code(
+        "LIMIT = 3\n"
+        "lower = 2\n"
+        "\n"
+        "class Color(Enum):\n"
+        "    RED = 1\n"
+        "\n"
+        "class Settings(BaseModel):\n"
+        "    __slots__ = ()\n"
+        "    conf_dir: str\n"
+        "    def run(self):\n"
+        "        INNER = 1\n"
+    )
+    assert [(one.key, one.kind, one.parent) for one in symbols] == [
+        ("LIMIT@L1", "constant", ""),
+        ("Color@L4", "class", ""),
+        (".RED@L5", "field", "Color@L4"),
+        ("Settings@L7", "class", ""),
+        (".conf_dir@L9", "field", "Settings@L7"),
+        (".run()@L10", "method", "Settings@L7"),
+    ]
+
+
+def test_python_reads_keep_their_scope_and_receiver() -> None:
+    """A read of an UPPER_CASE name is a reference; an assigned name is not."""
+    _, references = PythonParser().extract_code(
+        "LIMIT = 3\n"
+        "\n"
+        "def run(wait=WAIT):\n"
+        "    go(LIMIT=conf.LIMIT, step=self.STEP)\n"
+        "    return Color.RED\n"
+    )
+    found = {
+        (one.scope, one.name, one.receiver) for one in references if one.kind == "reads"
+    }
+    assert found == {
+        ("", "WAIT", ""),
+        ("run()@L3", "LIMIT", "conf"),
+        ("run()@L3", "STEP", "self"),
+        ("run()@L3", "RED", "Color"),
+    }
+
+
+def test_a_read_resolves_to_the_constant_or_field_it_means(store: Store) -> None:
+    """Own, imported by name, through a module, through self and through a class."""
+    conf = "LIMIT = 3\n\n\nclass Color(Enum):\n    RED = 1\n"
+    main = (
+        "from pkg import conf\n"
+        "from pkg.conf import LIMIT, Color\n"
+        "\n"
+        "WAIT = 2\n"
+        "\n"
+        "\n"
+        "class Job:\n"
+        "    STEP = 1\n"
+        "\n"
+        "    def run(self):\n"
+        "        return LIMIT + WAIT + conf.LIMIT + self.STEP + Color.RED\n"
+    )
+    index(store, {"pkg/__init__.py": "", "pkg/conf.py": conf, "main.py": main})
+    assert store.relations("reads") == {
+        ("main.py", "pkg/conf.py::LIMIT@L1"),
+        ("main.py::.run()@L10", "pkg/conf.py::LIMIT@L1"),
+        ("main.py::.run()@L10", "main.py::WAIT@L4"),
+        ("main.py::.run()@L10", "main.py::.STEP@L8"),
+        ("main.py::.run()@L10", "pkg/conf.py::.RED@L5"),
+    }
+    assert ("pkg/conf.py::Color@L4", "pkg/conf.py::.RED@L5") in store.relations(
+        "contains"
+    )
+
+
+def test_a_call_never_resolves_to_a_constant(store: Store) -> None:
+    """A constant shares its name with nothing a call may reach."""
+    index(store, {"a.py": "RUN = 1\n\n\ndef main():\n    return RUN()\n"})
+    assert not store.relations("calls")
+    assert ("a.py::main()@L4", "a.py::RUN@L1") in store.relations("reads")
+
+
 def test_a_call_resolves_into_the_imported_file(store: Store) -> None:
     """The edge the upstream extractor could not draw across files."""
     index(store, {"pkg/a.py": HELPER, "pkg/b.py": CALLER})

@@ -101,6 +101,7 @@ from enggraph.core.selection import resolve
 from enggraph.core.storage import (
     SKIP_EMBED,
     SKIP_SUMMARIZE,
+    VALUE_TYPES,
     add_member,
     drop_member,
     drop_project,
@@ -372,7 +373,7 @@ def get_projects() -> dict[str, Any]:
                    COUNT(n.id) FILTER (WHERE n.type = 'file'),
                    COUNT(n.id) FILTER (
                        WHERE (n.type IN ('file', 'directory')
-                              OR n.id ~ '@L[0-9]+$')
+                              OR (n.id ~ '@L[0-9]+$' AND n.type <> ALL(%s)))
                        AND COALESCE(n.metadata ->> 'summary_source', 'auto')
                            = 'auto'
                    )
@@ -380,7 +381,8 @@ def get_projects() -> dict[str, Any]:
               LEFT JOIN nodes AS n ON n.project = p.name
              GROUP BY p.name, p.root_path, p.indexed_at
              ORDER BY p.name;
-            """
+            """,
+            (VALUE_TYPES,),
         )
         rows = cursor.fetchall()
         running = {}

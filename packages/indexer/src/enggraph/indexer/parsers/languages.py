@@ -43,6 +43,7 @@ from enggraph.indexer.parsers.base import (
     IMPORTS,
     IMPORTS_NAME,
     INHERITS,
+    READS,
     RECEIVER,
     CodeParser,
     CodeReference,
@@ -69,6 +70,10 @@ ECMASCRIPT_SCOPE_TYPES = frozenset(
         "class_declaration",
     }
 )
+
+# A Python name written as a constant: a module level one is a node, and a
+# scope reading one refers to it.
+PYTHON_CONSTANT = re.compile(r"_?[A-Z][A-Z0-9_]+")
 
 
 class PythonParser(CodeParser):
@@ -107,10 +112,11 @@ class PythonParser(CodeParser):
     def extract_code(
         self, content: str
     ) -> tuple[list[CodeSymbol], list[CodeReference]]:
-        """Return the classes, functions and methods, and what they refer to.
+        """Return the classes, functions, methods, constants and fields, and uses.
 
         A function nested in another is no symbol: its calls belong to the
-        function around it.
+        function around it. A constant is an UPPER_CASE name a module assigns,
+        a field a name a class body assigns or annotates.
         """
         symbols: list[CodeSymbol] = []
         references: dict[tuple[str, str, str, str], CodeReference] = {}
@@ -182,8 +188,45 @@ class PythonParser(CodeParser):
                     refer(scope, CALLS, node_text(function), "", node)
                 elif function is not None and function.type == "attribute":
                     refer(scope, CALLS, *attribute_call(function), node)
+            elif node.type == "assignment":
+                target = node.child_by_field_name("left")
+                if target is not None and target.type == "identifier":
+                    taken = node_text(target).strip()
+                    value = python_value(taken, line, scope, owner, nested)
+                    if value is not None:
+                        symbols.append(value)
+                    children = [one for one in children if one[0].id != target.id]
+            elif node.type == "identifier":
+                taken = node_text(node).strip()
+                if PYTHON_CONSTANT.fullmatch(taken):
+                    refer(scope, READS, taken, "", node)
+            elif node.type == "attribute":
+                taken, receiver = attribute_call(node)
+                if PYTHON_CONSTANT.fullmatch(taken):
+                    refer(scope, READS, taken, receiver, node)
+                target = node.child_by_field_name("object")
+                children = [(target, scope, owner, nested)] if target else []
+            elif node.type == "keyword_argument":
+                target = node.child_by_field_name("value")
+                children = [(target, scope, owner, nested)] if target else []
             stack.extend(reversed(children))
         return symbols, list(references.values())
+
+
+def python_value(
+    name: str, line: int, scope: str, owner: str, nested: bool
+) -> CodeSymbol | None:
+    """Return the constant or field an assignment declares, if it declares one."""
+    if nested:
+        return None
+    if owner and scope == owner:
+        if name.startswith("__") and name.endswith("__"):
+            return None
+        label = f".{name}"
+        return CodeSymbol(symbol_key(label, line), label, "field", line, owner)
+    if not scope and PYTHON_CONSTANT.fullmatch(name):
+        return CodeSymbol(symbol_key(name, line), name, "constant", line, "")
+    return None
 
 
 def python_module_name(node: Node) -> str:

@@ -30,6 +30,7 @@ from enggraph.core.hierarchy import ROOT_ID, depth_of, parent_of
 from enggraph.core.nodetext import DIRECTORY, FILE, Node, label
 from enggraph.core.storage import (
     SKIP_SUMMARIZE,
+    VALUE_TYPES,
     clear_skip,
     mark_skip,
     save_llm_summary,
@@ -543,7 +544,7 @@ def owed_entities(
         SELECT n.id, n.file_path
           FROM nodes AS n
          WHERE n.project = %s AND n.file_path IS NOT NULL
-           AND n.type NOT IN ('file', 'directory')
+           AND n.type NOT IN ('file', 'directory') AND n.type <> ALL(%s)
            AND n.id ~ '@L[0-9]+$'
            AND COALESCE(n.metadata ->> 'summary_source', 'auto') = ANY(%s)
            AND (COALESCE((n.metadata ->> 'skip')::int, 0) & %s) = 0
@@ -551,7 +552,7 @@ def owed_entities(
          ORDER BY n.file_path, n.id
          LIMIT %s;
         """,
-        (project, wanted, SKIP_SUMMARIZE, after[0], after[1], limit),
+        (project, VALUE_TYPES, wanted, SKIP_SUMMARIZE, after[0], after[1], limit),
     )
     return [(str(node_id), str(path)) for node_id, path in cursor.fetchall()]
 

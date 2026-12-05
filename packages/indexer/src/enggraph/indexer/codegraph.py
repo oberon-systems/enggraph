@@ -24,6 +24,7 @@ from enggraph.core.config import (
 )
 from enggraph.core.identifiers import entity_node_id, truncate
 from enggraph.core.storage import (
+    VALUE_TYPES,
     clear_file_artifacts,
     code_references_by_kind,
     code_references_of,
@@ -49,6 +50,7 @@ from enggraph.indexer.parsers.base import (
     IMPORTS,
     IMPORTS_NAME,
     INHERITS,
+    READS,
     RECEIVER,
     SymbolForTests,
 )
@@ -126,7 +128,7 @@ from enggraph.indexer.summaries import (
 )
 
 STRUCTURE = ["contains", "method"]
-LINKS = ["imports_from", "calls", "inherits"]
+LINKS = ["imports_from", "calls", "inherits", "reads"]
 SYMBOL_TYPES = ["function", "method", "class", "interface"]
 TYPE_KINDS = frozenset({"class", "interface"})
 # A call through one of these, or a bare one, means a symbol of the caller's
@@ -376,6 +378,85 @@ class SymbolTable:
         if target is not None or ambiguous:
             return target, ambiguous
         return (local[0], False) if len(local) == 1 else (None, False)
+
+
+class PythonValues:
+    """The constants and fields of the Python files, for the names a scope reads."""
+
+    def __init__(self, cursor: Cursor, project: str, table: SymbolTable) -> None:
+        """Read the constants by file and name, the fields by class and name."""
+        self.table = table
+        self.constants: dict[str, dict[str, list[str]]] = defaultdict(
+            lambda: defaultdict(list)
+        )
+        self.fields: dict[tuple[str, str], list[str]] = defaultdict(list)
+        names: dict[str, str] = {}
+        for node_id, name, kind, file_path in code_symbols(
+            cursor, project, SOURCE_CODE, VALUE_TYPES
+        ):
+            if kind == "constant":
+                self.constants[file_path][name].append(node_id)
+            else:
+                names[node_id] = callable_name(name)
+        for owner, member in sourced_edges(cursor, project, SOURCE_CODE, "contains"):
+            if member in names:
+                self.fields[(owner, names[member])].append(member)
+
+    def named(self, rel_path: str, name: str) -> list[str]:
+        """Return the constants of one file by that name."""
+        return self.constants.get(rel_path, {}).get(name, [])
+
+    def classes(
+        self, rel_path: str, name: str, bound: dict[str, tuple[str, str]]
+    ) -> list[str]:
+        """Return the classes a name means in a file: its own, else an imported one."""
+        for path, taken in ((rel_path, name), bound.get(name, ("", ""))):
+            found = [
+                one
+                for one in self.table.named(path, taken)
+                if self.table.kind.get(one) == "class"
+            ]
+            if found:
+                return found
+        return []
+
+    def resolve(
+        self,
+        rel_path: str,
+        name: str,
+        receiver: str,
+        reader: str,
+        aliases: dict[str, set[str]],
+        bound: dict[str, tuple[str, str]],
+    ) -> list[str]:
+        """Return the constants or fields a read of `receiver.name` means.
+
+        A bare name is a constant of the file or one it imports by name; a
+        module alias asks that module; self and cls ask the reader's class; a
+        class name asks the class the file declares or imports.
+        """
+        if not receiver:
+            if name in bound and not self.named(rel_path, name):
+                return self.named(*bound[name])
+            return self.named(rel_path, name)
+        if receiver in ("self", "cls"):
+            owner = (
+                reader
+                if self.table.kind.get(reader) == "class"
+                else self.table.owner.get(reader)
+            )
+            return self.fields.get((owner, name), []) if owner else []
+        if receiver in aliases:
+            return [
+                one
+                for path in sorted(aliases[receiver])
+                for one in self.named(path, name)
+            ]
+        return [
+            one
+            for owner in self.classes(rel_path, receiver, bound)
+            for one in self.fields.get((owner, name), [])
+        ]
 
 
 class Declarations:
@@ -1875,6 +1956,17 @@ def php_import(
     return truncate(found[1], MAX_NODE_ID_LENGTH) if found else None
 
 
+def python_taken(
+    name: str, rel_path: str, known_files: set[str], suffixes: dict[str, list[str]]
+) -> tuple[str, str] | None:
+    """Return the module file and the name of `from module import name`."""
+    module, _, taken = name.rpartition(".")
+    if not module.strip("."):
+        module += "."
+    found = resolve_import(module, rel_path, known_files, suffixes)
+    return None if found is None or not taken else (found, taken)
+
+
 def link_files(
     cursor: Cursor,
     project: str,
@@ -1930,6 +2022,9 @@ def link_files(
         if c is not None and any(map(is_cpp, dirty))
         else None
     )
+    values = (
+        PythonValues(cursor, project, table) if any(map(is_python, dirty)) else None
+    )
     by_file: dict[str, list[tuple[str, str, str, str]]] = defaultdict(list)
     for file_path, source_id, kind, name, receiver in code_references_of(
         cursor, project, sorted(dirty)
@@ -1978,6 +2073,7 @@ def link_files(
         imported: set[str] = set()
         dotted: set[str] = set()
         aliases: dict[str, set[str]] = {}
+        bound: dict[str, tuple[str, str]] = {}
         references = by_file.get(rel_path, [])
         for _, kind, name, receiver in references:
             if kind not in (IMPORTS, IMPORTS_NAME):
@@ -2004,6 +2100,11 @@ def link_files(
                 targets = [resolved] if resolved is not None else []
             else:
                 resolved = resolve_import(name, rel_path, known_files, suffixes)
+                if resolved is None and kind == IMPORTS_NAME and is_python(rel_path):
+                    taken = python_taken(name, rel_path, known_files, suffixes)
+                    if taken is not None:
+                        bound[receiver or taken[1]] = taken
+                    continue
                 if resolved == file_id or (resolved is None and kind == IMPORTS_NAME):
                     continue
                 targets = [resolved] if resolved is not None else []
@@ -2071,6 +2172,18 @@ def link_files(
                 ensure_external_node(cursor, project, target, "external_symbol")
             if target != source_id:
                 edges[(source_id, target, "inherits")] = EXTRACTED
+        if values is not None and is_python(rel_path):
+            for path, taken in bound.values():
+                for target in values.named(path, taken):
+                    edges[(file_id, target, "reads")] = EXTRACTED
+            for source_id, kind, name, receiver in references:
+                if kind != READS:
+                    continue
+                for target in values.resolve(
+                    rel_path, name, receiver, source_id, aliases, bound
+                ):
+                    if target != source_id:
+                        edges.setdefault((source_id, target, "reads"), INFERRED)
         replace_edges_from(
             cursor,
             project,

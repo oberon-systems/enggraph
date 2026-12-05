@@ -1129,6 +1129,10 @@ def save_llm_summary(
     return True
 
 
+# A constant or a field carries a line in its id, yet no model describes it
+# and no chunk or entity text is cut at it.
+VALUE_TYPES = ["constant", "field"]
+
 # The skip bitmask on a file node: which queues leave the file alone. A bit is
 # set when a queue gives up on the file and cleared by a retry.
 SKIP_SUMMARIZE = 1
@@ -1261,11 +1265,12 @@ def list_entities_without_llm_summary(
         SELECT id, file_path FROM nodes
          WHERE project = %s AND file_path IS NOT NULL
            AND type NOT IN ('file', 'directory') AND id ~ '@L[0-9]+$'
+           AND type <> ALL(%s)
            AND COALESCE(metadata ->> 'summary_source', 'auto')
                = ANY(CASE WHEN %s THEN ARRAY['auto', 'llm'] ELSE ARRAY['auto'] END)
          ORDER BY file_path, id;
         """,
-        (project, refresh),
+        (project, VALUE_TYPES, refresh),
     )
     return [(str(row[0]), str(row[1])) for row in cursor.fetchall()]
 
@@ -1634,10 +1639,10 @@ def entity_starts(
         SELECT SUBSTRING(id FROM '@L([0-9]+)$')::int, name
           FROM nodes
          WHERE project = %s AND file_path = %s AND type <> 'file'
-           AND id ~ '@L[0-9]+$'
+           AND id ~ '@L[0-9]+$' AND type <> ALL(%s)
          ORDER BY 1, 2;
         """,
-        (project, file_path),
+        (project, file_path, VALUE_TYPES),
     )
     return [(int(line), str(name)) for line, name in cursor.fetchall()]
 
@@ -1649,10 +1654,10 @@ def entity_lines(cursor: Cursor, project: str, file_path: str) -> list[tuple[str
         SELECT id, SUBSTRING(id FROM '@L([0-9]+)$')::int
           FROM nodes
          WHERE project = %s AND file_path = %s AND type <> 'file'
-           AND id ~ '@L[0-9]+$'
+           AND id ~ '@L[0-9]+$' AND type <> ALL(%s)
          ORDER BY 2, 1;
         """,
-        (project, file_path),
+        (project, file_path, VALUE_TYPES),
     )
     return [(str(node_id), int(line)) for node_id, line in cursor.fetchall()]
 
@@ -1852,11 +1857,11 @@ def summary_coverage(
          WHERE ((n.type = 'file' AND n.file_path IS NOT NULL)
                 OR n.type = 'directory'
                 OR (n.type <> 'file' AND n.file_path IS NOT NULL
-                    AND n.id ~ '@L[0-9]+$'))
+                    AND n.id ~ '@L[0-9]+$' AND n.type <> ALL(%s)))
            AND (%s::text[] IS NULL OR n.project = ANY(%s::text[]))
          GROUP BY 1, 2;
         """,
-        (SKIP_SUMMARIZE, projects, projects),
+        (SKIP_SUMMARIZE, VALUE_TYPES, projects, projects),
     )
     coverage: dict[str, dict[str, Any]] = {}
     for project, level, total, described, manual, skipped in cursor.fetchall():
