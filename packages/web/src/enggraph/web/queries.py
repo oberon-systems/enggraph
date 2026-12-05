@@ -63,7 +63,8 @@ DROP_REPORT = """
          (SELECT count(*) FROM indexed_files AS f
            WHERE f.project = p.name) AS hashes,
          (SELECT count(*) FROM chunks AS c
-           WHERE c.project = p.name) AS embeddings,
+           WHERE c.project = p.name
+             AND c.embedding IS NOT NULL) AS embeddings,
          (SELECT count(*) FROM nodes AS l
            WHERE l.project = '_plans'
              AND l.metadata ->> 'about' = p.name) AS plans,

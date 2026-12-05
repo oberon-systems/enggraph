@@ -1680,6 +1680,43 @@ def save_entity_summaries(
     return written
 
 
+def save_entity_docs(
+    cursor: Cursor,
+    project: str,
+    docs: list[tuple[str, tuple[int, int, str] | None]],
+) -> int:
+    """Write the docstring chunk of each entity, or drop it. Returns the count.
+
+    Its words are what the author wrote, kept when a model summary replaces
+    the docstring. The vector is left out: nothing embeds this kind yet.
+    """
+    cursor.execute(
+        "DELETE FROM chunks WHERE project = %s AND node_id = ANY(%s) "
+        "AND kind = 'docstring';",
+        (project, [node_id for node_id, _ in docs]),
+    )
+    written = 0
+    for node_id, doc in docs:
+        if doc is None:
+            continue
+        start_line, end_line, text = doc
+        cursor.execute(
+            """
+            INSERT INTO chunks (
+                project, node_id, kind, chunk_index, start_line, end_line,
+                words, content_hash, model, chunk_chars, chunker, updated_at
+            )
+            VALUES (
+                %s, %s, 'docstring', 0, %s, %s, lexical_words(%s), MD5(%s::text),
+                '', 0, %s, CURRENT_TIMESTAMP
+            );
+            """,
+            (project, node_id, start_line, end_line, text, text, CHUNKER_REVISION),
+        )
+        written += 1
+    return written
+
+
 def embedding_coverage(
     cursor: Cursor,
     model: str,

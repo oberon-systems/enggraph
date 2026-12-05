@@ -35,6 +35,7 @@ from enggraph.core.storage import (
     files_referring,
     replace_code_references,
     replace_edges_from,
+    save_entity_docs,
     save_entity_summaries,
     sourced_edges,
     symbol_names_of,
@@ -119,6 +120,7 @@ from enggraph.indexer.resolution import (
 )
 from enggraph.indexer.summaries import (
     SUMMARY_HEAD_LINES,
+    entity_doc,
     entity_summary,
     extract_summary,
 )
@@ -214,12 +216,26 @@ def write_file(cursor: Cursor, project: str, rel_path: str, content: str) -> int
             for one in references
         ],
     )
-    save_entity_summaries(
-        cursor,
-        project,
-        [(ids[symbol.key], entity_summary(lines, symbol.line)) for symbol in symbols],
+    describe_entities(
+        cursor, project, lines, [(ids[symbol.key], symbol.line) for symbol in symbols]
     )
     return len(symbols)
+
+
+def describe_entities(
+    cursor: Cursor, project: str, lines: list[str], entities: list[tuple[str, int]]
+) -> int:
+    """Give each (id, line) entity what describes it: a summary and its words."""
+    save_entity_docs(
+        cursor,
+        project,
+        [(node_id, entity_doc(lines, line)) for node_id, line in entities],
+    )
+    return save_entity_summaries(
+        cursor,
+        project,
+        [(node_id, entity_summary(lines, line)) for node_id, line in entities],
+    )
 
 
 def importers(cursor: Cursor, project: str, rel_paths: set[str]) -> set[str]:

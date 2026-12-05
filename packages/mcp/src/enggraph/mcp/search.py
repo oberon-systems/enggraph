@@ -233,6 +233,16 @@ HYBRID = """WITH scope AS (
                     AND (n.type IN ('file', 'directory')
                          OR n.metadata ->> 'summary_source' IN ('llm', 'manual'))
                     AND ($11::boolean OR n.type <> 'directory')
+                 UNION ALL
+                 -- The docstring a model summary replaced, as summary words.
+                 SELECT d.project, d.node_id, ts_rank(d.words, ask.tsq) AS score
+                   FROM chunks AS d
+                   JOIN nodes AS n ON n.project = d.project AND n.id = d.node_id
+                   CROSS JOIN ask
+                  WHERE $13::boolean AND d.kind = 'docstring'
+                    AND d.project = ANY($15::text[])
+                    AND d.words @@ ask.tsq
+                    AND n.metadata ->> 'summary_source' IN ('llm', 'manual')
                ) AS by_summary
               ORDER BY score DESC, id
               LIMIT $6
@@ -247,18 +257,26 @@ HYBRID = """WITH scope AS (
                       CASE WHEN n.name ILIKE ANY($9::text[])
                            THEN 0.4 ELSE 0 END,
                       CASE WHEN w.words IS NOT NULL
-                           THEN ts_rank(w.words, ask.tsq)
+                           THEN ts_rank(
+                             w.words || COALESCE(d.words, ''::tsvector), ask.tsq
+                           )
                            WHEN n.project = ANY($17::text[])
                             AND (n.type IN ('file', 'directory')
                                  OR n.metadata ->> 'summary_source'
                                     IN ('llm', 'manual'))
                            THEN ts_rank(
-                             lexical_words(COALESCE(n.summary, '')), ask.tsq
+                             lexical_words(COALESCE(n.summary, ''))
+                               || COALESCE(d.words, ''::tsvector),
+                             ask.tsq
                            )
+                           WHEN d.words IS NOT NULL
+                           THEN ts_rank(d.words, ask.tsq)
                            ELSE 0 END
                     )::real AS score,
-                    NULL::int AS start_line, NULL::int AS end_line,
-                    NULL::text AS snippet, NULL::text AS kind
+                    CASE WHEN d.words @@ ask.tsq THEN d.start_line END AS start_line,
+                    CASE WHEN d.words @@ ask.tsq THEN d.end_line END AS end_line,
+                    NULL::text AS snippet,
+                    CASE WHEN d.words @@ ask.tsq THEN d.kind END AS kind
                FROM (
                  SELECT project, id FROM lex_names
                  UNION
@@ -268,6 +286,10 @@ HYBRID = """WITH scope AS (
                LEFT JOIN summary_words AS w
                  ON w.project = n.project AND w.node_id = n.id
                 AND n.project = ANY($16::text[])
+               LEFT JOIN chunks AS d
+                 ON d.project = n.project AND d.node_id = n.id
+                AND d.kind = 'docstring'
+                AND n.metadata ->> 'summary_source' IN ('llm', 'manual')
                CROSS JOIN ask
               ORDER BY score DESC, n.id
               LIMIT $6
@@ -304,6 +326,7 @@ HYBRID = """WITH scope AS (
                        FROM (SELECT 1
                                FROM chunks AS e
                               WHERE e.project = ANY($15::text[])
+                                AND e.kind <> 'docstring'
                                 AND e.words @@ t.q
                               LIMIT $10::int) AS hit
                     ) AS df
@@ -335,6 +358,7 @@ HYBRID = """WITH scope AS (
                FROM chunks AS e
                CROSS JOIN pick
               WHERE $13::boolean AND e.words @@ pick.q
+                AND e.kind <> 'docstring'
                 AND e.project = ANY($15::text[])
                 AND ($11::boolean OR right(e.node_id, 1) <> '/')
            ),
@@ -372,6 +396,7 @@ HYBRID = """WITH scope AS (
                    FROM chunks AS e
                   WHERE $13::boolean
                     AND e.project = ANY($15::text[])
+                    AND e.kind <> 'docstring'
                     AND e.words @@ phraseto_tsquery('simple', w.token)
                     AND ($11::boolean OR right(e.node_id, 1) <> '/')
                   LIMIT $10::int
@@ -583,7 +608,7 @@ def with_snippets(rows: list[db.Row], deadline: Deadline | None = None) -> list[
             "start": row["start_line"],
             "end": row["end_line"],
         }
-        if row.get("matched") == "source"
+        if row.get("matched") in ("source", "docstring")
         and row["file_path"] is not None
         and row["start_line"] is not None
         and row["end_line"] is not None

@@ -211,6 +211,10 @@ class Store:
         """Summaries are not under test here."""
         return 0
 
+    def save_entity_docs(self, *_: Any) -> int:  # noqa: ANN401
+        """Nor are the docstring chunks."""
+        return 0
+
     def code_references_of(
         self,
         _: Any,  # noqa: ANN401
@@ -319,6 +323,7 @@ def store(monkeypatch: pytest.MonkeyPatch) -> Store:
         "drop_edges_into",
         "replace_code_references",
         "save_entity_summaries",
+        "save_entity_docs",
         "code_references_of",
         "code_references_by_kind",
         "files_referring",

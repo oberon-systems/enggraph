@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from enggraph.indexer.summaries import entity_summary
+from enggraph.indexer.summaries import entity_doc, entity_summary
 
 LONG_SIGNATURE = '''def run(
     a: int,
@@ -86,3 +86,25 @@ def test_a_one_line_body_does_not_take_the_next_entity_s_docstring() -> None:
     """A signature that ends without a colon has no docstring below it."""
     lines = ["def run(): return 1", "", "def walk():", '    """Walk it."""']
     assert entity_summary(lines, 1) == ""
+
+
+def test_the_whole_docstring_is_read_for_its_words() -> None:
+    """A docstring spans from its opening quote to its closing one."""
+    lines = OPEN_DOCSTRING.splitlines()
+    assert entity_doc(lines, 1) == (5, 7, '    """\n    Run it.\n    """')
+
+
+def test_a_one_line_docstring_is_one_line() -> None:
+    """The closing quote on the opening line ends it there."""
+    assert entity_doc(RAW_DOCSTRING.splitlines(), 1) == (2, 2, '    r"""Run it."""')
+
+
+def test_without_a_docstring_the_comment_block_above_is_read() -> None:
+    """The whole block counts, and the decorators below it are stepped over."""
+    lines = ["x = 1", "# Run it.", "# Twice.", "@cache", "def run():", "    return 1"]
+    assert entity_doc(lines, 5) == (2, 3, "# Run it.\n# Twice.")
+
+
+def test_an_entity_nothing_describes_has_no_doc() -> None:
+    """No docstring and no comment: nothing to keep."""
+    assert entity_doc(["def run():", "    return 1"], 1) is None

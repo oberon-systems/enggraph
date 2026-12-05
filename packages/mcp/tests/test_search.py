@@ -214,8 +214,8 @@ def test_vector_mode_without_a_vector_runs_no_statement(
 
 
 def test_every_lexical_list_reads_the_switch() -> None:
-    """Six selects gather by words or names; the vector list does not."""
-    assert search.HYBRID.count("$13::boolean") == 6
+    """Seven selects gather by words or names; the vector list does not."""
+    assert search.HYBRID.count("$13::boolean") == 7
     vector_half = search.HYBRID.split("vector_hits AS (")[1].split("fused AS (")[0]
     assert "$13" not in vector_half
 
@@ -234,8 +234,8 @@ def test_the_scope_is_resolved_before_the_search(
 
 
 def test_every_lexical_list_names_its_projects() -> None:
-    """Two lists over nodes and three over chunks, none through the join."""
-    assert search.HYBRID.count("ANY($15::text[])") == 5
+    """Two lists over nodes and four over chunks, none through the join."""
+    assert search.HYBRID.count("ANY($15::text[])") == 6
     lexical_half = search.HYBRID.split("vector_hits AS (")[0]
     assert lexical_half.count("JOIN scope") == 0
 
@@ -370,3 +370,42 @@ def test_a_spent_deadline_runs_no_statement(
     with pytest.raises(DeadlineHit):
         hybrid_search("alpha", None, "queue depth", 20, deadline=Deadline(0))
     assert asked.asked == []
+
+
+def test_a_docstring_hit_shows_its_lines_from_the_tree(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The author's words are read where they stand, beside the model's summary."""
+    wanted: list[dict[str, Any]] = []
+
+    def read(
+        ranges: list[dict[str, Any]], deadline: Deadline | None = None
+    ) -> list[str]:
+        wanted.extend(ranges)
+        return ['"""Skip a file whose hash is unchanged."""']
+
+    monkeypatch.setattr(search, "read_ranges", read)
+    row = {
+        "project": "alpha",
+        "file_path": "src/a.py",
+        "start_line": 4,
+        "end_line": 4,
+        "matched": "docstring",
+        "summary": "Hashes a file.",
+    }
+    shown = search.with_snippets([row])[0]
+    assert wanted == [{"project": "alpha", "path": "src/a.py", "start": 4, "end": 4}]
+    assert shown["snippet"] == '"""Skip a file whose hash is unchanged."""'
+
+
+def test_a_docstring_counts_only_beside_a_summary_a_model_or_a_person_wrote() -> None:
+    """In the chunk lists it would outrank the files whose source holds it."""
+    flat = " ".join(search.HYBRID.split())
+    assert flat.count("kind <> 'docstring'") == 3
+    assert flat.count("kind = 'docstring'") == 2
+    assert (
+        flat.count(
+            "'docstring' AND n.metadata ->> 'summary_source' IN ('llm', 'manual')"
+        )
+        == 1
+    )

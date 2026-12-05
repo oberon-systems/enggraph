@@ -98,8 +98,8 @@ def _comment_text(line: str) -> str | None:
     return line[len(marker) :].strip(" \t*/-<>!#;").strip("\"'").strip()
 
 
-def _comment_above(lines: list[str], start_line: int) -> str:
-    """Return the first prose line of the comment block right above an entity."""
+def _comment_block(lines: list[str], start_line: int) -> tuple[int, list[str]]:
+    """Return the first index and the prose of the comment block above an entity."""
     index = start_line - 2
     while index >= 0 and lines[index].strip().startswith(("@", "#[")):
         index -= 1
@@ -111,9 +111,13 @@ def _comment_above(lines: list[str], start_line: int) -> str:
             break
         block.append(text)
         index -= 1
-    return next(
-        (text for text in reversed(block) if text and not text.startswith("@")), ""
-    )
+    return index + 1, block[::-1]
+
+
+def _comment_above(lines: list[str], start_line: int) -> str:
+    """Return the first prose line of the comment block right above an entity."""
+    _, block = _comment_block(lines, start_line)
+    return next((text for text in block if text and not text.startswith("@")), "")
 
 
 def _code_of(line: str) -> str:
@@ -134,22 +138,43 @@ def _signature_end(lines: list[str], start_line: int) -> int | None:
     return None
 
 
-def _docstring_below(lines: list[str], start_line: int) -> str:
-    """Return the first line of a docstring opening the body of an entity."""
+def _docstring_open(lines: list[str], start_line: int) -> tuple[int, str, str] | None:
+    """Return the index a docstring opens an entity's body at, its quote, its rest."""
     opened = _signature_end(lines, start_line)
     body = None if opened is None else opened + 1
     while body is not None and body < len(lines) and not lines[body].strip():
         body += 1
     if body is None or body >= len(lines):
-        return ""
+        return None
     stripped = DOCSTRING_PREFIX.sub("", lines[body].strip())
     quote = next((q for q in ('"""', "'''") if stripped.startswith(q)), None)
-    if quote is None:
+    return None if quote is None else (body, quote, stripped[len(quote) :])
+
+
+def _docstring_below(lines: list[str], start_line: int) -> str:
+    """Return the first line of a docstring opening the body of an entity."""
+    opening = _docstring_open(lines, start_line)
+    if opening is None:
         return ""
-    text = stripped[len(quote) :].split(quote, 1)[0].strip()
+    body, quote, rest = opening
+    text = rest.split(quote, 1)[0].strip()
     if not text and body + 1 < len(lines):
         text = lines[body + 1].strip().split(quote, 1)[0].strip()
     return text
+
+
+def _docstring_span(lines: list[str], start_line: int) -> tuple[int, int] | None:
+    """Return the first and the last index of the docstring of an entity."""
+    opening = _docstring_open(lines, start_line)
+    if opening is None:
+        return None
+    body, quote, rest = opening
+    if quote in rest:
+        return body, body
+    end = min(len(lines), body + DOCSTRING_SCAN_LINES)
+    return body, next(
+        (at for at in range(body + 1, end) if quote in lines[at]), end - 1
+    )
 
 
 def entity_summary(lines: list[str], start_line: int) -> str:
@@ -161,3 +186,22 @@ def entity_summary(lines: list[str], start_line: int) -> str:
         return ""
     text = _docstring_below(lines, start_line) or _comment_above(lines, start_line)
     return truncate(text, MAX_SUMMARY_LENGTH) if text else ""
+
+
+def entity_doc(lines: list[str], start_line: int) -> tuple[int, int, str] | None:
+    """Return the lines, from one, and the text of what `entity_summary` reads."""
+    if start_line < 1 or start_line > len(lines):
+        return None
+    span = (
+        _docstring_span(lines, start_line)
+        if _docstring_below(lines, start_line)
+        else None
+    )
+    if span is None:
+        first, block = _comment_block(lines, start_line)
+        if not any(text and not text.startswith("@") for text in block):
+            return None
+        last = first + len(block) - 1
+        span = max(first, last - DOCSTRING_SCAN_LINES + 1), last
+    first, last = span
+    return first + 1, last + 1, "\n".join(lines[first : last + 1])

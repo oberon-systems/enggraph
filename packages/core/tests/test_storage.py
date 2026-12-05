@@ -35,6 +35,7 @@ from enggraph.core.storage import (
     read_settings_json,
     register_project,
     rename_project,
+    save_entity_docs,
     save_llm_summary,
     set_memberships,
     write_ignore,
@@ -761,3 +762,17 @@ def test_a_model_summary_marks_its_project_for_embedding() -> None:
     cursor.rowcount = 0
     assert not save_llm_summary(cursor, "alpha", "src/a.py", "Counts jobs")
     assert queue.take_summaries_changed() == set()
+
+
+def test_an_entity_keeps_one_docstring_chunk_and_loses_it_with_its_docstring() -> None:
+    """Every id named is cleared; only the ones with a docstring are written again."""
+    cursor = MagicMock()
+    docs = [("src/a.py::run@L3", (4, 6, '"""Run it."""')), ("src/a.py::walk@L9", None)]
+    assert save_entity_docs(cursor, "alpha", docs) == 1
+    (delete, cleared), (insert, written) = (
+        call.args for call in cursor.execute.call_args_list
+    )
+    assert "kind = 'docstring'" in delete
+    assert cleared == ("alpha", ["src/a.py::run@L3", "src/a.py::walk@L9"])
+    assert "'docstring'" in insert and "embedding" not in insert
+    assert written[:5] == ("alpha", "src/a.py::run@L3", 4, 6, '"""Run it."""')

@@ -49,7 +49,6 @@ from enggraph.core.storage import (
     refresh_summary_words,
     replace_project_links,
     replace_sourced_edges,
-    save_entity_summaries,
     set_link_revision,
     upsert_entity_node,
     upsert_file_hash,
@@ -60,6 +59,7 @@ from enggraph.indexer import formats, projectlinks, puppetdata, workspacedata
 from enggraph.indexer.codegraph import (
     c_callers,
     csharp_callers,
+    describe_entities,
     importers,
     is_own_code,
     jvm_callers,
@@ -92,10 +92,7 @@ from enggraph.indexer.resolution import (
     resolve_file_target,
     resolve_symbol,
 )
-from enggraph.indexer.summaries import (
-    entity_summary,
-    extract_summary,
-)
+from enggraph.indexer.summaries import extract_summary
 
 LOG = logging.getLogger(__name__)
 
@@ -162,21 +159,10 @@ def index_file(
 
     for entity in entities:
         upsert_entity_node(cursor, project, rel_path, entity)
-    describe_entities(cursor, project, rel_path, content)
-    return entities
-
-
-def describe_entities(cursor: Cursor, project: str, rel_path: str, content: str) -> int:
-    """Give each entity of a file the docstring or comment that describes it."""
-    lines = content.splitlines()
-    return save_entity_summaries(
-        cursor,
-        project,
-        [
-            (node_id, entity_summary(lines, line))
-            for node_id, line in entity_lines(cursor, project, rel_path)
-        ],
+    describe_entities(
+        cursor, project, content.splitlines(), entity_lines(cursor, project, rel_path)
     )
+    return entities
 
 
 def link_file(
