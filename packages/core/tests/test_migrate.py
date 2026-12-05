@@ -194,6 +194,21 @@ def test_the_file_indexes_hold_only_files_and_directories(
         assert "WHERE type IN ('file', 'directory')" in statement, statement
 
 
+def test_the_docstring_words_index_holds_only_docstrings(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The search repeats the same condition, or the index is not used."""
+    scripts = ScriptDirectory.from_config(migrate.config())
+    revision = scripts.get_revision("0014").module
+    sent: list[str] = []
+    monkeypatch.setattr(revision.op, "execute", sent.append)
+    revision.upgrade()
+    assert [re.findall(r"idx_\w+", statement) for statement in sent] == [
+        ["idx_chunks_docstring_words"]
+    ]
+    assert "WHERE kind = 'docstring'" in sent[0]
+
+
 def test_every_run_drops_the_old_version_table(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
