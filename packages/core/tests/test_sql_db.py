@@ -19,7 +19,7 @@ import pytest
 from psycopg2.extensions import connection as Connection
 from psycopg2.extensions import cursor as Cursor
 
-from enggraph.core import embedjobs, jobs, queue, storage
+from enggraph.core import db, embedjobs, jobs, queue, storage
 from enggraph.core.config import EMBED_DIM
 
 DATABASE_URL = os.environ.get("EVAL_DATABASE_URL")
@@ -528,3 +528,43 @@ def test_a_project_is_filled_a_batch_at_a_time(cursor: Cursor) -> None:
     assert storage.advance_summary_words(cursor, 1) == (alpha, 1, False)
     assert storage.advance_summary_words(cursor, 1) == (alpha, 0, True)
     assert storage.advance_summary_words(cursor, 1) is None
+
+
+def test_the_pool_keeps_every_connection_it_opened() -> None:
+    """Three lent at once come back, and are lent again instead of reopened."""
+    kept = db.KeptPool(1, 3, DATABASE_URL)
+    try:
+        lent = [kept.getconn() for _ in range(3)]
+        for conn in lent:
+            kept.putconn(conn)
+        again = [kept.getconn() for _ in range(3)]
+        assert {id(conn) for conn in again} == {id(conn) for conn in lent}
+        assert not any(conn.closed for conn in again)
+        for conn in again:
+            kept.putconn(conn)
+        assert kept.minconn == 1
+    finally:
+        kept.closeall()
+
+
+def test_a_prepared_statement_outlives_a_rollback() -> None:
+    """What the record of prepared names rests on: a rollback keeps them."""
+    conn = psycopg2.connect(DATABASE_URL)
+    try:
+        conn.autocommit = False
+        session = db.Session(conn)
+        assert session.prepared("kept_check", "SELECT $1::int + 1 AS n", [1]) == [
+            {"n": 2}
+        ]
+        conn.rollback()
+        assert session.prepared("kept_check", "SELECT $1::int + 1 AS n", [2]) == [
+            {"n": 3}
+        ]
+        with conn.cursor() as cursor:
+            cursor.execute(
+                "SELECT count(*) FROM pg_prepared_statements WHERE name = 'kept_check'"
+            )
+            assert cursor.fetchone() == (1,)
+    finally:
+        conn.rollback()
+        conn.close()

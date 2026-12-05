@@ -10,6 +10,7 @@ from __future__ import annotations
 import os
 import re
 import threading
+import weakref
 from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
 from typing import Any
@@ -31,13 +32,38 @@ CAST = re.compile(r"\$(\d+)::([A-Za-z0-9_]+(?:\[\])?)")
 
 Row = dict[str, Any]
 
+
+class KeptPool(ThreadedConnectionPool):
+    """A pool that keeps every connection it opened, up to its maximum.
+
+    psycopg2 keeps `minconn` idle connections and closes the rest, so each
+    call beyond the first in parallel paid for a new backend.
+    """
+
+    def _putconn(
+        self,
+        conn: Connection,
+        key: Any = None,  # noqa: ANN401
+        close: bool = False,
+    ) -> None:
+        # Called under the pool's lock; minconn is read nowhere else after opening.
+        kept, self.minconn = self.minconn, self.maxconn
+        try:
+            super()._putconn(conn, key, close)
+        finally:
+            self.minconn = kept
+
+
 _lock = threading.Lock()
-_pool: ThreadedConnectionPool | None = None
+_pool: KeptPool | None = None
 # The pool refuses a caller when it is empty; this makes the caller wait.
 _slots = threading.BoundedSemaphore(POOL_SIZE)
+_prepared_lock = threading.Lock()
+# The statements each connection holds prepared, by the name they run under.
+_prepared: weakref.WeakKeyDictionary[Connection, set[str]] = weakref.WeakKeyDictionary()
 
 
-def pool() -> ThreadedConnectionPool:
+def pool() -> KeptPool:
     """Return the pool, opened on first use."""
     global _pool
     with _lock:
@@ -45,7 +71,7 @@ def pool() -> ThreadedConnectionPool:
             # Set per service: a read tool must not pin a backend for good.
             limit = os.environ.get("DB_STATEMENT_TIMEOUT_MS", "").strip()
             options = {"options": f"-c statement_timeout={int(limit)}"} if limit else {}
-            _pool = ThreadedConnectionPool(1, POOL_SIZE, get_db_url(), **options)
+            _pool = KeptPool(1, POOL_SIZE, get_db_url(), **options)
         return _pool
 
 
@@ -111,17 +137,36 @@ class Session:
                 cursor.execute(translate(sql), named(params))
             else:
                 cursor.execute(sql)
-            if cursor.description is None:
-                return [], cursor.rowcount
-            columns = [(column.name, column.type_code) for column in cursor.description]
-            rows = [
-                {
-                    name: _shaped(value, type_code)
-                    for (name, type_code), value in zip(columns, row, strict=True)
-                }
-                for row in cursor.fetchall()
-            ]
-            return rows, cursor.rowcount
+            return _rows(cursor), cursor.rowcount
+
+    def prepared(self, name: str, sql: str, params: Sequence[Any]) -> list[Row]:
+        """Run a read statement prepared once per connection under `name`.
+
+        Postgres plans it again only while a generic plan is not yet chosen,
+        which is what a statement run on every call saves.
+        """
+        with _prepared_lock:
+            held = _prepared.setdefault(self._conn, set())
+        with self._conn.cursor() as cursor:
+            if name not in held:
+                cursor.execute(f"PREPARE {name} AS {sql}")
+                held.add(name)
+            slots = ", ".join(f"%(p{index})s" for index in range(1, len(params) + 1))
+            cursor.execute(f"EXECUTE {name} ({slots})", named(params))
+            return _rows(cursor)
+
+
+def _rows(cursor: Any) -> list[Row]:  # noqa: ANN401
+    if cursor.description is None:
+        return []
+    columns = [(column.name, column.type_code) for column in cursor.description]
+    return [
+        {
+            name: _shaped(value, type_code)
+            for (name, type_code), value in zip(columns, row, strict=True)
+        }
+        for row in cursor.fetchall()
+    ]
 
 
 @contextmanager
