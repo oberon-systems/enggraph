@@ -66,7 +66,7 @@
   },
   {
     "name": "get_project_links",
-    "description": "How projects reach each other: which project uses which, by what relation (an image it runs, a role it applies, a package or a Terraform module it depends on, a host it deploys to, an OS package it installs, a bucket it uses, or a relation declared by hand), with counts and sample node pairs, walked up to depth projects away. Also what this project provides, the names it takes that no indexed project provides, and the names several projects provide, which are left unlinked rather than guessed. Built from the graph alone; no embedding is needed",
+    "description": "How projects reach each other: which project uses which, by what relation (an image it runs, a role it applies, a package or a Terraform module it depends on, a host it deploys to or a document mentions, an OS package it installs, a bucket it uses, or a relation declared by hand), with counts and sample node pairs, walked up to depth projects away. Also what this project provides, the names it takes that no indexed project provides (a host a document only mentions is left out), and the names several projects provide, which are left unlinked rather than guessed. Built from the graph alone; no embedding is needed",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -156,7 +156,7 @@
   },
   {
     "name": "find_linked_name",
-    "description": "Who provides and who takes a name across projects: a host, an image, a package, a role, a bucket. Answers with every project and node that defines it (a machine resource, a VM file, a build) and every one that uses it (a node deploying to the host, an inventory, a class installing the package), so a question about a host or an artifact starts here and continues with trace from a node it names. Case and separators do not matter (alpha_web_01 finds alpha-web-01.example.com), a host is also found by its first label and an image by its last path segment. Empty on both sides means no indexed project defines or uses the name in a form the indexer reads; it may still be mentioned in text. Built from the graph alone; no embedding is needed",
+    "description": "Who provides and who takes a name across projects: a host, an image, a package, a role, a bucket. Answers with every project and node that defines it (a machine resource, a VM file, a build) and every one that uses it (a node deploying to the host, an inventory, a document naming it, a class installing the package), so a question about a host or an artifact starts here and continues with trace from a node it names. Case and separators do not matter (alpha_web_01 finds alpha-web-01.example.com), a host is also found by its first label and an image by its last path segment. Empty on both sides means no indexed project defines, uses or mentions the name in a form the indexer reads; it may still appear in a file that is no document. Built from the graph alone; no embedding is needed",
     "inputSchema": {
       "type": "object",
       "properties": {

@@ -249,6 +249,7 @@ def link_file(
 
 
 MAX_INVENTORY_FILES = 5000
+MAX_PROSE_FILES = 5000
 INVENTORY_EXTENSIONS = ("", ".ini", ".yml", ".yaml")
 
 
@@ -327,6 +328,11 @@ def record_project_links(
         content = read(rel_path)
         if content is not None:
             imports.extend(projectlinks.inventory_hosts(rel_path, content))
+    prose = [one for one in rel_paths if projectlinks.is_prose(one)]
+    for rel_path in sorted(prose)[:MAX_PROSE_FILES]:
+        content = read(rel_path)
+        if content is not None:
+            imports.extend(projectlinks.document_hosts(rel_path, content))
 
     data: dict[str, str] = {}
     for rel_path in rel_paths:

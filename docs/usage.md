@@ -594,6 +594,13 @@ An Ansible inventory, INI or YAML, found under its usual names, in an
 lists. A Terraform machine resource provides the host its literal name is, and
 a DNS record uses the hosts it names; only fully qualified names count.
 
+A document (`.md`, `.markdown`, `.rst`, `.adoc`, `.txt`) mentions every fully
+qualified name in its text, URLs and paths, with a trailing file extension cut
+off (`node/web-01.example.com.yaml` names `web-01.example.com`). A mention
+links the document to the one project providing that host, and a name no
+project provides is not listed as unprovided: documents name many outside
+hosts.
+
 Terraform, OpenTofu and Terragrunt files get edges too: a local module
 `source` to the module's main file, `file()` and `templatefile()` to the file
 they read, a Terragrunt `include` and `read_terragrunt_config` to the file

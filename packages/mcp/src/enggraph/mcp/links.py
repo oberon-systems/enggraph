@@ -200,6 +200,7 @@ def project_links(
             (array_agg(DISTINCT i.name ORDER BY i.name))[1:$2] AS names
        FROM taken_names AS i
       WHERE i.project = ANY ($1::text[])
+        AND i.relation_type <> 'mentions'
         AND NOT EXISTS (
               SELECT 1 FROM provided_names AS e
                WHERE e.kind = i.kind AND e.name = i.name)

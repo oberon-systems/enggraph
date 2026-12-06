@@ -9,11 +9,13 @@ from enggraph.indexer.projectlinks import (
     Import,
     collect,
     configured_inventories,
+    document_hosts,
     embedded_compose_images,
     host_definitions,
     image_exports,
     inventory_hosts,
     inventory_probes,
+    is_prose,
     manifest_candidates,
     normalize,
     placeholder_imports,
@@ -573,6 +575,41 @@ def test_an_inventory_uses_its_hosts_in_either_format() -> None:
         "cache-a.example.com",
     }
     assert {one.relation for one in imports} == {"uses_host"}
+
+
+RUNBOOK = """# Web
+
+Log in to `Web-01.example.com.` and read `/var/log/app.log`.
+The node file is [node](https://git.example.com/infra/node/db-02.example.com.yaml),
+mail goes to ops@relay.example.com, and 192.0.2.10 is the address.
+See README.md, config.yaml, version 1.2.3 and web-01.example.com again.
+"""
+
+
+def test_a_document_mentions_the_hosts_in_its_text_urls_and_paths() -> None:
+    """A file extension is cut off; files, addresses and versions are no hosts."""
+    imports = document_hosts("runbooks/web.md", RUNBOOK)
+    assert [one.name for one in imports] == [
+        "web-01.example.com",
+        "git.example.com",
+        "db-02.example.com",
+        "relay.example.com",
+    ]
+    assert {(one.source_id, one.relation) for one in imports} == {
+        ("runbooks/web.md", "mentions")
+    }
+
+
+def test_a_document_mentions_a_bounded_number_of_hosts() -> None:
+    """A long list stops at the cap rather than flooding the names."""
+    content = " ".join(f"host-{n}.example.com" for n in range(300))
+    assert len(document_hosts("hosts.txt", content)) == 200
+
+
+def test_only_documents_are_read_for_mentions() -> None:
+    """By extension, whatever the case."""
+    assert is_prose("docs/Network.MD") and is_prose("notes.txt")
+    assert not is_prose("data/web.yaml") and not is_prose("src/app.py")
 
 
 def test_inventories_are_looked_for_beside_every_directory() -> None:

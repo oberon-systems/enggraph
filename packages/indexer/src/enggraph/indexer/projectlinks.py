@@ -217,6 +217,14 @@ DNS_RESOURCES = frozenset(
 )
 DNS_ATTRIBUTES = ("name", "records", "record", "value", "content", "rrdatas", "cname")
 USES_HOST = "uses_host"
+MENTIONS = "mentions"
+PROSE_EXTENSIONS = (".md", ".markdown", ".rst", ".adoc", ".txt")
+MAX_MENTIONS_PER_FILE = 200
+DOTTED_NAME = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_-]*(?:\.[A-Za-z0-9_-]+)+")
+FILE_EXTENSIONS = frozenset(
+    "adoc cfg conf crt csr erb eyaml hcl htm html ini j2 json key log md pem pp py"
+    " rst sh tf tfvars toml txt xml yaml yml".split()
+)
 INVENTORY_NAMES = (
     "hosts",
     "hosts.ini",
@@ -690,6 +698,32 @@ def inventory_hosts(rel_path: str, content: str) -> list[Import]:
             Import("host", host, rel_path, USES_HOST) for host in _hosts(raws)
         )
     )
+
+
+def is_prose(rel_path: str) -> bool:
+    """Report whether a file is a document written for people."""
+    return rel_path.lower().endswith(PROSE_EXTENSIONS)
+
+
+def _mentioned_host(token: str) -> str:
+    head, _, last = token.rpartition(".")
+    if last.lower() in FILE_EXTENSIONS:
+        token = head
+    host = normalize("host", token)
+    return host if is_fqdn(host) else ""
+
+
+def document_hosts(rel_path: str, content: str) -> list[Import]:
+    """Return the host names a document mentions, in its text, URLs and paths."""
+    hosts = dict.fromkeys(
+        host
+        for host in (_mentioned_host(one) for one in DOTTED_NAME.findall(content))
+        if host
+    )
+    return [
+        Import("host", host, rel_path, MENTIONS)
+        for host in list(hosts)[:MAX_MENTIONS_PER_FILE]
+    ]
 
 
 def embedded_compose_images(content: str) -> list[str]:

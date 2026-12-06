@@ -113,15 +113,38 @@ def test_a_host_is_found_by_any_spelling_of_it(live: Live, spelled: str) -> None
     assert LINKED in {one["project"] for one in found["takes"]}
 
 
+def test_a_document_naming_a_host_takes_it(live: Live) -> None:
+    """Beta's README names the host alpha creates; outside hosts are not unprovided."""
+    found = first_json(
+        live.call(
+            "find_linked_name",
+            {"name": "web-01.example.com", "kind": "host", "project": "*"},
+        )
+    )
+    taken = {
+        (one["project"], one["node_id"], one["relation"]) for one in found["takes"]
+    }
+    assert (LINKED, "README.md", "mentions") in taken
+    links = first_json(live.call("get_project_links", {"project": LINKED}))
+    assert not any(one["kind"] == "host" for one in links["unprovided"])
+
+
 def test_beta_is_linked_to_everything_alpha_provides_that_it_takes(live: Live) -> None:
-    """One edge per kind of name."""
+    """One edge per kind of name and relation."""
     links = first_json(live.call("get_project_links", {"direction": "incoming"}))
     kinds = sorted(
-        edge["kind"]
+        (edge["kind"], edge["relation"])
         for edge in links["edges"]
         if edge["from"] == LINKED and edge["to"] == PROJECT
     )
-    assert kinds == ["bucket", "host", "image", "npm", "pypi"]
+    assert kinds == [
+        ("bucket", "uses_bucket"),
+        ("host", "deploys_to"),
+        ("host", "mentions"),
+        ("image", "uses_image"),
+        ("npm", "depends_on"),
+        ("pypi", "depends_on"),
+    ]
 
 
 def test_a_circuit_is_traced_to_the_node_deploying_onto_its_host(live: Live) -> None:
