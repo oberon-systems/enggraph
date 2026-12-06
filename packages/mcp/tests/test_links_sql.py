@@ -26,7 +26,9 @@ pytestmark = [
 ]
 
 SUFFIX = uuid.uuid4().hex[:8]
-ALPHA, BETA, GAMMA = (f"{name}-{SUFFIX}" for name in ("alpha", "beta", "gamma"))
+ALPHA, BETA, GAMMA, DELTA = (
+    f"{name}-{SUFFIX}" for name in ("alpha", "beta", "gamma", "delta")
+)
 PROVIDED = [
     (ALPHA, "image", "worker", "deploy/"),
     (ALPHA, "npm", "api", "./"),
@@ -48,6 +50,19 @@ NEAR = [
     (ALPHA, "./"),
     (BETA, "compose.yml::service.job"),
 ]
+NETWORKS = [
+    (ALPHA, "203.0.113.0/24", "infra/net.tf", "declares"),
+    (BETA, "203.0.113.10/32", "data/node.yaml", "mentions"),
+    (BETA, "203.0.113.0/25", "docs/plan.md", "mentions"),
+    (DELTA, "203.0.0.0/16", "vendor/net.yaml", "mentions"),
+    (ALPHA, "198.51.100.7/32", "nodes/a.yaml", "mentions"),
+    (BETA, "198.51.100.0/24", "data/node.yaml", "mentions"),
+    (DELTA, "198.51.100.0/24", "vendor/net.yaml", "mentions"),
+    (ALPHA, "198.51.100.200/32", "nodes/a.yaml", "mentions"),
+    (BETA, "198.51.100.128/25", "data/node.yaml", "mentions"),
+    (DELTA, "198.51.100.128/25", "vendor/net.yaml", "declares"),
+    (GAMMA, "203.0.0.0/8", "acl.yaml", "lists"),
+]
 FROM_VIEW = """SELECT source_project, source_id, target_project, target_id,
        relation_type
   FROM project_links
@@ -63,7 +78,10 @@ def session() -> Iterator[db.Session]:
             execute_values(
                 cursor,
                 "INSERT INTO projects (name, root_path, type) VALUES %s",
-                [(name, f"/srv/{name}", "codebase") for name in (ALPHA, BETA, GAMMA)],
+                [
+                    (name, f"/srv/{name}", "codebase")
+                    for name in (ALPHA, BETA, GAMMA, DELTA)
+                ],
             )
             execute_values(
                 cursor,
@@ -75,6 +93,11 @@ def session() -> Iterator[db.Session]:
                 "INSERT INTO taken_names"
                 " (project, kind, name, source_id, relation_type) VALUES %s",
                 TAKEN,
+            )
+            execute_values(
+                cursor,
+                "INSERT INTO network_names (project, cidr, source_id, role) VALUES %s",
+                NETWORKS,
             )
             cursor.execute(
                 "INSERT INTO declared_links (source_project, source_id, target_project,"
@@ -159,3 +182,103 @@ def test_the_linked_projects_are_both_ends_of_a_link(
     linked = links.linked_projects()
     assert {ALPHA, BETA} <= linked
     assert GAMMA not in linked
+
+
+def network_rows(session: db.Session) -> set[tuple[str, str, str, str, str, str]]:
+    """Read the network links among the projects of this module."""
+    rows = session.query(
+        f"""SELECT * FROM {links.network_links()} AS w
+      WHERE w.source_project LIKE $1""",
+        [f"%-{SUFFIX}"],
+    )
+    return {
+        (
+            row["source_project"],
+            row["source_id"],
+            row["target_project"],
+            row["target_id"],
+            row["name"],
+            row["note"],
+        )
+        for row in rows
+    }
+
+
+def test_an_address_links_to_the_narrowest_network_of_another_project(
+    session: db.Session,
+) -> None:
+    """Its own project's networks do not count, nor broader or listed ones."""
+    read = network_rows(session)
+    net = "203.0.113.0/24"
+    assert (BETA, "data/node.yaml", ALPHA, "infra/net.tf", "203.0.113.10", net) in read
+    assert (BETA, "docs/plan.md", ALPHA, "infra/net.tf", "203.0.113.0/25", net) in read
+    assert (
+        ALPHA,
+        "infra/net.tf",
+        DELTA,
+        "vendor/net.yaml",
+        net,
+        "203.0.0.0/16",
+    ) in read
+    assert not any(GAMMA in (one[0], one[2]) for one in read)
+
+
+def test_a_network_several_projects_hold_links_to_the_one_declaring_it(
+    session: db.Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Held by two that only mention it, it is listed as ambiguous instead."""
+    read = network_rows(session)
+    assert (
+        ALPHA,
+        "nodes/a.yaml",
+        DELTA,
+        "vendor/net.yaml",
+        "198.51.100.200",
+        "198.51.100.128/25",
+    ) in read
+    assert not any(one[4] == "198.51.100.7" for one in read)
+    monkeypatch.setattr(links.db, "query", session.query)
+    answer = links.project_links([ALPHA], "outgoing", 1, None, None)
+    ambiguous = [one for one in answer["ambiguous"] if one["kind"] == "network"]
+    assert [(one["name"], one["candidates"]) for one in ambiguous] == [
+        ("198.51.100.7", [BETA, DELTA])
+    ]
+    assert any(
+        edge["to"] == DELTA and edge["relation"] == "in_network"
+        for edge in answer["edges"]
+    )
+
+
+def test_a_packet_reaches_the_network_a_near_file_shares(session: db.Session) -> None:
+    """Both ways, from a file or a symbol in it: its network and what lies inside."""
+    near = [
+        {"project": BETA, "id": "data/node.yaml"},
+        {"project": ALPHA, "id": "infra/net.tf::resource.aws_subnet.web"},
+    ]
+    rows = session.query(links.LINKS_AROUND, links.links_params(near, 10))
+    read = {
+        (row["near_id"], row["far_project"], row["far_id"], row["direction"])
+        for row in rows
+        if row["relation_type"] == "in_network"
+    }
+    assert ("data/node.yaml", ALPHA, "infra/net.tf", "outgoing") in read
+    subnet = "infra/net.tf::resource.aws_subnet.web"
+    assert (subnet, BETA, "data/node.yaml", "incoming") in read
+    assert (subnet, BETA, "docs/plan.md", "incoming") in read
+    assert (subnet, DELTA, "vendor/net.yaml", "outgoing") in read
+
+
+def test_a_network_is_found_with_what_holds_it_and_what_it_holds(
+    session: db.Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Declared rows provide it, mentioned rows take it, each saying how."""
+    monkeypatch.setattr(links.db, "query", session.query)
+    found = links.find_name("203.0.113.0/24", None, None, None)
+    provides = {
+        (one["project"], one["node_id"], one["relation"]) for one in found["provides"]
+    }
+    takes = {(one["project"], one["name"], one["relation"]) for one in found["takes"]}
+    assert (ALPHA, "infra/net.tf", "same") in provides
+    assert (BETA, "203.0.113.10", "inside") in takes
+    assert (DELTA, "203.0.0.0/16", "contains") in takes
+    assert (GAMMA, "203.0.0.0/8", "contains") in takes

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import ipaddress
 import re
 import threading
 import time
@@ -36,6 +37,9 @@ LINK_KINDS = [
     "bucket",
 ]
 LINK_DIRECTIONS = ["both", "outgoing", "incoming"]
+NETWORK_KIND = "network"
+IN_NETWORK = "in_network"
+FOUND_KINDS = [*LINK_KINDS, NETWORK_KIND]
 
 IMAGE_REGISTRY_DEFAULTS = ["docker.io/", "library/"]
 PEP508_NAME = re.compile(r"\A\s*([A-Za-z0-9][A-Za-z0-9._-]*)")
@@ -90,6 +94,62 @@ def module_source(raw: str) -> str:
     return TRAILING_SLASHES.sub("", name)
 
 
+def network_holders(rows: str) -> str:
+    """Return, for the network_names rows given, who holds the narrowest network.
+
+    A network only listed, as a firewall or bogon list does, links nothing.
+    Each row meets the narrowest network of another project containing it, one
+    line per project holding that network, counted so a caller can tell a
+    single holder, a single declarer, or several of either.
+    """
+    return f"""WITH nearest AS (
+       SELECT DISTINCT ON (r.project, r.cidr, r.source_id)
+              r.project, r.cidr, r.source_id, n.cidr AS network
+         FROM {rows} AS r
+         JOIN network_names AS n
+           ON n.cidr >>= r.cidr AND n.project <> r.project AND n.role <> 'lists'
+        WHERE r.role <> 'lists'
+        ORDER BY r.project, r.cidr, r.source_id, masklen(n.cidr) DESC
+     ),
+     holders AS (
+       SELECT b.project, b.cidr, b.source_id, b.network,
+              n.project AS target_project,
+              coalesce(min(n.source_id) FILTER (WHERE n.role = 'declares'),
+                       min(n.source_id)) AS target_id,
+              bool_or(n.role = 'declares') AS declares
+         FROM nearest AS b
+         JOIN network_names AS n
+           ON n.cidr = b.network AND n.project <> b.project AND n.role <> 'lists'
+        GROUP BY b.project, b.cidr, b.source_id, b.network, n.project
+     )
+     SELECT h.*,
+            CASE WHEN masklen(h.cidr) = CASE family(h.cidr) WHEN 4 THEN 32
+                                                              ELSE 128 END
+                 THEN host(h.cidr) ELSE text(h.cidr) END AS name,
+            count(*) OVER held AS holding,
+            count(*) FILTER (WHERE h.declares) OVER held AS declaring
+       FROM holders AS h
+     WINDOW held AS (PARTITION BY h.project, h.cidr, h.source_id)"""
+
+
+def network_links(rows: str = "network_names") -> str:
+    """Return the links of the rows given, shaped as the rows of project_links."""
+    return f"""(SELECT c.project AS source_project, c.source_id,
+            c.target_project, c.target_id,
+            '{IN_NETWORK}'::VARCHAR AS relation_type,
+            '{NETWORK_KIND}'::VARCHAR AS kind, c.name::VARCHAR AS name,
+            'matched' AS origin, text(c.network) AS note
+       FROM ({network_holders(rows)}) AS c
+      WHERE c.holding = 1 OR (c.declaring = 1 AND c.declares))"""
+
+
+# Every link between projects: the names one provides and another takes, the
+# relations declared by hand, and the networks they share.
+ALL_LINKS = f"""(SELECT * FROM project_links
+     UNION ALL
+     SELECT * FROM {network_links()} AS w)"""
+
+
 def ancestor_ids(node_id: str) -> list[str]:
     """Return every directory above a node, nearest first, up to the root."""
     path = TRAILING_SLASHES.sub("", node_id.split("::", 1)[0])
@@ -136,9 +196,9 @@ def project_links(
     # A project the caller may not read ends the walk: it is named, not entered.
     held = held_list()
     reach = db.query(
-        """WITH RECURSIVE pairs AS (
+        f"""WITH RECURSIVE pairs AS (
        SELECT DISTINCT l.source_project, l.target_project
-         FROM project_links AS l
+         FROM {ALL_LINKS} AS l
         WHERE ($3::text IS NULL OR l.relation_type = $3)
           AND ($4::text IS NULL
                OR (l.source_project = ANY ($1::text[]) AND l.source_id = $4)
@@ -163,14 +223,14 @@ def project_links(
     reached = list(hops)
 
     grouped = db.query(
-        """SELECT l.source_project AS "from", l.target_project AS "to",
+        f"""SELECT l.source_project AS "from", l.target_project AS "to",
             l.relation_type AS relation, l.kind, l.origin,
             count(*)::int AS count,
             (array_agg(json_build_object('source_id', l.source_id,
                                          'target_id', l.target_id,
                                          'name', l.name)
                        ORDER BY l.source_id, l.target_id))[1:$4] AS samples
-       FROM project_links AS l
+       FROM {ALL_LINKS} AS l
       WHERE l.source_project = ANY ($1::text[])
         AND l.target_project = ANY ($1::text[])
         AND ($2::text IS NULL OR l.relation_type = $2)
@@ -220,6 +280,18 @@ def project_links(
       LIMIT $2""",
         [projects, MAX_ROWS],
     )
+    own = "(SELECT * FROM network_names WHERE project = ANY ($1::text[]))"
+    ambiguous += db.query(
+        f"""SELECT c.project, '{NETWORK_KIND}' AS kind, c.name,
+            array_agg(DISTINCT c.target_project ORDER BY c.target_project)
+              AS candidates
+       FROM ({network_holders(own)}) AS c
+      WHERE c.holding > 1 AND c.declaring <> 1
+      GROUP BY c.project, c.name
+      ORDER BY c.project, c.name
+      LIMIT $2""",
+        [projects, MAX_ROWS],
+    )
     if held is not None:
         for row in ambiguous:
             row["candidates"] = [one for one in row["candidates"] if one in held]
@@ -236,14 +308,14 @@ def project_links(
 def link_summary(projects: list[str]) -> dict[str, Any]:
     """Return one step around a project, rolled up, for describe_project."""
     rows = db.query(
-        """SELECT 'uses' AS way, l.target_project AS project,
+        f"""SELECT 'uses' AS way, l.target_project AS project,
             l.relation_type AS relation, count(*)::int AS count
-       FROM project_links AS l
+       FROM {ALL_LINKS} AS l
       WHERE l.source_project = ANY ($1::text[])
       GROUP BY l.target_project, l.relation_type
      UNION ALL
      SELECT 'used_by', l.source_project, l.relation_type, count(*)::int
-       FROM project_links AS l
+       FROM {ALL_LINKS} AS l
       WHERE l.target_project = ANY ($1::text[])
       GROUP BY l.source_project, l.relation_type
       ORDER BY 1, 2, 3""",
@@ -305,6 +377,51 @@ NAME_SCOPE = """
   AND ($4::text IS NULL OR kind = $4)"""
 
 
+def as_network(raw: str) -> str | None:
+    """Return an address or a network as PostgreSQL spells a cidr, or None."""
+    try:
+        return str(ipaddress.ip_network(raw.strip(), strict=False))
+    except ValueError:
+        return None
+
+
+NETWORK_SCOPE = NAME_SCOPE.replace(
+    "AND ($4::text IS NULL OR kind = $4)",
+    f"AND ($4::text IS NULL OR $4 = '{NETWORK_KIND}')",
+)
+
+
+def find_network(
+    network: str, named: str | None, project_type: str | None, kind: str | None
+) -> dict[str, list[db.Row]]:
+    """Return who declares, mentions or lists a network, around or inside it.
+
+    `relation` says how each row stands to the one asked for: it contains it,
+    it is the same network, or it lies inside it.
+    """
+    rows = db.query(
+        f"""SELECT project, '{NETWORK_KIND}' AS kind,
+            CASE WHEN masklen(cidr) = CASE family(cidr) WHEN 4 THEN 32
+                                                         ELSE 128 END
+                 THEN host(cidr) ELSE text(cidr) END AS name,
+            source_id AS node_id, role,
+            CASE WHEN cidr = $1::cidr THEN 'same'
+                 WHEN cidr >> $1::cidr THEN 'contains'
+                 ELSE 'inside' END AS relation,
+            'auto' AS origin
+       FROM network_names
+      WHERE (cidr >>= $1::cidr OR cidr << $1::cidr) AND {NETWORK_SCOPE}
+      ORDER BY cidr >>= $1::cidr DESC, masklen(cidr) DESC, cidr, project,
+               source_id
+      LIMIT $5""",
+        [network, named, project_type, kind, MAX_ROWS],
+    )
+    found: dict[str, list[db.Row]] = {"provides": [], "takes": []}
+    for row in rows:
+        found["provides" if row["role"] == "declares" else "takes"].append(row)
+    return found
+
+
 def find_name(
     raw: str, named: str | None, project_type: str | None, kind: str | None
 ) -> dict[str, list[db.Row]]:
@@ -313,6 +430,9 @@ def find_name(
     A host, an image or a package is no node of any graph; it is a name the
     link tables hold on both sides, and this is the way in from it.
     """
+    network = as_network(raw)
+    if network is not None:
+        return find_network(network, named, project_type, kind)
     key = name_key(raw)
     if key == "":
         return {"provides": [], "takes": []}
@@ -340,9 +460,9 @@ def find_name(
 def node_links(projects: list[str], node_id: str) -> list[db.Row]:
     """Return the links leaving or reaching one node of the projects named."""
     return db.query(
-        """SELECT source_project, source_id, target_project, target_id,
+        f"""SELECT source_project, source_id, target_project, target_id,
             relation_type, kind, name, origin, note
-       FROM project_links
+       FROM {ALL_LINKS} AS l
       WHERE (source_project = ANY ($1::text[]) AND source_id = $2)
          OR (target_project = ANY ($1::text[]) AND target_id = $2)
       ORDER BY source_project, source_id, target_project, target_id
@@ -357,10 +477,10 @@ def links_into(targets: list[dict[str, str]]) -> list[db.Row]:
         return []
     held = held_projects()
     rows = db.query(
-        """SELECT l.source_project, l.source_id, l.target_project, l.target_id,
+        f"""SELECT l.source_project, l.source_id, l.target_project, l.target_id,
             l.relation_type, l.kind, l.name, l.origin, l.note,
             n.name AS node_name, n.type AS node_type, n.file_path
-       FROM project_links AS l
+       FROM {ALL_LINKS} AS l
        JOIN unnest($1::text[], $2::text[]) AS t (project, id)
          ON t.project = l.target_project AND t.id = l.target_id
        LEFT JOIN nodes AS n
@@ -378,7 +498,15 @@ def links_into(targets: list[dict[str, str]]) -> list[db.Row]:
 
 # Read from the tables rather than through project_links, which the planner
 # builds whole before joining: the near nodes drive every lookup here.
-LINKS_AROUND = """WITH near AS (
+# A network is held by a file, so a symbol near the question reaches it too.
+NEAR_FILE = "split_part(t.id, '::', 1)"
+NEAR_NETWORKS = f"""(SELECT DISTINCT r.* FROM network_names AS r
+       JOIN near AS t ON t.project = r.project AND {NEAR_FILE} = r.source_id)"""
+INSIDE_NEAR_NETWORKS = f"""(SELECT DISTINCT r.* FROM network_names AS r
+       JOIN network_names AS x ON x.cidr >>= r.cidr AND x.project <> r.project
+                                AND x.role <> 'lists'
+       JOIN near AS t ON t.project = x.project AND {NEAR_FILE} = x.source_id)"""
+LINKS_AROUND = f"""WITH near AS (
        SELECT * FROM unnest($1::text[], $2::text[]) AS t (project, id)
      ),
      crossing AS (
@@ -417,6 +545,18 @@ LINKS_AROUND = """WITH near AS (
          FROM near AS t
          JOIN declared_links AS r
            ON r.target_project = t.project AND r.target_id = t.id
+       UNION ALL
+       SELECT t.project, t.id, w.target_project, w.target_id, w.relation_type,
+              'outgoing'
+         FROM near AS t
+         JOIN {network_links(NEAR_NETWORKS)} AS w
+           ON w.source_project = t.project AND w.source_id = {NEAR_FILE}
+       UNION ALL
+       SELECT t.project, t.id, w.source_project, w.source_id, w.relation_type,
+              'incoming'
+         FROM near AS t
+         JOIN {network_links(INSIDE_NEAR_NETWORKS)} AS w
+           ON w.target_project = t.project AND w.target_id = {NEAR_FILE}
      ),
      ranked AS (
        SELECT c.*, ROW_NUMBER() OVER (
@@ -442,9 +582,9 @@ LINKS_AROUND = """WITH near AS (
       ORDER BY r.near_project, r.near_id, r.rn"""
 
 
-LINKED_PROJECTS = """SELECT source_project AS project FROM project_links
+LINKED_PROJECTS = f"""SELECT source_project AS project FROM {ALL_LINKS} AS l
      UNION
-     SELECT target_project FROM project_links"""
+     SELECT target_project FROM {ALL_LINKS} AS l"""
 # How long the set of linked projects is trusted: a link written since is
 # missed by get_context for at most this long.
 LINKED_TTL_S = 60.0

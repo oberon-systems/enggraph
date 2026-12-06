@@ -601,6 +601,25 @@ links the document to the one project providing that host, and a name no
 project provides is not listed as unprovided: documents name many outside
 hosts.
 
+Networks and addresses link projects by containment, not by name. A Terraform
+subnet or VPC resource, and a `cidr_block` or `ip_cidr_range` key in YAML or
+HCL data, declares its network; any other address, network or
+`address mask` pair in data, Terraform or a document is mentioned. Each links
+(`in_network`) to the narrowest network another project holds that contains
+it, so `192.0.2.10` in a node's data reaches the Terraform file creating
+`192.0.2.0/24`. A network several projects hold links to the one declaring it,
+or to none and is listed as ambiguous.
+
+A mentioned network wider than a /12 (a /32 for IPv6), or a whole private or
+special range (`10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`,
+`100.64.0.0/10` and the like), is only listed: bogon and firewall lists hold
+them, so they link nothing, but `find_linked_name` still finds them. A declared
+network is kept down to a /8 (a /16 for IPv6), whatever range it is. Loopback,
+link-local, multicast and `0.0.0.0/0` are dropped, and so is a wide network
+written with host bits set, such as `192.168.0.0/8`, taken for a typo.
+`find_linked_name` takes an address or a network and answers with the
+networks around it and what lies inside it, each row with its role.
+
 Terraform, OpenTofu and Terragrunt files get edges too: a local module
 `source` to the module's main file, `file()` and `templatefile()` to the file
 they read, a Terragrunt `include` and `read_terragrunt_config` to the file

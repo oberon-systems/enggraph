@@ -34,6 +34,7 @@ from enggraph.mcp.knowledge import (
 )
 from enggraph.mcp.links import (
     DEFAULT_LINK_DEPTH,
+    FOUND_KINDS,
     LINK_DIRECTIONS,
     LINK_KINDS,
     MAX_LINK_DEPTH,
@@ -1651,8 +1652,8 @@ def find_linked_name(args: Args, session_project: str | None) -> Result:
     """Say who provides and who takes a name across projects."""
     named, kind = read_search_scope(args, session_project)
     link_kind = read_optional_string(args, "kind")
-    if link_kind is not None and link_kind not in LINK_KINDS:
-        raise ToolError(f"kind must be one of {', '.join(LINK_KINDS)}")
+    if link_kind is not None and link_kind not in FOUND_KINDS:
+        raise ToolError(f"kind must be one of {', '.join(FOUND_KINDS)}")
     return json_result(find_name(require_string(args, "name"), named, kind, link_kind))
 
 

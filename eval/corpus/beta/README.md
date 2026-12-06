@@ -10,5 +10,6 @@ the report formats.
 `deploy/` is the workspace that deploys the portal, laid out by the
 `hierarchy:` in `data/common.yaml`: the node `web-01.example.com`, which
 alpha's `infra/` circuit creates, takes the `portal` role, and the role runs
-the `base` and `nginx` modules. Its hosts install packages from the `repo`
+the `base` and `nginx` modules. The node answers on 192.0.2.10, in the
+subnet alpha's web circuit creates. Its hosts install packages from the `repo`
 bucket alpha's storage circuit creates.

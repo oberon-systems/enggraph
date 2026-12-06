@@ -1,0 +1,3 @@
+# The portal admits the subnet alpha's web circuit creates.
+allow:
+  - 192.0.2.0/24

@@ -489,3 +489,8 @@ queries:
     query: Which project uses the alpha-api package?
     expect: [package.json]
     nodes: [beta:package.json]
+  - id: linked-web-subnet
+    kind: linked
+    query: Who admits the aws_subnet of the web circuit?
+    expect: [infra/circuits/web/main.tf]
+    nodes: [beta:deploy/data/modules/firewall.yaml]

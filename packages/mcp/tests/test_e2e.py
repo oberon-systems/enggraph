@@ -129,6 +129,20 @@ def test_a_document_naming_a_host_takes_it(live: Live) -> None:
     assert not any(one["kind"] == "host" for one in links["unprovided"])
 
 
+def test_an_address_is_found_in_the_subnet_another_project_declares(
+    live: Live,
+) -> None:
+    """Beta's node and README name an address of the subnet alpha's circuit makes."""
+    found = first_json(
+        live.call("find_linked_name", {"name": "192.0.2.10", "project": "*"})
+    )
+    provided = {(one["project"], one["node_id"]) for one in found["provides"]}
+    assert (PROJECT, "infra/circuits/web/main.tf") in provided
+    taken = {(one["project"], one["node_id"]) for one in found["takes"]}
+    assert (LINKED, "deploy/data/nodes/web-01.example.com.yaml") in taken
+    assert (LINKED, "README.md") in taken
+
+
 def test_beta_is_linked_to_everything_alpha_provides_that_it_takes(live: Live) -> None:
     """One edge per kind of name and relation."""
     links = first_json(live.call("get_project_links", {"direction": "incoming"}))
@@ -142,6 +156,7 @@ def test_beta_is_linked_to_everything_alpha_provides_that_it_takes(live: Live) -
         ("host", "deploys_to"),
         ("host", "mentions"),
         ("image", "uses_image"),
+        ("network", "in_network"),
         ("npm", "depends_on"),
         ("pypi", "depends_on"),
     ]

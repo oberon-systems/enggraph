@@ -67,7 +67,7 @@
     },
     {
       "name": "get_project_links",
-      "description": "How projects reach each other: which project uses which, by what relation (an image it runs, a role it applies, a package or a Terraform module it depends on, a host it deploys to or a document mentions, an OS package it installs, a bucket it uses, or a relation declared by hand), with counts and sample node pairs, walked up to depth projects away. Also what this project provides, the names it takes that no indexed project provides (a host a document only mentions is left out), and the names several projects provide, which are left unlinked rather than guessed. Built from the graph alone; no embedding is needed",
+      "description": "How projects reach each other: which project uses which, by what relation (an image it runs, a role it applies, a package or a Terraform module it depends on, a host it deploys to or a document mentions, an OS package it installs, a bucket it uses, a network it shares - an address or subnet lies in the narrowest network another project holds - or a relation declared by hand), with counts and sample node pairs, walked up to depth projects away. Also what this project provides, the names it takes that no indexed project provides (a host a document only mentions is left out), and the names or networks several projects provide or hold, which are left unlinked rather than guessed. Built from the graph alone; no embedding is needed",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -157,13 +157,13 @@
     },
     {
       "name": "find_linked_name",
-      "description": "Who provides and who takes a name across projects: a host, an image, a package, a role, a bucket. Answers with every project and node that defines it (a machine resource, a VM file, a build) and every one that uses it (a node deploying to the host, an inventory, a document naming it, a class installing the package), so a question about a host or an artifact starts here and continues with trace from a node it names. Case and separators do not matter (alpha_web_01 finds alpha-web-01.example.com), a host is also found by its first label and an image by its last path segment. Empty on both sides means no indexed project defines, uses or mentions the name in a form the indexer reads; it may still appear in a file that is no document. Built from the graph alone; no embedding is needed",
+      "description": "Who provides and who takes a name across projects: a host, an image, a package, a role, a bucket, or an address or network (192.0.2.10, 192.0.2.0/24), which answers with the networks around it and the addresses and subnets inside it, each declared (a Terraform subnet, a cidr_block key), mentioned, or listed (a whole private range or one wider than a /12, which links nothing). Answers with every project and node that defines it (a machine resource, a VM file, a build) and every one that uses it (a node deploying to the host, an inventory, a document naming it, a class installing the package), so a question about a host or an artifact starts here and continues with trace from a node it names. Case and separators do not matter (alpha_web_01 finds alpha-web-01.example.com), a host is also found by its first label and an image by its last path segment. Empty on both sides means no indexed project defines, uses or mentions the name in a form the indexer reads; it may still appear in a file that is no document. Built from the graph alone; no embedding is needed",
       "inputSchema": {
         "type": "object",
         "properties": {
           "name": {
             "type": "string",
-            "description": "The name, e.g. web-01.example.com or alpha-worker"
+            "description": "The name, e.g. web-01.example.com, alpha-worker or 192.0.2.0/24"
           },
           "kind": {
             "type": "string",
@@ -182,7 +182,8 @@
               "host",
               "tfmodule",
               "package",
-              "bucket"
+              "bucket",
+              "network"
             ],
             "description": "Keep only names of this kind"
           },
@@ -428,7 +429,7 @@
           },
           "expand": {
             "type": "object",
-            "description": "Hops to follow per relationship tier, 0 to switch one off (max 2). Defaults to one hop of each. `links` (0 or 1) adds what other projects a hit is linked to: an image it runs, a host it deploys to, a package it takes, or a relation declared by hand",
+            "description": "Hops to follow per relationship tier, 0 to switch one off (max 2). Defaults to one hop of each. `links` (0 or 1) adds what other projects a hit is linked to: an image it runs, a host it deploys to, a package it takes, a network it shares, or a relation declared by hand",
             "properties": {
               "callers": {
                 "type": "number"
@@ -1612,7 +1613,7 @@
     },
     {
       "name": "get_project_links",
-      "description": "How projects reach each other: which project uses which, by what relation (an image it runs, a role it applies, a package or a Terraform module it depends on, a host it deploys to or a document mentions, an OS package it installs, a bucket it uses, or a relation declared by hand), with counts and sample node pairs, walked up to depth projects away. Also what this project provides, the names it takes that no indexed project provides (a host a document only mentions is left out), and the names several projects provide, which are left unlinked rather than guessed. Built from the graph alone; no embedding is needed",
+      "description": "How projects reach each other: which project uses which, by what relation (an image it runs, a role it applies, a package or a Terraform module it depends on, a host it deploys to or a document mentions, an OS package it installs, a bucket it uses, a network it shares - an address or subnet lies in the narrowest network another project holds - or a relation declared by hand), with counts and sample node pairs, walked up to depth projects away. Also what this project provides, the names it takes that no indexed project provides (a host a document only mentions is left out), and the names or networks several projects provide or hold, which are left unlinked rather than guessed. Built from the graph alone; no embedding is needed",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -1702,13 +1703,13 @@
     },
     {
       "name": "find_linked_name",
-      "description": "Who provides and who takes a name across projects: a host, an image, a package, a role, a bucket. Answers with every project and node that defines it (a machine resource, a VM file, a build) and every one that uses it (a node deploying to the host, an inventory, a document naming it, a class installing the package), so a question about a host or an artifact starts here and continues with trace from a node it names. Case and separators do not matter (alpha_web_01 finds alpha-web-01.example.com), a host is also found by its first label and an image by its last path segment. Empty on both sides means no indexed project defines, uses or mentions the name in a form the indexer reads; it may still appear in a file that is no document. Built from the graph alone; no embedding is needed",
+      "description": "Who provides and who takes a name across projects: a host, an image, a package, a role, a bucket, or an address or network (192.0.2.10, 192.0.2.0/24), which answers with the networks around it and the addresses and subnets inside it, each declared (a Terraform subnet, a cidr_block key), mentioned, or listed (a whole private range or one wider than a /12, which links nothing). Answers with every project and node that defines it (a machine resource, a VM file, a build) and every one that uses it (a node deploying to the host, an inventory, a document naming it, a class installing the package), so a question about a host or an artifact starts here and continues with trace from a node it names. Case and separators do not matter (alpha_web_01 finds alpha-web-01.example.com), a host is also found by its first label and an image by its last path segment. Empty on both sides means no indexed project defines, uses or mentions the name in a form the indexer reads; it may still appear in a file that is no document. Built from the graph alone; no embedding is needed",
       "inputSchema": {
         "type": "object",
         "properties": {
           "name": {
             "type": "string",
-            "description": "The name, e.g. web-01.example.com or alpha-worker"
+            "description": "The name, e.g. web-01.example.com, alpha-worker or 192.0.2.0/24"
           },
           "kind": {
             "type": "string",
@@ -1727,7 +1728,8 @@
               "host",
               "tfmodule",
               "package",
-              "bucket"
+              "bucket",
+              "network"
             ],
             "description": "Keep only names of this kind"
           },
@@ -1973,7 +1975,7 @@
           },
           "expand": {
             "type": "object",
-            "description": "Hops to follow per relationship tier, 0 to switch one off (max 2). Defaults to one hop of each. `links` (0 or 1) adds what other projects a hit is linked to: an image it runs, a host it deploys to, a package it takes, or a relation declared by hand",
+            "description": "Hops to follow per relationship tier, 0 to switch one off (max 2). Defaults to one hop of each. `links` (0 or 1) adds what other projects a hit is linked to: an image it runs, a host it deploys to, a package it takes, a network it shares, or a relation declared by hand",
             "properties": {
               "callers": {
                 "type": "number"
