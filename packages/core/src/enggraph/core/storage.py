@@ -55,6 +55,7 @@ PROJECT_COLUMNS = (
     ("indexed_files", "project"),
     ("parsed_files", "project"),
     ("link_revisions", "project"),
+    ("project_link_revisions", "project"),
     ("cached_summaries", "project"),
     ("settings", "project"),
     ("org_members", "organization"),
@@ -1345,6 +1346,29 @@ def set_link_revision(cursor: Cursor, project: str, revision: str) -> None:
     cursor.execute(
         """
         INSERT INTO link_revisions (project, revision, updated_at)
+        VALUES (%s, %s, CURRENT_TIMESTAMP)
+        ON CONFLICT (project) DO UPDATE SET
+            revision = EXCLUDED.revision,
+            updated_at = CURRENT_TIMESTAMP;
+        """,
+        (project, revision),
+    )
+
+
+def get_project_link_revision(cursor: Cursor, project: str) -> str | None:
+    """Return the revision of the code that last recorded a project's links."""
+    cursor.execute(
+        "SELECT revision FROM project_link_revisions WHERE project = %s;", (project,)
+    )
+    result = cursor.fetchone()
+    return str(result[0]) if result else None
+
+
+def set_project_link_revision(cursor: Cursor, project: str, revision: str) -> None:
+    """Store the revision of the code that recorded a project's links."""
+    cursor.execute(
+        """
+        INSERT INTO project_link_revisions (project, revision, updated_at)
         VALUES (%s, %s, CURRENT_TIMESTAMP)
         ON CONFLICT (project) DO UPDATE SET
             revision = EXCLUDED.revision,

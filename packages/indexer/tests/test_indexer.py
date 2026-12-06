@@ -283,3 +283,75 @@ def test_an_agent_lost_during_the_walk_stops_the_run_and_prunes_nothing(
     monkeypatch.setattr(indexer, "resolve", lambda *_: MagicMock(ignore=None))
     with pytest.raises(trees.TreeUnavailable):
         indexer.scan_and_build_graph("alpha", "/srv/alpha")
+
+
+def links_run(
+    monkeypatch: pytest.MonkeyPatch,
+    stored: str | None,
+    moved: bool,
+    fails: bool = False,
+) -> tuple[bool, list[str]]:
+    """Run the project links step; return whether it recorded and what it stored."""
+    written: list[str] = []
+
+    def record(*_: Any) -> tuple[int, int]:  # noqa: ANN401
+        if fails:
+            raise RuntimeError("record failed")
+        return 1, 1
+
+    monkeypatch.setattr(indexer, "get_project_link_revision", lambda *_: stored)
+    monkeypatch.setattr(indexer, "record_project_links", record)
+    monkeypatch.setattr(indexer, "count_project_links", lambda *_: (0, 0))
+    monkeypatch.setattr(
+        indexer, "set_project_link_revision", lambda *args: written.append(args[2])
+    )
+    recorded = indexer.refresh_project_links(
+        MagicMock(), MagicMock(), "alpha", MagicMock(), ["a.yaml"], moved
+    )
+    return recorded, written
+
+
+@pytest.mark.parametrize("stored", ["0123456789abcdef", None])
+def test_an_unchanged_tree_records_its_links_when_their_code_moved(
+    monkeypatch: pytest.MonkeyPatch, stored: str | None
+) -> None:
+    """A fix to a reader reaches a tree nothing moved in."""
+    recorded, written = links_run(monkeypatch, stored, moved=False)
+    assert recorded
+    assert written == [indexer.project_links_revision()]
+
+
+def test_an_unchanged_tree_keeps_its_links_while_their_code_holds(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The run where nothing moved stays cheap."""
+    recorded, written = links_run(
+        monkeypatch, indexer.project_links_revision(), moved=False
+    )
+    assert (recorded, written) == (False, [])
+
+
+def test_a_moved_tree_records_its_links_whatever_the_revision(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """What the tree provides may have changed with its files."""
+    recorded, _ = links_run(monkeypatch, indexer.project_links_revision(), moved=True)
+    assert recorded
+
+
+def test_a_failed_record_keeps_the_old_links_revision(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The next run tries again rather than taking stale links for current."""
+    recorded, written = links_run(monkeypatch, None, moved=False, fails=True)
+    assert (recorded, written) == (False, [])
+
+
+def test_the_links_revision_covers_the_readers_and_the_zones() -> None:
+    """Networks, host names and the zone list all move it."""
+    out: list[str] = []
+    registry._fold(indexer.__name__, "record_project_links", set(), out)
+    folded = {one.split("\0", 1)[0] for one in out}
+    assert "enggraph.core.identifiers.is_fqdn" in folded
+    assert any(one.startswith("enggraph.indexer.networklinks") for one in folded)
+    assert any(one.startswith("enggraph.indexer.projectlinks") for one in folded)

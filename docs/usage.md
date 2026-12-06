@@ -602,6 +602,10 @@ not hosts, so a user file named `first.last.yaml` provides nothing.
 `make zones` refreshes the list, and a weekly workflow opens a pull request
 when IANA changes it.
 
+A run where no file moved keeps the links of a project as they are, unless
+the code reading them, or the zone list, changed since they were recorded:
+then they are recorded again, once, so a fix to a reader reaches every tree.
+
 A document (`.md`, `.markdown`, `.rst`, `.adoc`, `.txt`) mentions every fully
 qualified name in its text, URLs and paths, with a trailing file extension cut
 off (`node/web-01.example.com.yaml` names `web-01.example.com`). A mention

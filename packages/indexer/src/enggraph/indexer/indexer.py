@@ -10,6 +10,8 @@ import hashlib
 import logging
 import posixpath
 from collections.abc import Callable
+from functools import cache
+from importlib.resources import files
 
 import psycopg2
 from psycopg2.extensions import connection as Connection
@@ -41,6 +43,7 @@ from enggraph.core.storage import (
     get_file_entities,
     get_file_hash,
     get_link_revision,
+    get_project_link_revision,
     indexed_paths,
     insert_edge,
     placeholder_edges,
@@ -51,6 +54,7 @@ from enggraph.core.storage import (
     replace_project_links,
     replace_sourced_edges,
     set_link_revision,
+    set_project_link_revision,
     upsert_entity_node,
     upsert_file_hash,
     upsert_file_node,
@@ -85,6 +89,7 @@ from enggraph.indexer.parsers import (
     get_parser,
     revision_for,
 )
+from enggraph.indexer.parsers.registry import fingerprint
 from enggraph.indexer.resolution import (
     CARGO_TOML,
     RustCrate,
@@ -314,6 +319,50 @@ def _inventory_files(
                 current = posixpath.dirname(rel_path)
             found.append(rel_path)
     return sorted(set(found))[:MAX_INVENTORY_FILES]
+
+
+@cache
+def project_links_revision() -> str:
+    """Fingerprint the code recording a project's links and the zones it reads."""
+    code = fingerprint(__name__, "record_project_links").encode("ascii")
+    zones = files("enggraph.core").joinpath("zones.txt").read_bytes()
+    return hashlib.sha256(code + zones).hexdigest()[:16]
+
+
+def refresh_project_links(
+    conn: Connection,
+    cursor: Cursor,
+    project: str,
+    tree: Tree,
+    rel_paths: list[str],
+    moved: bool,
+) -> bool:
+    """Record what a project provides and takes when its tree or that code moved.
+
+    Return whether they were recorded; a failure keeps the old revision, so
+    the next run tries again.
+    """
+    revision = project_links_revision()
+    if not moved and get_project_link_revision(cursor, project) == revision:
+        return False
+    try:
+        provided, taken = record_project_links(cursor, project, tree, rel_paths)
+        matched, ambiguous = count_project_links(cursor, project)
+        set_project_link_revision(cursor, project, revision)
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        LOG.exception("Failed to record what %s provides and takes", project)
+        return False
+    LOG.info(
+        "Links: %d names provided, %d taken, %d matched to another project, "
+        "%d ambiguous",
+        provided,
+        taken,
+        matched,
+        ambiguous,
+    )
+    return True
 
 
 def record_project_links(
@@ -679,6 +728,7 @@ def scan_and_build_graph(
             removed = previous - set(discovered)
             if not (fresh or code_moved or reparsed or added or removed):
                 LOG.info("Nothing moved in %s: the graph is kept as it is", project)
+                refresh_project_links(conn, cursor, project, tree, discovered, False)
             else:
                 # A file added or gone can change what any relation resolves to.
                 if fresh or added or removed or len(reparsed) >= RELINK_ALL_ABOVE:
@@ -721,25 +771,7 @@ def scan_and_build_graph(
                     directories = 0
                     LOG.exception("Failed to prune orphan nodes")
 
-                try:
-                    provided, taken = record_project_links(
-                        cursor, project, tree, discovered
-                    )
-                    matched, ambiguous = count_project_links(cursor, project)
-                    conn.commit()
-                    LOG.info(
-                        "Links: %d names provided, %d taken, %d matched to another "
-                        "project, %d ambiguous",
-                        provided,
-                        taken,
-                        matched,
-                        ambiguous,
-                    )
-                except Exception:
-                    conn.rollback()
-                    LOG.exception(
-                        "Failed to record what %s provides and takes", project
-                    )
+                refresh_project_links(conn, cursor, project, tree, discovered, True)
 
                 # Clustering runs last, over what both producers wrote, so a
                 # playbook and the module it deploys can share a community.
