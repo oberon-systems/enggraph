@@ -63,6 +63,7 @@ PROJECT_COLUMNS = (
     ("skill_switches", "project"),
     ("provided_names", "project"),
     ("taken_names", "project"),
+    ("network_names", "project"),
     ("declared_links", "source_project"),
     ("declared_links", "target_project"),
     ("record_links", "project"),
@@ -1970,6 +1971,24 @@ def replace_project_links(
                 truncate(relation_type, MAX_TYPE_LENGTH),
             ),
         )
+
+
+def replace_network_names(
+    cursor: Cursor, project: str, rows: list[tuple[str, str, str]]
+) -> None:
+    """Rewrite the networks and addresses an index run found in a project."""
+    cursor.execute("DELETE FROM network_names WHERE project = %s;", (project,))
+    cursor.executemany(
+        """
+        INSERT INTO network_names (project, cidr, source_id, role)
+        VALUES (%s, %s, %s, %s)
+        ON CONFLICT DO NOTHING;
+        """,
+        [
+            (project, cidr, truncate(source_id, MAX_NODE_ID_LENGTH), role)
+            for cidr, source_id, role in rows
+        ],
+    )
 
 
 def count_project_links(cursor: Cursor, project: str) -> tuple[int, int]:

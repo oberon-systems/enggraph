@@ -47,6 +47,7 @@ from enggraph.core.storage import (
     prune_missing_files,
     prune_orphans,
     refresh_summary_words,
+    replace_network_names,
     replace_project_links,
     replace_sourced_edges,
     set_link_revision,
@@ -55,7 +56,13 @@ from enggraph.core.storage import (
     upsert_file_node,
 )
 from enggraph.core.trees import Tree
-from enggraph.indexer import formats, projectlinks, puppetdata, workspacedata
+from enggraph.indexer import (
+    formats,
+    networklinks,
+    projectlinks,
+    puppetdata,
+    workspacedata,
+)
 from enggraph.indexer.codegraph import (
     c_callers,
     csharp_callers,
@@ -250,6 +257,7 @@ def link_file(
 
 MAX_INVENTORY_FILES = 5000
 MAX_PROSE_FILES = 5000
+MAX_NETWORK_FILES = 10000
 INVENTORY_EXTENSIONS = ("", ".ini", ".yml", ".yaml")
 
 
@@ -377,6 +385,20 @@ def record_project_links(
         project,
         [(one.kind, one.name, one.node_id) for one in exports],
         [(one.kind, one.name, one.source_id, one.relation) for one in imports],
+    )
+    networks: list[networklinks.NetworkName] = []
+    holding = [one for one in rel_paths if networklinks.is_network_file(one)]
+    for rel_path in sorted(holding)[:MAX_NETWORK_FILES]:
+        content = read(rel_path)
+        if content is not None:
+            networks.extend(networklinks.network_names(rel_path, content))
+    replace_network_names(
+        cursor,
+        project,
+        [
+            (one.cidr, one.source_id, one.role)
+            for one in networklinks.unique_network_names(networks)
+        ],
     )
     return len(exports), len(imports)
 

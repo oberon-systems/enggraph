@@ -526,7 +526,7 @@ def _hosts(raws: list[str]) -> list[str]:
     return [host for host in (normalize("host", raw) for raw in raws) if is_fqdn(host)]
 
 
-def _resource_bodies(content: str) -> list[tuple[str, str]]:
+def resource_bodies(content: str) -> list[tuple[str, str]]:
     """Return (type, body) for every Terraform resource block of a file."""
     found: list[tuple[str, str]] = []
     for match in TF_RESOURCE.finditer(content):
@@ -570,7 +570,7 @@ def terraform_hosts(rel_path: str, content: str) -> tuple[list[Export], list[Imp
     """Return the machines a Terraform file creates and the hosts its DNS names."""
     exports: list[Export] = []
     imports: list[Import] = []
-    for kind, body in _resource_bodies(content):
+    for kind, body in resource_bodies(content):
         attributes = _top_attributes(body)
         if kind in MACHINE_RESOURCES:
             raws = [

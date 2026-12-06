@@ -205,6 +205,7 @@ DELETE FROM agent_skills WHERE project = %1$L;
 DELETE FROM skill_switches WHERE project = %1$L;
 DELETE FROM provided_names WHERE project = %1$L;
 DELETE FROM taken_names WHERE project = %1$L;
+DELETE FROM network_names WHERE project = %1$L;
 DELETE FROM declared_links WHERE source_project = %1$L OR target_project = %1$L;
 DELETE FROM record_links WHERE project = %1$L;
 DELETE FROM summary_words WHERE project = %1$L;
@@ -326,6 +327,11 @@ COPY (SELECT project, kind, name, node_id, origin, created_at
 \qecho '  FROM stdin;'
 COPY (SELECT project, kind, name, source_id, relation_type
         FROM taken_names WHERE project = :'name') TO STDOUT;
+\qecho '\\.'
+
+\qecho 'COPY network_names (project, cidr, source_id, role) FROM stdin;'
+COPY (SELECT project, cidr, source_id, role
+        FROM network_names WHERE project = :'name') TO STDOUT;
 \qecho '\\.'
 
 -- Either end may be another project the restoring database does not hold, so

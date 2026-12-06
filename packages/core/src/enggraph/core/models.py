@@ -16,7 +16,7 @@ from datetime import datetime
 from typing import Any
 
 from pgvector.sqlalchemy import Vector
-from sqlalchemy.dialects.postgresql import JSONB, TSVECTOR
+from sqlalchemy.dialects.postgresql import CIDR, JSONB, TSVECTOR
 from sqlmodel import ARRAY, TIMESTAMP, Column, Field, SQLModel, Text
 
 EMBEDDING_DIMENSIONS = 768
@@ -229,6 +229,17 @@ class TakenName(SQLModel, table=True):
     name: str = Field(primary_key=True, max_length=255)
     source_id: str = Field(primary_key=True, max_length=255)
     relation_type: str = Field(primary_key=True, max_length=50)
+
+
+class NetworkName(SQLModel, table=True):
+    """A network or an address a project declares or mentions."""
+
+    __tablename__ = "network_names"
+
+    project: str = Field(primary_key=True, max_length=64)
+    cidr: str = Field(primary_key=True, sa_type=CIDR)
+    source_id: str = Field(primary_key=True, max_length=255)
+    role: str = Field(primary_key=True, max_length=16)
 
 
 class DeclaredLink(SQLModel, table=True):
