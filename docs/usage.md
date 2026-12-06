@@ -592,7 +592,15 @@ provided.
 An Ansible inventory, INI or YAML, found under its usual names, in an
 `inventory/` directory or where an `ansible.cfg` points, uses the hosts it
 lists. A Terraform machine resource provides the host its literal name is, and
-a DNS record uses the hosts it names; only fully qualified names count.
+a DNS record uses the hosts it names.
+
+Only fully qualified names count, everywhere a host is read. A name of three
+labels or more is one, private zone included (`db.alpha.lan`). A name of two
+labels is one only in a zone of the IANA root (`example.com`, `alpha.systems`),
+read from the list `core/zones.txt` keeps: `first.last` and `web-01.lan` are
+not hosts, so a user file named `first.last.yaml` provides nothing.
+`make zones` refreshes the list, and a weekly workflow opens a pull request
+when IANA changes it.
 
 A document (`.md`, `.markdown`, `.rst`, `.adoc`, `.txt`) mentions every fully
 qualified name in its text, URLs and paths, with a trailing file extension cut

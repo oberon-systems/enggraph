@@ -74,7 +74,7 @@ endif
 	shell lint check build pull up down restart logs ps web-logs \
 	token auth-secret \
 	status backup restore psql clean build-py lock \
-	db \
+	db zones \
 	llm-model-install api-logs eval eval-up eval-down eval-checks \
 	replay parity parity-record parity-web parity-web-record \
 	test test-all test-py test-eval \
@@ -426,6 +426,9 @@ clean: require-env  ## Remove the containers, the database and the built images
 			/var/lib/postgresql/data/*'
 	$(STACK) --profile index down -v --remove-orphans
 	-$(DOCKER) image rm $(PY_REFS)
+
+zones:  ## Refresh the IANA root zones a two-label host name is checked against
+	@scripts/update_zones.sh
 
 # The sub-Makefile owns its own target list, so everything after the
 # subdivision name is passed straight through: `make db new NAME=<slug>`.

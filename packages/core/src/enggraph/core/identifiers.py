@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import posixpath
 import re
+from importlib.resources import files
 
 from enggraph.core.config import (
     BUILTIN_NAME_PREFIX,
@@ -28,9 +29,29 @@ FQDN = re.compile(
 )
 
 
+# The IANA root zone: only a zone in it makes a two-label name a host, so
+# `first.last` is a person while `alpha.systems` is a domain.
+ROOT_ZONES = frozenset(
+    line.strip()
+    for line in files("enggraph.core")
+    .joinpath("zones.txt")
+    .read_text("ascii")
+    .splitlines()
+    if line.strip() and not line.startswith("#")
+)
+
+
 def is_fqdn(name: str) -> bool:
-    """Report whether a name is a fully qualified host name, not an address."""
-    return bool(FQDN.match(name.rstrip(".")))
+    """Report whether a name is a fully qualified host name, not an address.
+
+    Three labels or more pass, private zones included; two pass only in a
+    zone of the root.
+    """
+    name = name.rstrip(".")
+    if not FQDN.match(name):
+        return False
+    labels = name.split(".")
+    return len(labels) > 2 or labels[-1].lower() in ROOT_ZONES
 
 
 def truncate(value: str, limit: int) -> str:

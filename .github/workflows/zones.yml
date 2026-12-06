@@ -1,0 +1,40 @@
+name: IANA root zones
+
+on:
+  schedule:
+    - cron: "0 6 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  refresh:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      pull-requests: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Refresh the zone list
+        run: scripts/update_zones.sh
+      - name: Open a pull request
+        run: |
+          git diff --quiet && exit 0
+          remote="https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY"
+          branch="zones/$(date -u +%Y%m%d)"
+          if git ls-remote --exit-code "$remote" "refs/heads/$branch"; then
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -c "$branch"
+          git commit -am "[build][core]: refresh the IANA root zones"
+          git push "$remote" "$branch"
+          gh pr create --head "$branch" \
+            --title "[build][core]: refresh the IANA root zones" \
+            --body "The root zones IANA lists changed; a two-label host name is checked against them."

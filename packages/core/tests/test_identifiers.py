@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from enggraph.core.identifiers import project_name
+from enggraph.core.identifiers import is_fqdn, project_name
 
 
 def test_derives_the_name_from_the_last_path_segment() -> None:
@@ -31,3 +31,27 @@ def test_refuses_a_name_that_would_climb_the_tree() -> None:
     for root in ("/", "/home/user/src/.", "/home/user/src/.."):
         with pytest.raises(RuntimeError):
             project_name("", root)
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        "web-01.example.com",
+        "db.alpha.lan",
+        "web-01.beta.ops.",
+        "example.com",
+        "alpha.de",
+        "alpha.systems",
+    ],
+)
+def test_a_host_has_three_labels_or_two_in_a_public_zone(name: str) -> None:
+    """A private zone is fine once the name is deep enough."""
+    assert is_fqdn(name)
+
+
+@pytest.mark.parametrize(
+    "name", ["first.last", "a.alpha", "web-01.lan", "192.0.2.10", "web", "version.2026"]
+)
+def test_a_two_label_name_outside_the_root_zones_is_no_host(name: str) -> None:
+    """A user file named first.last.yaml is not a machine."""
+    assert not is_fqdn(name)
