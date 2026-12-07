@@ -776,3 +776,17 @@ def test_an_entity_keeps_one_docstring_chunk_and_loses_it_with_its_docstring() -
     assert cleared == ("alpha", ["src/a.py::run@L3", "src/a.py::walk@L9"])
     assert "'docstring'" in insert and "embedding" not in insert
     assert written[:5] == ("alpha", "src/a.py::run@L3", 4, 6, '"""Run it."""')
+
+
+def test_an_entity_named_twice_writes_one_docstring_chunk() -> None:
+    """Two same-named functions on one minified line share an id and a chunk key."""
+    cursor = MagicMock()
+    docs = [
+        ("dist/a.js::r()@L9", None),
+        ("dist/a.js::r()@L9", (9, 9, "/** First. */")),
+        ("dist/a.js::r()@L9", (9, 9, "/** Second. */")),
+    ]
+    assert save_entity_docs(cursor, "alpha", docs) == 1
+    (_, cleared), (_, written) = (call.args for call in cursor.execute.call_args_list)
+    assert cleared == ("alpha", ["dist/a.js::r()@L9"])
+    assert written[:5] == ("alpha", "dist/a.js::r()@L9", 9, 9, "/** First. */")

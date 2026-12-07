@@ -1727,14 +1727,20 @@ def save_entity_docs(
 
     Its words are what the author wrote, kept when a model summary replaces
     the docstring. The vector is left out: nothing embeds this kind yet.
+    An id named twice, as two same-named functions on one minified line are,
+    keeps its first docstring.
     """
+    chosen: dict[str, tuple[int, int, str] | None] = {}
+    for node_id, doc in docs:
+        if chosen.get(node_id) is None:
+            chosen[node_id] = doc
     cursor.execute(
         "DELETE FROM chunks WHERE project = %s AND node_id = ANY(%s) "
         "AND kind = 'docstring';",
-        (project, [node_id for node_id, _ in docs]),
+        (project, list(chosen)),
     )
     written = 0
-    for node_id, doc in docs:
+    for node_id, doc in chosen.items():
         if doc is None:
             continue
         start_line, end_line, text = doc
