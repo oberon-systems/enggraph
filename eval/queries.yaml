@@ -27,6 +27,16 @@ queries:
     query: What handles the login endpoint?
     expect: [src/auth/controller.ts, src/routes.ts]
     nodes: [src/auth/controller.ts::.login(), src/routes.ts::buildRoutes()]
+  - id: http-paths
+    kind: discovery
+    query: Which HTTP paths does the worker serve?
+    expect: [worker/api/reports.py, worker/api/app.py]
+    nodes:
+      [
+        "worker/api/reports.py::GET /reports/daily/{day}",
+        "worker/api/reports.py::POST /reports/export",
+        "worker/api/app.py::GET /api/health",
+      ]
   - id: token-signing
     kind: discovery
     query: Where are tokens signed?

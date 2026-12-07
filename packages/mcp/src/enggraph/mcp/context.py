@@ -35,6 +35,7 @@ from enggraph.mcp.rerank import (
     is_vendored,
     rerank,
 )
+from enggraph.mcp.routes import served_at
 from enggraph.mcp.search import hybrid_search, semantic_note
 from enggraph.mcp.worker import read_ranges
 
@@ -133,6 +134,7 @@ LEADING_DOTS = re.compile(r"\A\.+")
 # The next calls a packet names, after its knowledge and before its links.
 MAX_FOLLOW_UPS = 3
 SYMBOL_TYPES = {"function", "method", "class"}
+ROUTER_TYPE = "router"
 
 # An import ties a caller less than a call does.
 IMPORT_SHARE = 0.5
@@ -142,6 +144,15 @@ CALLER_WORDS = set(
     "referenced references use used user users uses using".split()
 )
 QUERY_WORD = re.compile(r"[a-z]+")
+# A question in these words is about routes: a router's do not decay with rank.
+# HTTP alone may be a client's, so it counts beside a word of serving.
+ROUTE_WORDS = set(
+    "endpoint endpoints route router routers routes routing url urls".split()
+)
+HTTP_WORDS = {"http", "https"}
+SERVING_WORDS = set(
+    "expose exposed exposes listen listens path paths serve served serves".split()
+)
 # The rows that lift their neighbours, whatever the limit of the call.
 HITS = 10
 # A symbol is the subject of the tests found once this many of them call it.
@@ -319,6 +330,34 @@ NEIGHBOURS = """WITH seed AS (
       WHERE c.rn <= $3
       -- rn, not the id: the caps downstream count in this order.
       ORDER BY c.project, c.seed_id, c.rn"""
+
+
+ROUTE_PATHS = """SELECT r.project, r.node_id, r.method, r.full_path, r.mounted
+                  FROM UNNEST($1::text[], $2::text[]) AS s (project, id)
+                  JOIN route_paths AS r
+                    ON r.project = s.project AND r.node_id = s.id
+                 ORDER BY r.project, r.node_id, r.full_path, r.method"""
+
+
+def with_route_paths(candidates: list[Candidate], deadline: Deadline) -> None:
+    """Give every route among the candidates the paths it is served at."""
+    routes = {
+        one["key"]: one["entry"]
+        for one in candidates
+        if one["entry"].get("type") == "route"
+    }
+    if not routes:
+        return
+    found: dict[Key, list[db.Row]] = {}
+    for row in bounded_query(
+        ROUTE_PATHS,
+        [[key[0] for key in routes], [key[1] for key in routes]],
+        deadline,
+        "routes",
+    ):
+        found.setdefault((row["project"], row["node_id"]), []).append(row)
+    for key, rows in found.items():
+        routes[key].update(served_at(rows))
 
 
 def fetch_ancestors(
@@ -535,6 +574,14 @@ def asked_about(query: str, seeds: list[Candidate]) -> tuple[str | None, set[Key
         for seed in seeds
         if (seed["key"][0], seed["entry"]["file_path"]) in files
     }
+
+
+def asks_routes(query: str) -> bool:
+    """Say whether a question is about the routes a service serves."""
+    words = set(QUERY_WORD.findall(query.lower()))
+    return bool(words & ROUTE_WORDS) or bool(
+        words & HTTP_WORDS and words & SERVING_WORDS
+    )
 
 
 def tie(ties: dict[Key, dict[Key, float]], link: db.Row, tier: str) -> None:
@@ -882,6 +929,9 @@ def build_context(
         {"project": item["row"]["project"], "id": item["row"]["id"]} for item in ranked
     ]
     reached: dict[tuple[str, str], str] = {}
+    # A router stands between a file and its routes: it is passed through.
+    routers: set[Key] = set()
+    routes_asked = asks_routes(query)
     chunk_reads = 0
     asked, sources = (
         asked_about(query, seed_list) if graph_enabled() else (None, set[Key]())
@@ -932,15 +982,25 @@ def build_context(
             # caller is still what calls this code, an import of a caller is not.
             if hop > 1 and reached.get(seed_key) != tier:
                 continue
-            if hop > hops_for(tier, expand):
+            through = tier == "defines" and seed_key in routers
+            if hop > hops_for(tier, expand) and not through:
                 continue
             importer = tier == "caller" and is_importer(
                 row["relation_type"], row["direction"]
             )
-            group = (*seed_key, "importer" if importer else tier)
+            routed = (
+                routes_asked
+                and tier == "defines"
+                and (through or row["type"] == ROUTER_TYPE)
+            )
+            group = (
+                *seed_key,
+                "importer" if importer else ROUTER_TYPE if routed else tier,
+            )
             place = tier_spend.get(group, 0)
             seed_order = order.get(seed_key, len(seed_list))
-            if place >= cap_for(tier, seed_order, importer):
+            cap = PER_SEED_CAP[tier] if routed else cap_for(tier, seed_order, importer)
+            if place >= cap:
                 continue
             relationships.append(
                 {
@@ -986,7 +1046,9 @@ def build_context(
                     },
                 }
             )
-            if hop < hops_for(tier, expand):
+            if tier == "defines" and row["type"] == ROUTER_TYPE:
+                routers.add(key)
+            if hop < hops_for(tier, expand) or key in routers:
                 following.append({"project": row["project"], "id": row["node_id"]})
         if include_chunks and kept:
             # Only what the caps let through is read from the trees.
@@ -1065,6 +1127,13 @@ def build_context(
                     "direction": link["direction"],
                 }
             )
+
+    if cut_at is None:
+        try:
+            with_route_paths([*seed_list, *expanded], deadline)
+        except DeadlineHit as hit:
+            cut_at = hit.stage
+        watch.lap("routes")
 
     scores = {seed["key"]: seed["score"] for seed in seed_list}
     gained = lifts(ties, scores)

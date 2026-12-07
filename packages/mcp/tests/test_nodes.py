@@ -37,12 +37,18 @@ class Asked:
         self.several: list[Row] = []
         self.statements: list[tuple[str, list[Any]]] = []
         self.text: list[dict[str, Any]] = []
+        self.routed: list[Row] = []
+        self.paths: list[Row] = []
 
     def query(self, sql: str, params: list[Any] | None = None) -> list[Row]:
         """Keep the statement and answer it."""
         self.statements.append((sql, list(params or [])))
         if sql == nodes.ABOUT:
             return self.about
+        if sql == nodes.ROUTED:
+            return self.routed
+        if sql == nodes.PATHS:
+            return self.paths
         return list(self.several if sql == nodes.SEVERAL else self.one)
 
 
@@ -274,3 +280,34 @@ def test_a_text_search_out_of_time_answers_with_nothing(
 
     monkeypatch.setattr(nodes, "hybrid_search", late)
     assert nodes.find_nodes("alpha", None, "resolver cache", 5) == []
+
+
+def test_a_path_finds_the_routes_served_there_after_the_names(asked: Asked) -> None:
+    """Routes fill a short answer, each with the paths it is served at."""
+    route = node("app/items.py::GET /items@L9", "GET /items", "route")
+    asked.one = [node("api/items/", "items/", "directory")]
+    asked.routed = [route, node("api/items/", "items/", "directory")]
+    asked.paths = [
+        {"node_id": route["id"], "method": "GET", "full_path": "/api/items"},
+        {"node_id": route["id"], "method": "GET", "full_path": "/v1/api/items"},
+        {"node_id": route["id"], "method": "GET", "full_path": "/items"},
+    ]
+    for one, mounted in zip(asked.paths, (True, True, False), strict=True):
+        one["mounted"] = mounted
+    found = nodes.find_nodes("alpha", None, "/api/items", 5)
+    assert [row["id"] for row in found] == ["api/items/", route["id"]]
+    assert "project" not in found[1]
+    assert found[1]["paths"] == ["GET /api/items", "GET /v1/api/items"]
+    assert found[1]["partial_paths"] == ["GET /items"]
+    statements = [sql for sql, _ in asked.statements]
+    assert statements[2:] == [nodes.ROUTED, nodes.PATHS]
+    assert asked.statements[2][1] == ["alpha", None, "%/api/items%", 5]
+
+
+def test_routes_are_not_looked_up_without_a_slash_or_room(asked: Asked) -> None:
+    """A full answer, or a query naming no path, costs no route statement."""
+    asked.one = [node("a.py", "a.py")]
+    nodes.find_nodes("alpha", None, "items", 5)
+    nodes.find_nodes("alpha", None, "/items", 1)
+    assert nodes.ROUTED not in [sql for sql, _ in asked.statements]
+    assert nodes.PATHS not in [sql for sql, _ in asked.statements]

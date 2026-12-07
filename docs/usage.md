@@ -165,6 +165,66 @@ seconds, and every longer word tried took about 0.3 seconds or less. Your times
 depend on your data and hardware. The text search gives up after
 `MCP_CONTEXT_DEADLINE_S` (45 seconds by default) and finds nothing then.
 
+### HTTP routes
+
+A route a Python, JavaScript/TypeScript, Go or Rust service declares is a node
+of type `route`, named by its method and path: `GET /items/{item_id}`. The
+router holding it is a node of type `router`, named by its variable, or by the
+function a Rust builder chain ends in. The extractor reads these forms:
+
+- Python: a decorator `@<router>.get`, `post`, `put`, `patch`, `delete`, `head`,
+  `options`, `websocket`, `route` or `api_route` with a literal path, on a
+  router made by `FastAPI()`, `APIRouter()`, `Starlette()`, `Flask()` or
+  `Blueprint()`. `methods=[...]` lists the methods of `route` and `api_route`.
+- JavaScript and TypeScript: `<router>.get("/path", handler)` and
+  `<router>.route("/path").get(handler)`, where the file makes the router
+  with `express()`, `express.Router()`, `Router()`, `fastify()`, `new Hono()`
+  or `new Koa()`. A `get` on anything else, such as an HTTP client, is no
+  route.
+- Go: the verb methods of a router made by `chi.NewRouter()`, `mux.NewRouter()`,
+  `http.NewServeMux()`, `gin.Default()`, `gin.New()`, `echo.New()` or
+  `fiber.New()`, of a `Group("/p")` or `PathPrefix("/p").Subrouter()` of one,
+  or of a parameter typed as one. `Handle` and `HandleFunc` take a Go 1.22
+  `"GET /path"` pattern or a chained `.Methods(...)`, and `http.HandleFunc`
+  routes on the default mux. chi's `Route("/p", func(r chi.Router) {...})`
+  is a router of its own under that prefix.
+- Rust: axum's `Router::new().route("/p", get(h).post(h2))`, actix-web's
+  `web::scope("/p")`, `web::resource("/p")` and
+  `.route("/p", web::get().to(h))`, and a function under `#[get("/p")]` or
+  `#[route("/p", method = "GET")]`, which is a router of that one route.
+
+A route's name holds the `prefix` or `url_prefix` of its router when the same
+file makes the router, and the route is linked to its handler by
+`handled_by`. A router that another mounts is linked to it by `mounts`:
+`include_router`, `register_blueprint` and `mount` in Python, including a `for`
+loop over modules, `use` in JavaScript, `Mount` and `Handle` of a router in Go,
+and `nest`, `merge`, `service` and rocket's `mount` in Rust. A mount of a call,
+`r.Mount("/admin", admin.Routes())`, takes the routers that function makes.
+Each index run follows those links to every full path a route is served at.
+
+A query with a slash also finds the routes served at a matching full path,
+after the nodes whose names match. Each route row lists its full paths under
+`paths`:
+
+```text
+search_code_nodes(query: "/api/v1/items", project: "alpha")
+```
+
+A full path stops at a router that nothing mounts. When that router is not an
+application, the path may lack a prefix set somewhere the extractor does not
+read, and the row lists it under `partial_paths` instead. A Go or Rust router
+is an application when a server is given it: `http.ListenAndServe`,
+`http.Server{Handler: ...}`, `axum::serve` or `into_make_service`. Routes added
+by calls such as `add_api_route`, class-based views and warp filters are not
+read yet.
+
+`get_context` reaches a route from the file that declares it through its
+router, and each route entry carries the same `paths` and `partial_paths`. A
+lower hit brings fewer of its symbols into the packet, except when the question
+names routes, routers, endpoints or URLs, or HTTP beside a word of serving such
+as paths, serve or expose: then each hit keeps its routers and their routes
+whatever its rank.
+
 ## Searching by meaning
 
 `search_code_nodes` matches identifiers. `search_code` answers a question

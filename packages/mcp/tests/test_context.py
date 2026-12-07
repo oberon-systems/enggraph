@@ -1072,3 +1072,131 @@ def test_a_hit_of_a_project_without_links_asks_for_none(
     packet = build(Deadline(60))
     assert "cut_at" not in packet
     assert len(packet["entries"]) == 6
+
+
+def graph_row(
+    seed: str, node: str, kind: str, relation: str, direction: str
+) -> dict[str, Any]:
+    """One edge of the fake project, as the neighbour query answers it."""
+    return {
+        "project": "alpha",
+        "project_type": "codebase",
+        "seed_id": seed,
+        "node_id": node,
+        "name": node.rpartition("::")[2],
+        "type": kind,
+        "file_path": "api.py",
+        "relation_type": relation,
+        "direction": direction,
+        "start_line": None,
+        "end_line": None,
+        "summary": "Described.",
+        "chunk": None,
+    }
+
+
+@pytest.mark.parametrize("routed", [True, False])
+def test_a_router_is_passed_through_to_its_routes(
+    monkeypatch: pytest.MonkeyPatch, routed: bool
+) -> None:
+    """A file's router leads on to its routes, with their paths; nothing else does."""
+    router, route = "api.py::api@L3", "api.py::GET /api/items@L6"
+    hops: list[list[str]] = []
+
+    def neighbours(frontier: list[dict[str, str]], *rest: object) -> list[Any]:
+        hops.append([seed["id"] for seed in frontier])
+        if len(hops) == 1:
+            kind = "router" if routed else "function"
+            return [graph_row("api.py", router, kind, "contains", "outgoing")]
+        return [
+            graph_row(router, "api.py", "file", "contains", "incoming"),
+            graph_row(router, route, "route", "contains", "outgoing"),
+            graph_row(router, "beta.py::sub@L1", "router", "mounts", "outgoing"),
+        ]
+
+    paths = [
+        {"project": "alpha", "node_id": route, "method": "GET"}
+        | {"full_path": "/api/items", "mounted": True},
+        {"project": "alpha", "node_id": route, "method": "GET"}
+        | {"full_path": "/items", "mounted": False},
+    ]
+    found = {"rows": [seed_row(0) | {"id": "api.py"}], "vectorAvailable": False}
+    monkeypatch.setattr(context, "hybrid_search", lambda *args, **kwargs: found)
+    monkeypatch.setattr(
+        context,
+        "rerank",
+        lambda rows, *args: [{"row": row, "score": 1.0} for row in rows],
+    )
+    monkeypatch.setattr(context, "fetch_neighbours", neighbours)
+    monkeypatch.setattr(context, "knowledge_for", lambda nodes: [])
+    monkeypatch.setattr(context.db, "query", lambda sql, params=None: [])
+    monkeypatch.setattr(
+        context,
+        "bounded_query",
+        lambda sql, *args: paths if sql == context.ROUTE_PATHS else [],
+    )
+    packet = context.build_context(
+        "q", "alpha", None, 1, 60000, dict(context.DEFAULT_EXPAND), False, True
+    )
+    entries = {entry["id"]: entry for entry in packet["entries"]}
+    if not routed:
+        assert hops == [["api.py"]]
+        assert route not in entries
+        return
+    assert hops == [["api.py"], [router]]
+    assert set(entries) == {"api.py", router, route}
+    assert entries[route]["why"] == "indirect defined in api.py::api@L3"
+    assert entries[route]["paths"] == ["GET /api/items"]
+    assert entries[route]["partial_paths"] == ["GET /items"]
+
+
+@pytest.mark.parametrize(
+    ("query", "kept"), [("Which HTTP paths are served?", True), ("q", False)]
+)
+def test_a_route_question_keeps_the_routers_of_a_low_hit(
+    monkeypatch: pytest.MonkeyPatch, query: str, kept: bool
+) -> None:
+    """The fifth hit defines nothing in a packet, unless the routes are asked about."""
+    router, route = "api.py::api@L3", "api.py::GET /api/items@L6"
+
+    def neighbours(frontier: list[dict[str, str]], *rest: object) -> list[Any]:
+        below = {"api.py": (router, "router"), router: (route, "route")}
+        return [
+            graph_row(seed["id"], *below[seed["id"]], "contains", "outgoing")
+            for seed in frontier
+            if seed["id"] in below
+        ]
+
+    hits = [seed_row(n) for n in range(4)] + [seed_row(4) | {"id": "api.py"}]
+    found = {"rows": hits, "vectorAvailable": False}
+    monkeypatch.setattr(context, "hybrid_search", lambda *args, **kwargs: found)
+    monkeypatch.setattr(
+        context,
+        "rerank",
+        lambda rows, *args: [{"row": row, "score": 1.0} for row in rows],
+    )
+    monkeypatch.setattr(context, "fetch_neighbours", neighbours)
+    monkeypatch.setattr(context, "knowledge_for", lambda nodes: [])
+    monkeypatch.setattr(context.db, "query", lambda sql, params=None: [])
+    monkeypatch.setattr(context, "bounded_query", lambda *args: [])
+    packet = context.build_context(
+        query, "alpha", None, 5, 60000, dict(context.DEFAULT_EXPAND), False, True
+    )
+    ids = {entry["id"] for entry in packet["entries"]}
+    assert ({router, route} <= ids) is kept
+    assert not ({router, route} & ids) or kept
+
+
+@pytest.mark.parametrize(
+    ("query", "asked"),
+    [
+        ("Which HTTP paths does the worker serve?", True),
+        ("Which routes does the API expose?", True),
+        ("What handles the login endpoint?", True),
+        ("Which HTTP calls go to the payment gateway?", False),
+        ("How are refunds retried?", False),
+    ],
+)
+def test_a_question_about_serving_is_about_routes(query: str, asked: bool) -> None:
+    """HTTP alone may be a client's; beside a word of serving it is a server's."""
+    assert context.asks_routes(query) is asked
