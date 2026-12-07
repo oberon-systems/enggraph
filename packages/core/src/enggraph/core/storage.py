@@ -65,6 +65,7 @@ PROJECT_COLUMNS = (
     ("provided_names", "project"),
     ("taken_names", "project"),
     ("network_names", "project"),
+    ("route_paths", "project"),
     ("declared_links", "source_project"),
     ("declared_links", "target_project"),
     ("record_links", "project"),
@@ -73,6 +74,9 @@ PROJECT_COLUMNS = (
     ("code_references", "project"),
     ("project_sources", "project"),
 )
+# route_paths.method and route_paths.full_path are VARCHAR(16) and (1024).
+MAX_METHOD_LENGTH = 16
+MAX_ROUTE_PATH_LENGTH = 1024
 PROJECT_TABLES = tuple(dict.fromkeys(table for table, _ in PROJECT_COLUMNS))
 # How many community assignments one statement carries.
 COMMUNITY_BATCH = 5000
@@ -851,6 +855,10 @@ def drop_dependents(cursor: Cursor, project: str) -> int:
         )
         cursor.execute(
             "DELETE FROM summary_words WHERE project = %s AND node_id = ANY(%s);",
+            (project, ids),
+        )
+        cursor.execute(
+            "DELETE FROM route_paths WHERE project = %s AND node_id = ANY(%s);",
             (project, ids),
         )
     return len(ids)
@@ -2175,6 +2183,65 @@ def code_symbols(
         (project, types, source),
     )
     return [tuple(str(value) for value in row) for row in cursor.fetchall()]
+
+
+def typed_nodes(
+    cursor: Cursor, project: str, source: str, node_type: str
+) -> list[tuple[str, dict[str, object]]]:
+    """Read (id, metadata) of the nodes of one type one producer wrote."""
+    cursor.execute(
+        """
+        SELECT id, metadata
+          FROM nodes
+         WHERE project = %s AND type = %s AND metadata ->> 'source' = %s;
+        """,
+        (project, node_type, source),
+    )
+    return [(str(node_id), dict(meta or {})) for node_id, meta in cursor.fetchall()]
+
+
+def edges_out_of(
+    cursor: Cursor, project: str, source_ids: list[str], relations: list[str]
+) -> list[tuple[str, str, str, dict[str, object]]]:
+    """Read (source, target, relation, metadata) of these relations from these nodes."""
+    if not source_ids:
+        return []
+    cursor.execute(
+        """
+        SELECT source_id, target_id, relation_type, metadata
+          FROM edges
+         WHERE project = %s AND source_id = ANY(%s) AND relation_type = ANY(%s);
+        """,
+        (project, source_ids, relations),
+    )
+    return [
+        (str(source), str(target), str(relation), dict(meta or {}))
+        for source, target, relation, meta in cursor.fetchall()
+    ]
+
+
+def replace_route_paths(
+    cursor: Cursor, project: str, rows: list[tuple[str, str, str, bool]]
+) -> None:
+    """Rewrite the (route id, method, full path, mounted) rows of a project."""
+    cursor.execute("DELETE FROM route_paths WHERE project = %s;", (project,))
+    cursor.executemany(
+        """
+        INSERT INTO route_paths (project, node_id, method, full_path, mounted)
+        VALUES (%s, %s, %s, %s, %s)
+        ON CONFLICT DO NOTHING;
+        """,
+        [
+            (
+                project,
+                truncate(node_id, MAX_NODE_ID_LENGTH),
+                method[:MAX_METHOD_LENGTH],
+                path[:MAX_ROUTE_PATH_LENGTH],
+                mounted,
+            )
+            for node_id, method, path, mounted in rows
+        ],
+    )
 
 
 def symbol_names_of(

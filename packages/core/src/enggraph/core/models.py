@@ -252,6 +252,18 @@ class NetworkName(SQLModel, table=True):
     role: str = Field(primary_key=True, max_length=16)
 
 
+class RoutePath(SQLModel, table=True):
+    """A path an HTTP route is served at, through the routers mounting it."""
+
+    __tablename__ = "route_paths"
+
+    project: str = Field(primary_key=True, max_length=64)
+    node_id: str = Field(primary_key=True, max_length=255)
+    method: str = Field(primary_key=True, max_length=16)
+    full_path: str = Field(primary_key=True, max_length=1024)
+    mounted: bool = Field(default=False)
+
+
 class DeclaredLink(SQLModel, table=True):
     """A relation between two projects that somebody wrote down."""
 

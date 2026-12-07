@@ -55,6 +55,18 @@ from enggraph.indexer.parsers.base import (
     symbol_key,
     unique_pairs,
 )
+from enggraph.indexer.parsers.http import (
+    HttpSites,
+    ecmascript_call,
+    ecmascript_declared,
+    ecmascript_imports,
+    ecmascript_required,
+    python_assignment,
+    python_decorated,
+    python_mount,
+)
+from enggraph.indexer.parsers.http_go import go_http
+from enggraph.indexer.parsers.http_rust import rust_http
 from enggraph.indexer.parsers.puppetuses import puppet_uses
 from enggraph.indexer.parsers.terraform import terraform_relations
 
@@ -116,10 +128,12 @@ class PythonParser(CodeParser):
 
         A function nested in another is no symbol: its calls belong to the
         function around it. A constant is an UPPER_CASE name a module assigns,
-        a field a name a class body assigns or annotates.
+        a field a name a class body assigns or annotates. A router, and a route
+        a decorator declares on one, are symbols at any depth.
         """
         symbols: list[CodeSymbol] = []
         references: dict[tuple[str, str, str, str], CodeReference] = {}
+        sites = HttpSites()
 
         def refer(scope: str, kind: str, name: str, receiver: str, node: Node) -> None:
             if name:
@@ -182,19 +196,31 @@ class PythonParser(CodeParser):
                 children = [(parameters, scope, owner, nested)] if parameters else []
                 if body:
                     children.append((body, key, "", True))
+            elif node.type == "decorated_definition":
+                definition = node.child_by_field_name("definition")
+                handler = ""
+                if definition is not None and not nested:
+                    named = definition.child_by_field_name("name")
+                    if definition.type == "function_definition" and named is not None:
+                        handler = node_text(named).strip()
+                python_decorated(sites, node, handler)
             elif node.type == "call":
                 function = node.child_by_field_name("function")
                 if function is not None and function.type == "identifier":
                     refer(scope, CALLS, node_text(function), "", node)
                 elif function is not None and function.type == "attribute":
                     refer(scope, CALLS, *attribute_call(function), node)
+                    python_mount(sites, node)
             elif node.type == "assignment":
                 target = node.child_by_field_name("left")
                 if target is not None and target.type == "identifier":
                     taken = node_text(target).strip()
-                    value = python_value(taken, line, scope, owner, nested)
-                    if value is not None:
-                        symbols.append(value)
+                    top = not scope and not nested
+                    right = node.child_by_field_name("right")
+                    if not python_assignment(sites, taken, right, line, top):
+                        value = python_value(taken, line, scope, owner, nested)
+                        if value is not None:
+                            symbols.append(value)
                     children = [one for one in children if one[0].id != target.id]
             elif node.type == "identifier":
                 taken = node_text(node).strip()
@@ -210,6 +236,7 @@ class PythonParser(CodeParser):
                 target = node.child_by_field_name("value")
                 children = [(target, scope, owner, nested)] if target else []
             stack.extend(reversed(children))
+        sites.finish(symbols, refer)
         return symbols, list(references.values())
 
 
@@ -327,6 +354,8 @@ def ecmascript_code(root: Node) -> tuple[list[CodeSymbol], list[CodeReference]]:
         symbols.append(CodeSymbol(key, label, kind, line, parent))
         return key
 
+    sites = HttpSites()
+    imports: dict[str, str] = {}
     stack: list[tuple[Node, str, str, bool]] = [(root, "", "", False)]
     while stack:
         node, scope, owner, nested = stack.pop()
@@ -336,9 +365,19 @@ def ecmascript_code(root: Node) -> tuple[list[CodeSymbol], list[CodeReference]]:
             source = module_source(node)
             if source:
                 refer("", IMPORTS, source, "", node)
+                if kind == "import_statement":
+                    ecmascript_imports(node, source, imports)
                 continue
         name_node = node.child_by_field_name("name")
         name = node_text(name_node).strip() if name_node else ""
+        if (
+            kind == "variable_declarator"
+            and name_node is not None
+            and name_node.type == "identifier"
+        ):
+            value = node.child_by_field_name("value")
+            ecmascript_declared(sites, name, value, node.start_point[0] + 1)
+            ecmascript_required(name, value, imports)
         top = bool(name) and not nested and not owner
         if kind in ECMASCRIPT_FUNCTIONS and top:
             key = declare(f"{name}()", "function", node, owner)
@@ -394,12 +433,14 @@ def ecmascript_code(root: Node) -> tuple[list[CodeSymbol], list[CodeReference]]:
                 refer("", IMPORTS, module, "", node)
             else:
                 refer(scope, CALLS, *callee(function), node)
+                ecmascript_call(sites, node, imports)
         elif kind == "new_expression":
             refer(scope, CALLS, *callee(node.child_by_field_name("constructor")), node)
         elif kind in JSX_ELEMENTS and name_node is not None:
             if name_node.type != "identifier" or name[:1].isupper():
                 refer(scope, CALLS, *callee(name_node), node)
         stack.extend(reversed(children))
+    sites.finish(symbols, refer)
     return symbols, list(references.values())
 
 
@@ -832,6 +873,9 @@ class GoParser(CodeParser):
                 go_calls(node.child_by_field_name("body"), key, variable, refer)
             else:
                 go_calls(node, "", "", refer)
+        sites = HttpSites()
+        go_http(root, sites)
+        sites.finish(symbols, refer)
         return symbols, list(references.values())
 
 
@@ -1091,6 +1135,9 @@ class RustParser(CodeParser):
                     rust_calls(node, "", depth, refer)
 
         walk(root, 0)
+        sites = HttpSites()
+        rust_http(root, sites, rust_split)
+        sites.finish(symbols, refer)
         marked = [
             SymbolForTests(*one)
             if any(low <= one.line <= high for low, high in tests)

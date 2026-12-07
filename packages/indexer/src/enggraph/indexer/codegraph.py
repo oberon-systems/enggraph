@@ -13,6 +13,7 @@ import re
 from collections import defaultdict
 from collections.abc import Callable
 from functools import cache, partial
+from typing import NamedTuple
 
 from psycopg2.extensions import cursor as Cursor
 
@@ -31,15 +32,18 @@ from enggraph.core.storage import (
     code_symbols,
     drop_edges_into,
     drop_file_entities,
+    edges_out_of,
     ensure_external_node,
     file_source,
     files_referring,
     replace_code_references,
     replace_edges_from,
+    replace_route_paths,
     save_entity_docs,
     save_entity_summaries,
     sourced_edges,
     symbol_names_of,
+    typed_nodes,
     upsert_extracted_node,
     upsert_file_node,
 )
@@ -47,12 +51,21 @@ from enggraph.indexer.parsers import get_parser
 from enggraph.indexer.parsers.base import (
     CALLS,
     DECLARES,
+    HANDLED_BY,
     IMPORTS,
     IMPORTS_NAME,
     INHERITS,
+    MOUNTS,
     READS,
     RECEIVER,
     SymbolForTests,
+)
+from enggraph.indexer.parsers.http import (
+    CALL_MARK,
+    KEY_MARK,
+    ROUTE,
+    ROUTER,
+    join_path,
 )
 from enggraph.indexer.parsers.languages import (
     C_FIELD,
@@ -128,7 +141,7 @@ from enggraph.indexer.summaries import (
 )
 
 STRUCTURE = ["contains", "method"]
-LINKS = ["imports_from", "calls", "inherits", "reads"]
+LINKS = ["imports_from", "calls", "inherits", "reads", "handled_by", "mounts"]
 SYMBOL_TYPES = ["function", "method", "class", "interface"]
 TYPE_KINDS = frozenset({"class", "interface"})
 # A call through one of these, or a bare one, means a symbol of the caller's
@@ -136,6 +149,8 @@ TYPE_KINDS = frozenset({"class", "interface"})
 SELF_RECEIVERS = frozenset({"", "this", "self", "cls"})
 EXTRACTED = {"confidence": "EXTRACTED", "weight": 1.0}
 INFERRED = {"confidence": "INFERRED", "weight": 0.8}
+# How many paths one route is listed under when its router is mounted many times.
+MAX_ROUTE_PATHS = 16
 # How many `pub use` steps a Rust name is followed through to its declaration.
 RUST_REEXPORT_HOPS = 4
 # How many levels of Java superclasses and interfaces a member is looked up in.
@@ -200,6 +215,7 @@ def write_file(cursor: Cursor, project: str, rel_path: str, content: str) -> int
                 "source": SOURCE_CODE,
                 "source_location": f"L{symbol.line}",
                 "test": isinstance(symbol, SymbolForTests),
+                **dict(symbol.detail),
             },
         )
         relation = "method" if symbol.kind == "method" and symbol.parent else "contains"
@@ -218,20 +234,53 @@ def write_file(cursor: Cursor, project: str, rel_path: str, content: str) -> int
             for one in references
         ],
     )
+    # A route is described where its handler in the same file is.
+    handlers = {
+        one.scope: one.name
+        for one in references
+        if one.kind == HANDLED_BY and not one.receiver
+    }
+    defined = {
+        callable_name(symbol.label): symbol.line
+        for symbol in symbols
+        if symbol.kind in ("function", "method")
+    }
     describe_entities(
-        cursor, project, lines, [(ids[symbol.key], symbol.line) for symbol in symbols]
+        cursor,
+        project,
+        lines,
+        [
+            (
+                ids[symbol.key],
+                defined.get(handlers.get(symbol.key, ""), symbol.line)
+                if symbol.kind == ROUTE
+                else symbol.line,
+            )
+            for symbol in symbols
+        ],
+        frozenset(ids[symbol.key] for symbol in symbols if symbol.kind == ROUTE),
     )
     return len(symbols)
 
 
 def describe_entities(
-    cursor: Cursor, project: str, lines: list[str], entities: list[tuple[str, int]]
+    cursor: Cursor,
+    project: str,
+    lines: list[str],
+    entities: list[tuple[str, int]],
+    wordless: frozenset[str] = frozenset(),
 ) -> int:
-    """Give each (id, line) entity what describes it: a summary and its words."""
+    """Give each (id, line) entity what describes it: a summary and its words.
+
+    A `wordless` entity takes the summary alone: its words are another's.
+    """
     save_entity_docs(
         cursor,
         project,
-        [(node_id, entity_doc(lines, line)) for node_id, line in entities],
+        [
+            (node_id, None if node_id in wordless else entity_doc(lines, line))
+            for node_id, line in entities
+        ],
     )
     return save_entity_summaries(
         cursor,
@@ -378,6 +427,159 @@ class SymbolTable:
         if target is not None or ambiguous:
             return target, ambiguous
         return (local[0], False) if len(local) == 1 else (None, False)
+
+
+class Routers:
+    """The HTTP routers and routes of a project, for what a router mounts."""
+
+    def __init__(self, cursor: Cursor, project: str) -> None:
+        """Read the routers by file and name, and both kinds' ids by file."""
+        self.by_file: dict[str, dict[str, list[str]]] = defaultdict(
+            lambda: defaultdict(list)
+        )
+        self.ids_by_file: dict[str, list[str]] = defaultdict(list)
+        # The routers each function makes, by the function's node id.
+        self.made: dict[str, list[str]] = defaultdict(list)
+        files: dict[str, str] = {}
+        for node_id, name, kind, file_path in code_symbols(
+            cursor, project, SOURCE_CODE, [ROUTE, ROUTER]
+        ):
+            self.ids_by_file[file_path].append(node_id)
+            if kind == ROUTER:
+                self.by_file[file_path][name].append(node_id)
+                files[node_id] = file_path
+        if not files:
+            return
+        for node_id, meta in typed_nodes(cursor, project, SOURCE_CODE, ROUTER):
+            made_in = str(meta.get("made_in") or "")
+            if made_in and node_id in files:
+                self.made[entity_node_id(files[node_id], made_in)].append(node_id)
+
+    def named(self, rel_path: str, name: str) -> list[str]:
+        """Return the routers of one file a name holds."""
+        return self.by_file.get(rel_path, {}).get(name, [])
+
+    def python(
+        self,
+        rel_path: str,
+        name: str,
+        aliases: dict[str, set[str]],
+        bound: dict[str, tuple[str, str]],
+    ) -> list[str]:
+        """Return the routers `name` or `module.name` means in a Python file.
+
+        A dotted name past a module alias walks down its submodules, as
+        `pkg.routes.router` names `router` of `pkg/routes.py`.
+        """
+        parts = name.split(".")
+        if len(parts) == 1:
+            if self.named(rel_path, name):
+                return self.named(rel_path, name)
+            return self.named(*bound[name]) if name in bound else []
+        for cut in range(len(parts) - 1, 0, -1):
+            head = ".".join(parts[:cut])
+            if head not in aliases:
+                continue
+            rest = parts[cut:]
+            found: list[str] = []
+            for path in sorted(aliases[head]):
+                if len(rest) == 1:
+                    found.extend(self.named(path, rest[0]))
+                    continue
+                package = (
+                    posixpath.dirname(path)
+                    if posixpath.basename(path) == "__init__.py"
+                    else posixpath.splitext(path)[0]
+                )
+                inner = posixpath.join(package, *rest[:-1])
+                for module in (f"{inner}.py", f"{inner}/__init__.py"):
+                    found.extend(self.named(module, rest[-1]))
+            return found
+        return []
+
+    def ecmascript(
+        self,
+        rel_path: str,
+        name: str,
+        known_files: set[str],
+        suffixes: dict[str, list[str]],
+    ) -> list[str]:
+        """Return the router `<module>#<export>` or a name of the file means.
+
+        A default export is the one router of its file.
+        """
+        if "#" not in name:
+            return self.named(rel_path, name)
+        module, _, export = name.rpartition("#")
+        path = resolve_import(module, rel_path, known_files, suffixes)
+        if path is None:
+            return []
+        if export not in ("default", "*"):
+            return self.named(path, export)
+        held = [one for ids in self.by_file.get(path, {}).values() for one in ids]
+        return held if len(held) == 1 else []
+
+    def go(
+        self, rel_path: str, name: str, aliases: dict[str, set[str]], home: set[str]
+    ) -> list[str]:
+        """Return the routers `Var` of the package or `pkg.Var` of an import mean."""
+        package, _, var = name.rpartition(".")
+        files = aliases.get(package, set()) if package else home
+        return [one for path in sorted(files) for one in self.named(path, var)]
+
+    def rust(self, rel_path: str, name: str, rust: RustResolver | None) -> list[str]:
+        """Return the routers a Rust path names, through the module tree."""
+        if rust is None:
+            return []
+        target, rest = rust.locate(rel_path, name)
+        return self.named(target, rest[0]) if target and len(rest) == 1 else []
+
+
+def record_route_paths(cursor: Cursor, project: str) -> int:
+    """Rewrite every path a route of the project is served at; count them.
+
+    A route's own path follows the prefixes of the routers mounting its
+    router, up to one nothing mounts; the path is mounted when that router is
+    an application.
+    """
+    routers = {
+        node_id: (str(meta.get("prefix") or ""), bool(meta.get("app")))
+        for node_id, meta in typed_nodes(cursor, project, SOURCE_CODE, ROUTER)
+    }
+    routes = {
+        node_id: (str(meta.get("method") or ""), str(meta.get("path") or ""))
+        for node_id, meta in typed_nodes(cursor, project, SOURCE_CODE, ROUTE)
+    }
+    parent: dict[str, str] = {}
+    mounted_by: dict[str, list[tuple[str, str]]] = defaultdict(list)
+    for source, target, relation, meta in edges_out_of(
+        cursor, project, list(routers), ["contains", "mounts"]
+    ):
+        if relation == "contains" and target in routes:
+            parent[target] = source
+        elif relation == "mounts" and target in routers:
+            for prefix in meta.get("prefixes") or [""]:
+                mounted_by[target].append((source, str(prefix)))
+
+    def above(router: str, seen: frozenset[str]) -> list[tuple[str, bool]]:
+        if not mounted_by.get(router):
+            return [("", routers[router][1])]
+        found: list[tuple[str, bool]] = []
+        for source, prefix in mounted_by[router]:
+            if source in seen:
+                continue
+            for chain, app in above(source, seen | {router}):
+                found.append((chain + routers[source][0] + prefix, app))
+        return found[:MAX_ROUTE_PATHS] or [("", False)]
+
+    rows: set[tuple[str, str, str, bool]] = set()
+    for route, (method, path) in routes.items():
+        router = parent.get(route)
+        chains = above(router, frozenset()) if router in routers else [("", False)]
+        for chain, app in chains:
+            rows.add((route, method, join_path(chain, path) or "/", app))
+    replace_route_paths(cursor, project, sorted(rows))
+    return len(rows)
 
 
 class PythonValues:
@@ -1967,6 +2169,67 @@ def python_taken(
     return None if found is None or not taken else (found, taken)
 
 
+class Resolution(NamedTuple):
+    """What the names of one file resolve through."""
+
+    table: SymbolTable
+    rel_path: str
+    php: PhpDeclarations | None
+    rust: RustResolver | None
+    typed: JvmResolver | CResolver | None
+    aliases: dict[str, set[str]]
+    imported: set[str]
+    dotted: set[str]
+    go: bool
+    home: set[str]
+
+    def resolve(
+        self, source_id: str, kind: str, name: str, receiver: str
+    ) -> tuple[str | None, bool, str]:
+        """Resolve a reference to one symbol; say if ambiguous, and the name to keep."""
+        table, rel_path, imported = self.table, self.rel_path, self.imported
+        if self.php is not None:
+            return (
+                *self.php.resolve(
+                    table, rel_path, kind, name, receiver, source_id, imported
+                ),
+                name,
+            )
+        if self.rust is not None:
+            return (
+                *self.rust.resolve(rel_path, kind, name, receiver, source_id, imported),
+                name,
+            )
+        if self.typed is not None:
+            target, ambiguous = self.typed.resolve(
+                rel_path, kind, name, receiver, source_id, imported
+            )
+            if kind == INHERITS:
+                name = self.typed.placeholder(rel_path, name)
+            return target, ambiguous, name
+        if receiver in self.aliases:
+            target, ambiguous = table.resolve_in(self.aliases[receiver], name)
+            # A Python package may re-export what one of its submodules defines.
+            if (
+                target is not None
+                or ambiguous
+                or not self.aliases[receiver]
+                or not is_python(rel_path)
+            ):
+                return target, ambiguous, name
+        return (
+            *table.resolve_call(
+                rel_path,
+                name,
+                receiver if kind != INHERITS else "",
+                source_id,
+                self.dotted if self.go and not receiver else imported,
+                self.home,
+            ),
+            name,
+        )
+
+
 def link_files(
     cursor: Cursor,
     project: str,
@@ -2030,6 +2293,7 @@ def link_files(
         cursor, project, sorted(dirty)
     ):
         by_file[file_path].append((source_id, kind, name, receiver))
+    routers = Routers(cursor, project)
 
     written = 0
     for rel_path in sorted(dirty):
@@ -2119,49 +2383,26 @@ def link_files(
                 ensure_external_node(cursor, project, targets[0], "external_import")
             for target in targets:
                 edges[(file_id, target, "imports_from")] = EXTRACTED
+        resolve = Resolution(
+            table,
+            rel_path,
+            php,
+            rust if rust is not None and is_rust(rel_path) else None,
+            typed,
+            aliases,
+            imported,
+            dotted,
+            go,
+            home,
+        ).resolve
         for source_id, kind, name, receiver in references:
-            if kind not in (CALLS, INHERITS):
+            if kind not in (CALLS, INHERITS, HANDLED_BY):
                 continue
-            if php is not None:
-                target, ambiguous = php.resolve(
-                    table, rel_path, kind, name, receiver, source_id, imported
-                )
-            elif rust is not None and is_rust(rel_path):
-                target, ambiguous = rust.resolve(
-                    rel_path, kind, name, receiver, source_id, imported
-                )
-            elif typed is not None:
-                target, ambiguous = typed.resolve(
-                    rel_path, kind, name, receiver, source_id, imported
-                )
-                if kind == INHERITS:
-                    name = typed.placeholder(rel_path, name)
-            elif receiver in aliases:
-                target, ambiguous = table.resolve_in(aliases[receiver], name)
-                # A Python package may re-export what one of its submodules defines.
-                if (
-                    target is None
-                    and not ambiguous
-                    and aliases[receiver]
-                    and is_python(rel_path)
-                ):
-                    target, ambiguous = table.resolve_call(
-                        rel_path,
-                        name,
-                        receiver if kind == CALLS else "",
-                        source_id,
-                        imported,
-                        home,
-                    )
-            else:
-                target, ambiguous = table.resolve_call(
-                    rel_path,
-                    name,
-                    receiver if kind == CALLS else "",
-                    source_id,
-                    dotted if go and not receiver else imported,
-                    home,
-                )
+            target, ambiguous, name = resolve(source_id, kind, name, receiver)
+            if kind == HANDLED_BY:
+                if target is not None:
+                    edges.setdefault((source_id, target, "handled_by"), EXTRACTED)
+                continue
             if kind == CALLS:
                 dropped += ambiguous
                 if target is not None and target != source_id:
@@ -2172,6 +2413,35 @@ def link_files(
                 ensure_external_node(cursor, project, target, "external_symbol")
             if target != source_id:
                 edges[(source_id, target, "inherits")] = EXTRACTED
+        if routers.ids_by_file.get(rel_path):
+            mounted: dict[tuple[str, str], set[str]] = defaultdict(set)
+            for source_id, kind, name, receiver in references:
+                if kind != MOUNTS:
+                    continue
+                if name.startswith(KEY_MARK):
+                    found = [entity_node_id(rel_path, name[len(KEY_MARK) :])]
+                elif name.endswith(CALL_MARK):
+                    called, _, function = name.removesuffix(CALL_MARK).rpartition(
+                        "::" if not go else "."
+                    )
+                    made, _, _ = resolve(source_id, CALLS, function, called)
+                    found = routers.made.get(made, []) if made else []
+                elif is_python(rel_path):
+                    found = routers.python(rel_path, name, aliases, bound)
+                elif go:
+                    found = routers.go(rel_path, name, aliases, home)
+                elif is_rust(rel_path):
+                    found = routers.rust(rel_path, name, rust)
+                else:
+                    found = routers.ecmascript(rel_path, name, known_files, suffixes)
+                for target in found:
+                    if target != source_id:
+                        mounted[(source_id, target)].add(receiver)
+            for (source_id, target), prefixes in mounted.items():
+                edges[(source_id, target, "mounts")] = {
+                    **EXTRACTED,
+                    "prefixes": sorted(prefixes),
+                }
         if values is not None and is_python(rel_path):
             for path, taken in bound.values():
                 for target in values.named(path, taken):
@@ -2189,8 +2459,13 @@ def link_files(
             project,
             SOURCE_CODE,
             LINKS,
-            [file_id, *table.ids_by_file.get(rel_path, [])],
+            [
+                file_id,
+                *table.ids_by_file.get(rel_path, []),
+                *routers.ids_by_file.get(rel_path, []),
+            ],
             [(*key, meta) for key, meta in edges.items()],
         )
         written += len(edges)
+    record_route_paths(cursor, project)
     return written, dropped

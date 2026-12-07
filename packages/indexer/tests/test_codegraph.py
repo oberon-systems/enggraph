@@ -75,7 +75,10 @@ class Store:
         """Start empty."""
         self.nodes: dict[str, dict[str, Any]] = {}
         self.edges: set[tuple[str, str, str, str]] = set()
+        self.edge_meta: dict[tuple[str, str, str], dict[str, object]] = {}
         self.references: dict[str, list[tuple[str, str, str, str, int]]] = {}
+        self.route_paths: list[tuple[str, str, str, bool]] = []
+        self.summaries: dict[str, str] = {}
 
     def upsert_file_node(
         self,
@@ -175,6 +178,9 @@ class Store:
             )
         }
         self.edges |= {(one, two, relation, source) for one, two, relation, _ in edges}
+        self.edge_meta.update(
+            {(one, two, kind): meta for one, two, kind, meta in edges}
+        )
 
     def drop_edges_into(
         self,
@@ -207,9 +213,15 @@ class Store:
         """Keep a file's references."""
         self.references[rel_path] = rows
 
-    def save_entity_summaries(self, *_: Any) -> int:  # noqa: ANN401
-        """Summaries are not under test here."""
-        return 0
+    def save_entity_summaries(
+        self,
+        _: Any,  # noqa: ANN401
+        project: str,
+        summaries: list[tuple[str, str]],
+    ) -> int:
+        """Keep the summaries an extraction wrote."""
+        self.summaries.update(summaries)
+        return len(summaries)
 
     def save_entity_docs(self, *_: Any) -> int:  # noqa: ANN401
         """Nor are the docstring chunks."""
@@ -303,6 +315,43 @@ class Store:
             if kind == relation and owner == source
         ]
 
+    def typed_nodes(
+        self,
+        _: Any,  # noqa: ANN401
+        project: str,
+        source: str,
+        node_type: str,
+    ) -> list[tuple[str, dict[str, object]]]:
+        """Read the nodes of one type one producer wrote, with their metadata."""
+        return [
+            (node_id, node)
+            for node_id, node in self.nodes.items()
+            if node.get("source") == source and node["type"] == node_type
+        ]
+
+    def edges_out_of(
+        self,
+        _: Any,  # noqa: ANN401
+        project: str,
+        source_ids: list[str],
+        relations: list[str],
+    ) -> list[tuple[str, str, str, dict[str, object]]]:
+        """Read these relations leaving these nodes, with their metadata."""
+        return [
+            (one, two, kind, self.edge_meta.get((one, two, kind), {}))
+            for one, two, kind, _ in self.edges
+            if one in source_ids and kind in relations
+        ]
+
+    def replace_route_paths(
+        self,
+        _: Any,  # noqa: ANN401
+        project: str,
+        rows: list[tuple[str, str, str, bool]],
+    ) -> None:
+        """Keep the paths the routes are served at."""
+        self.route_paths = rows
+
     def relations(self, relation: str) -> set[tuple[str, str]]:
         """Return the edges of one relation."""
         return {(one, two) for one, two, kind, _ in self.edges if kind == relation}
@@ -330,6 +379,9 @@ def store(monkeypatch: pytest.MonkeyPatch) -> Store:
         "code_symbols",
         "symbol_names_of",
         "sourced_edges",
+        "typed_nodes",
+        "edges_out_of",
+        "replace_route_paths",
     ):
         monkeypatch.setattr(codegraph, name, getattr(kept, name))
     return kept
@@ -3589,3 +3641,407 @@ def test_a_cpp_method_follows_its_class_moving(store: Store) -> None:
         f"{CPP_STORE_PATH}::.run()@L8",
         f"{CPP_STORE_PATH}::.rebuild()@L6",
     ) in store.relations("calls")
+
+
+FASTAPI_APP = '''from fastapi import FastAPI, APIRouter
+
+from pkg.routes import items, users
+
+PREFIX = "/v1"
+app = FastAPI()
+api = APIRouter(prefix="/api")
+
+
+@api.get("/health")
+def health():
+    """Answer once the database does."""
+
+
+for part in (items, users):
+    api.include_router(part.router)
+
+app.include_router(api, prefix=PREFIX)
+'''
+FASTAPI_ITEMS = '''from fastapi import APIRouter
+
+router = APIRouter(prefix="/items")
+
+
+@router.get("/")
+def listed():
+    """List the items."""
+
+
+@router.api_route("/{item_id}", methods=["get", "delete"])
+def one(item_id: int):
+    return item_id
+'''
+FASTAPI_USERS = """from fastapi import APIRouter
+
+router = APIRouter()
+
+
+@router.websocket("/users/feed")
+async def feed(socket):
+    pass
+"""
+
+
+def labels(symbols: list[Any], kind: str) -> list[str]:
+    """Return the labels of the symbols of one kind."""
+    return [symbol.label for symbol in symbols if symbol.kind == kind]
+
+
+def test_python_routes_and_routers_are_symbols() -> None:
+    """A route keeps its own router's prefix; a loop mounts once per name."""
+    symbols, references = PythonParser().extract_code(FASTAPI_APP)
+    assert labels(symbols, "router") == ["app", "api"]
+    assert labels(symbols, "route") == ["GET /api/health"]
+    route = next(symbol for symbol in symbols if symbol.kind == "route")
+    assert route.parent == "api@L7"
+    assert dict(route.detail) == {
+        "method": "GET",
+        "path": "/api/health",
+        "router": "api",
+    }
+    api = next(symbol for symbol in symbols if symbol.label == "api")
+    assert dict(api.detail) == {"prefix": "/api", "app": False}
+    assert labels(symbols, "constant") == ["PREFIX"]
+    taken = {
+        (one.scope, one.kind, one.name, one.receiver)
+        for one in references
+        if one.kind in ("handled_by", "mounts")
+    }
+    assert taken == {
+        ("GET /api/health@L10", "handled_by", "health", ""),
+        ("api@L7", "mounts", "items.router", ""),
+        ("api@L7", "mounts", "users.router", ""),
+        ("app@L6", "mounts", "@api@L7", "/v1"),
+    }
+
+
+def test_python_route_forms() -> None:
+    """Listed methods, a websocket, Flask, and no route without a path."""
+    symbols, _ = PythonParser().extract_code(FASTAPI_ITEMS + FASTAPI_USERS)
+    assert labels(symbols, "route") == [
+        "GET /items",
+        "GET /items/{item_id}",
+        "DELETE /items/{item_id}",
+        "WS /users/feed",
+    ]
+    flask = (
+        "from flask import Blueprint\n"
+        "\n"
+        'pages = Blueprint("pages", __name__, url_prefix="/pages")\n'
+        "\n"
+        "\n"
+        '@pages.route("/<int:page>", methods=METHODS)\n'
+        "def page(page):\n"
+        "    pass\n"
+        "\n"
+        "\n"
+        "@cache.memoize(60)\n"
+        '@pages.route(f"/{NAME}")\n'
+        "def named():\n"
+        "    pass\n"
+    )
+    symbols, _ = PythonParser().extract_code(flask)
+    assert labels(symbols, "route") == ["ANY /pages/<int:page>"]
+
+
+def test_ecmascript_routes_need_a_router_of_the_file() -> None:
+    """An HTTP client's get is no route; a chained route declares each verb."""
+    source = (
+        'import express from "express";\n'
+        'import { users } from "./users";\n'
+        'const auth = require("./auth");\n'
+        "const app = express();\n"
+        "const router = express.Router();\n"
+        'router.get("/orders/:id", orders.show);\n'
+        'router.route("/carts").get(listCarts).post(addCart);\n'
+        'app.use("/api", auth, router);\n'
+        "app.use(users);\n"
+        'axios.get("/api/orders");\n'
+    )
+    symbols, references = TypeScriptParser().extract_code(source)
+    assert labels(symbols, "router") == ["app", "router"]
+    assert sorted(labels(symbols, "route")) == [
+        "GET /carts",
+        "GET /orders/:id",
+        "POST /carts",
+    ]
+    taken = {
+        (one.scope, one.kind, one.name, one.receiver)
+        for one in references
+        if one.kind in ("handled_by", "mounts")
+    }
+    assert taken == {
+        ("GET /orders/:id@L6", "handled_by", "show", "orders"),
+        ("GET /carts@L7", "handled_by", "listCarts", ""),
+        ("POST /carts@L7", "handled_by", "addCart", ""),
+        ("app@L4", "mounts", "./auth#default", "/api"),
+        ("app@L4", "mounts", "@router@L5", "/api"),
+        ("app@L4", "mounts", "./users#users", ""),
+    }
+
+
+def test_a_route_is_handled_by_its_function_and_served_through_its_mounts(
+    store: Store,
+) -> None:
+    """The full path walks every router mounting the route's own."""
+    index(
+        store,
+        {
+            "pkg/__init__.py": "",
+            "pkg/routes/__init__.py": "",
+            "pkg/app.py": FASTAPI_APP,
+            "pkg/routes/items.py": FASTAPI_ITEMS,
+            "pkg/routes/users.py": FASTAPI_USERS,
+        },
+    )
+    assert ("pkg/app.py::GET /api/health@L10", "pkg/app.py::health()@L11") in (
+        store.relations("handled_by")
+    )
+    assert store.summaries["pkg/app.py::GET /api/health@L10"] == (
+        "Answer once the database does."
+    )
+    assert store.relations("mounts") == {
+        ("pkg/app.py::app@L6", "pkg/app.py::api@L7"),
+        ("pkg/app.py::api@L7", "pkg/routes/items.py::router@L3"),
+        ("pkg/app.py::api@L7", "pkg/routes/users.py::router@L3"),
+    }
+    assert store.edge_meta[("pkg/app.py::app@L6", "pkg/app.py::api@L7", "mounts")][
+        "prefixes"
+    ] == ["/v1"]
+    assert ("pkg/app.py::api@L7", "pkg/app.py::GET /api/health@L10") in (
+        store.relations("contains")
+    )
+    assert {
+        (path, method, mounted) for _, method, path, mounted in store.route_paths
+    } == {
+        ("/v1/api/health", "GET", True),
+        ("/v1/api/items", "GET", True),
+        ("/v1/api/items/{item_id}", "GET", True),
+        ("/v1/api/items/{item_id}", "DELETE", True),
+        ("/v1/api/users/feed", "WS", True),
+    }
+
+
+def test_a_router_reached_through_a_package_and_one_nothing_mounts(
+    store: Store,
+) -> None:
+    """`pkg.module.router` walks into the submodule; an unmounted path stays its own."""
+    app = (
+        "from fastapi import FastAPI\n"
+        "from pkg import api\n"
+        "\n"
+        "app = FastAPI()\n"
+        'app.include_router(api.orders.router, prefix="/api/orders")\n'
+    )
+    orders = (
+        'router = APIRouter()\n\n\n@router.get("/{order_id}")\ndef one():\n    pass\n'
+    )
+    loose = (
+        'spare = APIRouter()\n\n\n@spare.post("/spare")\ndef spare_one():\n    pass\n'
+    )
+    index(
+        store,
+        {
+            "pkg/__init__.py": "",
+            "pkg/api/__init__.py": "",
+            "pkg/app.py": app,
+            "pkg/api/orders.py": orders,
+            "pkg/spare.py": loose,
+        },
+    )
+    assert {(path, mounted) for _, _, path, mounted in store.route_paths} == {
+        ("/api/orders/{order_id}", True),
+        ("/spare", False),
+    }
+
+
+def test_an_express_router_is_mounted_through_its_import(store: Store) -> None:
+    """A default export is the one router of its file."""
+    app = (
+        'import express from "express";\n'
+        'import users from "./routes/users";\n'
+        "const app = express();\n"
+        'app.use("/api/users", users);\n'
+    )
+    users = (
+        'import { Router } from "express";\n'
+        "const router = Router();\n"
+        "function show(req, res) {}\n"
+        'router.get("/:id", show);\n'
+        "export default router;\n"
+    )
+    index(store, {"src/app.ts": app, "src/routes/users.ts": users})
+    assert ("src/routes/users.ts::GET /:id@L4", "src/routes/users.ts::show()@L3") in (
+        store.relations("handled_by")
+    )
+    assert [
+        (method, path, mounted) for _, method, path, mounted in store.route_paths
+    ] == [("GET", "/api/users/:id", True)]
+
+
+GO_MAIN = """package main
+
+import "example.com/alpha/admin"
+
+func main() {
+	r := chi.NewRouter()
+	r.Get("/items", list)
+	r.Route("/api", func(r chi.Router) {
+		r.Get("/x", x)
+	})
+	r.Mount("/admin", admin.Routes())
+	resp, _ := http.Get("http://example.com/x")
+	http.ListenAndServe(":80", r)
+}
+
+func list() {}
+
+func x() {}
+"""
+GO_ADMIN = """package admin
+
+func Routes() chi.Router {
+	r := chi.NewRouter()
+	r.Get("/users", users)
+	return r
+}
+
+func users() {}
+
+func Register(g *gin.RouterGroup) {
+	g.GET("/ping", users)
+}
+"""
+
+
+def test_go_routes_need_a_router_the_file_knows() -> None:
+    """A client's Get is no route; groups, subrouters and patterns are."""
+    source = (
+        "package main\n"
+        "\n"
+        "func main() {\n"
+        "\tm := mux.NewRouter()\n"
+        '\tm.HandleFunc("/p", h).Methods("GET", "POST")\n'
+        '\tsub := m.PathPrefix("/v2").Subrouter()\n'
+        '\tsub.HandleFunc("/q", q)\n'
+        '\thttp.HandleFunc("GET /health/{id}", health)\n'
+        "\te := echo.New()\n"
+        '\tg := e.Group("/api")\n'
+        '\tg.POST("/things", s.things)\n'
+        '\thttp.Get("/nothing")\n'
+        "}\n"
+    )
+    symbols, references = GoParser().extract_code(source)
+    assert labels(symbols, "router") == ["m", "sub", "DefaultServeMux", "e", "g"]
+    assert sorted(labels(symbols, "route")) == [
+        "ANY /v2/q",
+        "GET /health/{id}",
+        "GET /p",
+        "POST /api/things",
+        "POST /p",
+    ]
+    assert {
+        (one.scope, one.name, one.receiver)
+        for one in references
+        if one.kind == "mounts"
+    } == {("m@L4", "@sub@L6", ""), ("e@L9", "@g@L10", "")}
+
+
+def test_go_routes_are_served_through_a_mount_made_by_a_call(store: Store) -> None:
+    """A mounted call takes the routers its function makes; a parameter is partial."""
+    index(
+        store,
+        {"cmd/main.go": GO_MAIN, "admin/routes.go": GO_ADMIN},
+        modules={"example.com/alpha": ""},
+    )
+    assert ("cmd/main.go::GET /items@L7", "cmd/main.go::list()@L16") in (
+        store.relations("handled_by")
+    )
+    assert ("cmd/main.go::r@L6", "admin/routes.go::r@L4") in store.relations("mounts")
+    assert {
+        (method, path, mounted) for _, method, path, mounted in store.route_paths
+    } == {
+        ("GET", "/items", True),
+        ("GET", "/api/x", True),
+        ("GET", "/admin/users", True),
+        ("GET", "/ping", False),
+    }
+
+
+RUST_LIB = """mod api;
+
+fn app() -> Router {
+    Router::new()
+        .route("/items", get(list))
+        .nest("/api", api::routes())
+}
+
+async fn list() {}
+
+async fn run() {
+    axum::serve(listener, app()).await;
+}
+"""
+RUST_API = """pub fn routes() -> Router {
+    Router::new().route("/users/{id}", get(user).delete(drop_user))
+}
+
+async fn user() {}
+
+async fn drop_user() {}
+"""
+
+
+def test_rust_routes_of_actix_and_rocket() -> None:
+    """A function under a route attribute is a router of its one route."""
+    source = (
+        '#[get("/users/{id}")]\n'
+        "async fn user() {}\n"
+        "\n"
+        '#[route("/both", method = "GET", method = "POST")]\n'
+        "async fn both() {}\n"
+        "\n"
+        "fn main() {\n"
+        "    let app = App::new()\n"
+        '        .service(web::scope("/api").service(user))\n'
+        '        .route("/h", web::get().to(health));\n'
+        '    rocket::build().mount("/v1", routes![user, both]);\n'
+        "}\n"
+    )
+    symbols, references = RustParser().extract_code(source)
+    assert sorted(labels(symbols, "route")) == [
+        "GET /both",
+        "GET /h",
+        "GET /users/{id}",
+        "POST /both",
+    ]
+    assert {
+        (one.scope, one.name, one.receiver)
+        for one in references
+        if one.kind == "mounts"
+    } == {
+        ("app@L8", '@web::scope("/api")@L9', ""),
+        ('web::scope("/api")@L9', "@user@L2", ""),
+        ("rocket::build()@L11", "@user@L2", "/v1"),
+        ("rocket::build()@L11", "@both@L5", "/v1"),
+    }
+
+
+def test_rust_routes_are_served_through_a_nested_module(store: Store) -> None:
+    """`nest` of a call reaches the router its function returns."""
+    index(store, {"src/lib.rs": RUST_LIB, "src/api.rs": RUST_API}, crates=RUST_CRATES)
+    assert ("src/api.rs::DELETE /users/{id}@L2", "src/api.rs::drop_user()@L7") in (
+        store.relations("handled_by")
+    )
+    assert {
+        (method, path, mounted) for _, method, path, mounted in store.route_paths
+    } == {
+        ("GET", "/items", True),
+        ("GET", "/api/users/{id}", True),
+        ("DELETE", "/api/users/{id}", True),
+    }

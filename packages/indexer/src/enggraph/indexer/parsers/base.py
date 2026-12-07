@@ -26,7 +26,8 @@ def strip_literal(value: str) -> str:
 # What a code reference names: a module, a module that may be the name a
 # `from` import takes, a called name, a base class, the type a Go method
 # declared in another file of its package belongs to, the qualified name a PHP
-# symbol declares, a constant or field a scope reads.
+# symbol declares, a constant or field a scope reads, the handler of an HTTP
+# route, a router another one mounts.
 IMPORTS = "imports"
 IMPORTS_NAME = "imports_name"
 CALLS = "calls"
@@ -34,16 +35,22 @@ INHERITS = "inherits"
 RECEIVER = "receiver"
 DECLARES = "declares"
 READS = "reads"
+HANDLED_BY = "handled_by"
+MOUNTS = "mounts"
 
 
 class CodeSymbol(NamedTuple):
-    """A function, method, class, constant or field a file declares."""
+    """A function, method, class, constant or field a file declares.
+
+    `detail` is what the node's metadata carries besides, as a route's method.
+    """
 
     key: str
     label: str
     kind: str
     line: int
     parent: str
+    detail: tuple[tuple[str, str | bool], ...] = ()
 
 
 class SymbolForTests(CodeSymbol):
