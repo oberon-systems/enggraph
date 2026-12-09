@@ -37,6 +37,7 @@ PIECES = (
     (3, 40, "zones alpha.example.com records name www alias name pool-a"),
     (41, 52, "zones records name api alias name pool-beta.example.net"),
 )
+VECTOR = [1.0] + [0.0] * 767
 
 
 @pytest.fixture
@@ -67,6 +68,13 @@ def project(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
                 ],
             )
             save_value_chunks(cursor, PROJECT, [(ZONES, PIECES)])
+            cursor.execute(
+                "INSERT INTO chunks (project, node_id, kind, chunk_index,"
+                " start_line, end_line, words, content_hash, model, chunk_chars,"
+                " chunker, embedding) VALUES (%s, %s, 'summary', 0, 0, 0,"
+                " lexical_words(%s), MD5(%s), 'test', 0, 0, %s::vector);",
+                (PROJECT, ZONES, NODES[1][3], NODES[1][3], str(VECTOR)),
+            )
 
         @contextmanager
         def transaction() -> Iterator[db.Session]:
@@ -79,11 +87,9 @@ def project(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
         conn.close()
 
 
-def found(query: str) -> dict[str, dict]:
-    """Search the project by words alone, by id."""
-    result = search.hybrid_search(
-        PROJECT, None, query, 10, mode="lexical", snippets=False
-    )
+def found(query: str, mode: str = "lexical") -> dict[str, dict]:
+    """Search the project, by id."""
+    result = search.hybrid_search(PROJECT, None, query, 10, mode=mode, snippets=False)
     return {row["id"]: row for row in result["rows"]}
 
 
@@ -91,4 +97,15 @@ def found(query: str) -> dict[str, dict]:
 def test_a_key_is_found_by_a_value_deep_in_it() -> None:
     """The row names the key and the lines of the run that holds the value."""
     row = found("pool-beta.example.net")[ZONES]
+    assert (row["matched"], row["start_line"], row["end_line"]) == ("value", 41, 52)
+
+
+@pytest.mark.usefixtures("project")
+def test_the_vector_of_its_summary_does_not_take_the_lines_away(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Both halves find the key; the row keeps the run its value is in."""
+    monkeypatch.setattr(search, "embed_query", lambda *_args, **_kwargs: VECTOR)
+    row = found("pool-beta.example.net", mode="hybrid")[ZONES]
+    assert row["vector_rank"] is not None and row["lexical_rank"] is not None
     assert (row["matched"], row["start_line"], row["end_line"]) == ("value", 41, 52)

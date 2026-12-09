@@ -450,15 +450,25 @@ HYBRID = """WITH scope AS (
                     COALESCE(l.id, v.id) AS id,
                     COALESCE(1.0 / (60 + l.rank), 0)
                       + COALESCE(1.0 / (60 + v.rank), 0) AS score,
-                    COALESCE(v.start_line, l.start_line) AS start_line,
-                    COALESCE(v.end_line, l.end_line) AS end_line,
-                    COALESCE(v.snippet, l.snippet) AS snippet,
-                    COALESCE(v.kind, l.kind) AS kind,
+                    CASE WHEN pick.lexical THEN l.start_line
+                         ELSE COALESCE(v.start_line, l.start_line) END AS start_line,
+                    CASE WHEN pick.lexical THEN l.end_line
+                         ELSE COALESCE(v.end_line, l.end_line) END AS end_line,
+                    CASE WHEN pick.lexical THEN l.snippet
+                         ELSE COALESCE(v.snippet, l.snippet) END AS snippet,
+                    CASE WHEN pick.lexical THEN l.kind
+                         ELSE COALESCE(v.kind, l.kind) END AS kind,
                     COALESCE(l.whole, false) AS whole,
                     l.rank AS lexical_rank, v.rank AS vector_rank
                FROM lexical_ranked AS l
                FULL OUTER JOIN vector_ranked AS v
                  ON v.project = l.project AND v.id = l.id
+               -- A key found by its value keeps the lines that hold it: the
+               -- vector of its summary points at no line.
+               CROSS JOIN LATERAL (
+                 SELECT COALESCE(l.kind = 'value' AND v.kind = 'summary', false)
+                          AS lexical
+               ) AS pick
            ),
            ranked AS (
              SELECT f.*, ROW_NUMBER() OVER (

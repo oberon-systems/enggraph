@@ -64,6 +64,21 @@ def test_a_mapping_names_its_keys_and_a_list_its_items() -> None:
     assert found["hosts"].summary == "list of 2: alpha, beta"
 
 
+def test_an_item_with_no_name_is_named_by_its_first_value() -> None:
+    """Twelve items called `repo` say nothing; their values do."""
+    content = (
+        "repos:\n"
+        "  - repo: https://example.com/alpha\n"
+        "    rev: v1\n"
+        "  - password: hunter2\n"
+        "    repo: local\n"
+    )
+    assert (
+        values(content)["repos"].summary
+        == "list of 2: https://example.com/alpha, local"
+    )
+
+
 def test_a_long_mapping_is_named_by_its_first_keys() -> None:
     """Past the first keys the summary only says there are more."""
     content = "big:\n" + "".join(f"  k{i}: {i}\n" for i in range(12))

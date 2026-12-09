@@ -159,9 +159,11 @@ def _label(item: Node) -> str:
         return node_text(body)
     if body.type in MAPPINGS:
         pairs = {_pair_key(pair): pair for pair in _pairs(body)}
-        for key in NAMING_KEYS:
-            if key in pairs:
-                return _label(pairs[key].child_by_field_name("value"))
+        for key in (*NAMING_KEYS, *pairs):
+            if key in pairs and not is_secret_key(key):
+                label = _label(pairs[key].child_by_field_name("value"))
+                if label and label not in ("list", "mapping"):
+                    return label
         return _clip(next(iter(pairs), ""), ITEM_CHARS)
     return "list" if body.type in SEQUENCES else ""
 
