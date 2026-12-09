@@ -52,6 +52,21 @@ queries:
     query: Which backup job writes to storage-02?
     expect: [config/backup/jobs.yaml]
     nodes: [config/backup/jobs.yaml::jobs]
+  - id: doc-section-body
+    kind: discovery
+    query: How do I restore the payments database from a snapshot?
+    expect: [docs/runbook.md]
+    nodes: [docs/runbook.md::Recovery]
+  - id: doc-deep-subsection
+    kind: discovery
+    query: Which port does the postgres exporter listen on?
+    expect: [docs/runbook.md]
+    nodes: [docs/runbook.md::Observability]
+  - id: doc-list-item
+    kind: discovery
+    query: Are users logged out when the signing key is rotated?
+    expect: [docs/runbook.md]
+    nodes: [docs/runbook.md::Credentials]
   - id: token-signing
     kind: discovery
     query: Where are tokens signed?

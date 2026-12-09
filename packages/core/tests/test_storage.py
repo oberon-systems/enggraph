@@ -786,14 +786,23 @@ def test_a_key_keeps_the_runs_of_its_value_as_words_alone() -> None:
     values = [("data/a.yaml::zones", pieces), ("data/a.yaml::empty", ())]
     assert save_value_chunks(cursor, "alpha", values) == 2
     delete, cleared = cursor.execute.call_args.args
-    assert "kind = 'value'" in delete
-    assert cleared == ("alpha", ["data/a.yaml::zones", "data/a.yaml::empty"])
+    assert "kind = %s" in delete
+    assert cleared == ("alpha", ["data/a.yaml::zones", "data/a.yaml::empty"], "value")
     insert, rows = cursor.executemany.call_args.args
-    assert "'value'" in insert and "embedding" not in insert
-    assert [row[:5] for row in rows] == [
-        ("alpha", "data/a.yaml::zones", 0, 2, 4),
-        ("alpha", "data/a.yaml::zones", 1, 5, 9),
+    assert "embedding" not in insert
+    assert [row[:6] for row in rows] == [
+        ("alpha", "data/a.yaml::zones", "value", 0, 2, 4),
+        ("alpha", "data/a.yaml::zones", "value", 1, 5, 9),
     ]
+
+
+def test_a_heading_keeps_its_runs_under_its_own_kind() -> None:
+    """Section chunks are cleared and written apart from value chunks."""
+    cursor = MagicMock()
+    values = [("docs/a.md::Install", ((3, 8, "Install make install"),))]
+    assert save_value_chunks(cursor, "alpha", values, "section") == 1
+    assert cursor.execute.call_args.args[1][2] == "section"
+    assert cursor.executemany.call_args.args[1][0][2] == "section"
 
 
 def test_an_entity_named_twice_writes_one_docstring_chunk() -> None:

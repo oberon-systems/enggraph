@@ -463,10 +463,12 @@ HYBRID = """WITH scope AS (
                FROM lexical_ranked AS l
                FULL OUTER JOIN vector_ranked AS v
                  ON v.project = l.project AND v.id = l.id
-               -- A key found by its value keeps the lines that hold it: the
-               -- vector of its summary points at no line.
+               -- A key or heading found by what it holds keeps the lines that
+               -- hold it: the vector of its summary points at no line.
                CROSS JOIN LATERAL (
-                 SELECT COALESCE(l.kind = 'value' AND v.kind = 'summary', false)
+                 SELECT COALESCE(
+                          l.kind IN ('value', 'section') AND v.kind = 'summary', false
+                        )
                           AS lexical
                ) AS pick
            ),
@@ -618,7 +620,7 @@ def with_snippets(rows: list[db.Row], deadline: Deadline | None = None) -> list[
             "start": row["start_line"],
             "end": row["end_line"],
         }
-        if row.get("matched") in ("source", "docstring", "value")
+        if row.get("matched") in ("source", "docstring", "value", "section")
         and row["file_path"] is not None
         and row["start_line"] is not None
         and row["end_line"] is not None

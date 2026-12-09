@@ -24,7 +24,7 @@ from enggraph.indexer.indexer import (
 )
 from enggraph.indexer.parsers import get_parser, registry, revision_for
 from enggraph.indexer.parsers.ansible import AnsibleParser
-from enggraph.indexer.parsers.languages import JsonParser
+from enggraph.indexer.parsers.languages import JsonParser, MarkdownParser
 
 PATH = "docker-compose.yaml"
 COMPOSE = """
@@ -125,7 +125,7 @@ def test_only_a_key_that_is_a_node_is_described(
     monkeypatch.setattr(
         indexer,
         "save_value_chunks",
-        lambda _cursor, _project, rows: written.setdefault("chunks", rows),
+        lambda _cursor, _project, rows, _kind: written.setdefault("chunks", rows),
     )
     path = "data/alpha.yaml"
     parser = get_parser(path)
@@ -134,6 +134,42 @@ def test_only_a_key_that_is_a_node_is_described(
     describe_values(None, "alpha", path, entities, parser, "role: web\nport: 80\n")
     assert written["summaries"] == [(f"{path}::role", "web")]
     assert written["chunks"] == [(f"{path}::role", ((1, 1, "role web"),))]
+
+
+def test_the_markdown_revision_covers_what_reads_a_section() -> None:
+    """A change to the section summaries reads every Markdown file again."""
+    out: list[str] = []
+    registry._fold(MarkdownParser.__module__, MarkdownParser.__name__, set(), out)
+    folded = {one.split("\0", 1)[0].rsplit(".", 1)[1] for one in out}
+    assert {"section_values", "summarize_section", "section_pieces"} <= folded
+
+
+def test_a_heading_is_described_by_its_section(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Its words go to chunks of kind section, its summary onto the node."""
+    written: dict[str, Any] = {}
+    monkeypatch.setattr(
+        indexer,
+        "save_entity_summaries",
+        lambda _cursor, _project, rows: written.setdefault("summaries", rows),
+    )
+    monkeypatch.setattr(
+        indexer,
+        "save_value_chunks",
+        lambda _cursor, _project, rows, kind: written.update(chunks=rows, kind=kind),
+    )
+    path = "docs/alpha.md"
+    parser = get_parser(path)
+    assert parser is not None
+    entities = [{"name": "Install", "type": "heading"}]
+    content = "## Install\n\nRun make install.\n"
+    describe_values(None, "alpha", path, entities, parser, content)
+    assert written["summaries"] == [(f"{path}::Install", "Run make install.")]
+    assert written["kind"] == "section"
+    assert written["chunks"] == [
+        (f"{path}::Install", ((1, 3, "Install\n## Install\n\nRun make install."),))
+    ]
 
 
 def test_the_link_revision_covers_every_resolver() -> None:

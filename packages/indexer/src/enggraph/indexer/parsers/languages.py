@@ -68,6 +68,7 @@ from enggraph.indexer.parsers.http import (
 )
 from enggraph.indexer.parsers.http_go import go_http
 from enggraph.indexer.parsers.http_rust import rust_http
+from enggraph.indexer.parsers.mdsections import section_values
 from enggraph.indexer.parsers.puppetuses import puppet_uses
 from enggraph.indexer.parsers.terraform import terraform_relations
 from enggraph.indexer.parsers.yamlvalues import key_values
@@ -1560,6 +1561,7 @@ class MarkdownParser(CodeParser):
     """Markdown specific AST parser."""
 
     FAMILY = "markdown"
+    VALUE_KIND = "section"
     ENTITY_QUERY = """
         (atx_heading (atx_h1_marker) (inline) @heading)
         (atx_heading (atx_h2_marker) (inline) @heading)
@@ -1568,6 +1570,10 @@ class MarkdownParser(CodeParser):
     def __init__(self) -> None:
         """Initialize Markdown parser."""
         super().__init__(tree_sitter_markdown.language())
+
+    def get_values(self, content: str, rel_path: str) -> list[KeyValue]:
+        """Return what each H1 and H2 section holds."""
+        return section_values(content)
 
 
 class TOMLParser(CodeParser):

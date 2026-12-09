@@ -14,6 +14,7 @@ from enggraph.core.config import (
 )
 from enggraph.core.identifiers import truncate
 from enggraph.indexer.parsers import MarkdownParser, parser_class
+from enggraph.indexer.parsers.mdsections import document_summary
 
 # The head of a code file a summary is written from, by any producer; keeping
 # only that much bounds the memory of a pass over a large tree.
@@ -62,11 +63,11 @@ def leading_comment(content: str) -> str:
 
 
 def extract_summary(rel_path: str, content: str, entities: list[dict[str, str]]) -> str:
-    """Summarize a file by its title, its leading comment, or what it declares."""
+    """Summarize a file by its title and sections, its comment, or what it declares."""
     if parser_class(rel_path) is MarkdownParser:
-        title = markdown_title(content)
-        if title:
-            return truncate(title, MAX_SUMMARY_LENGTH)
+        described = document_summary(content, markdown_title(content))
+        if described:
+            return truncate(described, MAX_SUMMARY_LENGTH)
 
     comment = leading_comment(content)
     if comment:

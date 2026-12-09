@@ -103,6 +103,8 @@ class CodeParser:
     ENTITY_QUERY: str = ""
     RELATION_QUERY: str = ""
     FAMILY: str = ""
+    # The chunk kind the words of a value are stored under.
+    VALUE_KIND: str = "value"
     # Node types that can own a call, for attributing a call site to its
     # caller. Empty means the grammar takes no part in cross-file linking.
     SCOPE_TYPES: frozenset[str] = frozenset()

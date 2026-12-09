@@ -398,6 +398,32 @@ def test_a_docstring_hit_shows_its_lines_from_the_tree(
     assert shown["snippet"] == '"""Skip a file whose hash is unchanged."""'
 
 
+def test_a_section_hit_shows_the_lines_that_hold_it(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A heading found by its section's words points at the run."""
+    wanted: list[dict[str, Any]] = []
+
+    def read(
+        ranges: list[dict[str, Any]], deadline: Deadline | None = None
+    ) -> list[str]:
+        wanted.extend(ranges)
+        return ["Restore the snapshot."]
+
+    monkeypatch.setattr(search, "read_ranges", read)
+    row = {
+        "project": "alpha",
+        "file_path": "docs/runbook.md",
+        "start_line": 30,
+        "end_line": 44,
+        "matched": "section",
+        "summary": "Stop the workers first.",
+    }
+    shown = search.with_snippets([row])[0]
+    assert (wanted[0]["start"], wanted[0]["end"]) == (30, 44)
+    assert shown["snippet"] == "Restore the snapshot."
+
+
 def test_a_yaml_value_hit_shows_the_lines_that_hold_it(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

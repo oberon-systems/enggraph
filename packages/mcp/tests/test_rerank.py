@@ -259,3 +259,29 @@ def test_the_graph_switch_is_read_on_every_call(
     else:
         monkeypatch.setenv(reranking.GRAPH_SWITCH, value)
     assert graph_enabled() is expected
+
+
+def test_a_code_project_answers_with_one_heading() -> None:
+    """The second heading is dropped, however much room is left."""
+    rows = [
+        row("first", type="heading", rrf=0.03),
+        row("second", type="heading", rrf=0.03),
+        row("code", rrf=0.001),
+    ]
+    assert ids(rerank(rows, "worker", 10, True)) == ["first", "code"]
+
+
+def test_a_docs_project_keeps_every_heading_in_place() -> None:
+    """Prose is what a docs project is made of."""
+    rows = [
+        row("first", type="heading", project_type="docs", rrf=0.03),
+        row("second", type="heading", project_type="docs", rrf=0.03),
+        row("other", project_type="docs", rrf=0.001),
+    ]
+    assert ids(rerank(rows, "worker", 10, True)) == ["first", "second", "other"]
+
+
+def test_a_query_naming_code_gets_no_heading_of_a_code_project() -> None:
+    """A section that mentions AuthService is not what depends on it."""
+    rows = [row("doc", type="heading", rrf=0.03), row("code", rrf=0.001)]
+    assert ids(rerank(rows, "What depends on AuthService?", 10, True)) == ["code"]

@@ -1580,7 +1580,7 @@ def search_code(args: Args, session_project: str | None) -> Result:
                 "snippet": row["snippet"],
             }
         )
-        if row.get("matched") in ("summary", "docstring", "value", "graph"):
+        if row.get("matched") in ("summary", "docstring", "value", "section", "graph"):
             shown["matched"] = row["matched"]
         rows.append(shown)
 

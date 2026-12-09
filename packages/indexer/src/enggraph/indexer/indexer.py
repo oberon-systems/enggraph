@@ -190,7 +190,7 @@ def describe_values(
     parser: CodeParser,
     content: str,
 ) -> None:
-    """Give each key node of a file the summary and the words of its value."""
+    """Give each key or heading node the summary and the words of what it holds."""
     written = {entity["name"] for entity in entities}
     values = [
         (entity_node_id(rel_path, one.name), one)
@@ -203,7 +203,10 @@ def describe_values(
         cursor, project, [(node_id, one.summary) for node_id, one in values]
     )
     save_value_chunks(
-        cursor, project, [(node_id, one.pieces) for node_id, one in values]
+        cursor,
+        project,
+        [(node_id, one.pieces) for node_id, one in values],
+        parser.VALUE_KIND,
     )
 
 

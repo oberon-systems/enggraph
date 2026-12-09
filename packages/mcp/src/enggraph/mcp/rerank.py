@@ -28,6 +28,8 @@ STRONG_DEPTH = 20
 GRAPH_SWITCH = "MCP_GRAPH_RANK"
 GRAPH_OFF = {"0", "false", "off", "no"}
 PROSE_PENALTY = -0.25
+# Prose rows a code project answers with, none when the query names code.
+PROSE_LIMIT = 1
 EXTERNAL_PENALTY = -0.5
 VENDOR_PENALTY = -0.5
 TEST_PENALTY = -0.15
@@ -225,6 +227,26 @@ def bonus(
     return units * UNIT
 
 
+def without_spare_prose(
+    scored: list[dict[str, Any]], limit: int
+) -> list[dict[str, Any]]:
+    """Drop the prose rows of a code project past the best `limit`.
+
+    A section mentions the classes it documents, so its words match a question
+    about the code itself; one heading is worth a place, more crowd the code out.
+    """
+    prose: dict[str, int] = {}
+    kept = []
+    for item in scored:
+        row = item["row"]
+        if is_prose(row):
+            prose[row["project"]] = prose.get(row["project"], 0) + 1
+            if prose[row["project"]] > limit:
+                continue
+        kept.append(item)
+    return kept
+
+
 def rerank(
     rows: list[Row], query: str, limit: int, enabled: bool
 ) -> list[dict[str, Any]]:
@@ -251,6 +273,9 @@ def rerank(
         for index, row in enumerate(rows)
     ]
     scored.sort(key=lambda item: (-item["score"], item["row"]["id"]))
+    if enabled:
+        named = any(query_identifiers.values())
+        scored = without_spare_prose(scored, 0 if named else PROSE_LIMIT)
 
     seen: dict[str, int] = {}
     placed = []

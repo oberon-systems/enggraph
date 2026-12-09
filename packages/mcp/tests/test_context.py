@@ -1200,3 +1200,44 @@ def test_a_route_question_keeps_the_routers_of_a_low_hit(
 def test_a_question_about_serving_is_about_routes(query: str, asked: bool) -> None:
     """HTTP alone may be a client's; beside a word of serving it is a server's."""
     assert context.asks_routes(query) is asked
+
+
+def test_a_heading_of_a_code_project_brings_no_document_along(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The file of a symbol comes with it; the file and folders of a heading do not."""
+    symbol = {**seed_row(0), "id": "a.py::f@L1", "name": "f", "type": "function"}
+    heading = {**seed_row(1), "id": "README.md::Install", "type": "heading"}
+    heading["file_path"] = "README.md"
+
+    def containers(frontier: list[dict[str, str]], *rest: object) -> list[Any]:
+        return [
+            {
+                **neighbour_rows([seed])[0],
+                "node_id": seed["id"].split("::")[0],
+                "type": "file",
+                "relation_type": "contains",
+                "direction": "incoming",
+            }
+            for seed in frontier
+        ]
+
+    asked: list[list[dict[str, str]]] = []
+    Stage(monkeypatch)
+    found = {"rows": [symbol, heading], "vectorAvailable": False}
+    monkeypatch.setattr(context, "hybrid_search", lambda *a, **k: found)
+    monkeypatch.setattr(context, "fetch_neighbours", containers)
+    monkeypatch.setattr(
+        context, "fetch_first_hop", lambda frontier, *rest: (containers(frontier), [])
+    )
+    monkeypatch.setattr(
+        context, "fetch_ancestors", lambda seeds, *rest: asked.append(seeds) or []
+    )
+    expand = {tier: 1 for tier in ("caller", "callee", "test", "defines", "import")}
+    packet = context.build_context(
+        "q", "alpha", None, 5, 60000, expand, True, True, detail="summary"
+    )
+    ids = {entry["id"] for entry in packet["entries"]}
+    assert {"a.py::f@L1", "README.md::Install", "a.py"} <= ids
+    assert "README.md" not in ids
+    assert asked == [[{"project": "alpha", "id": "a.py::f@L1"}]]

@@ -337,6 +337,21 @@ what it calls. A call into a `.js` file cannot: those files belong to the
 code extractor, whose symbols this pass never sees, so the edge would be a
 placeholder rather than a link.
 
+## Markdown
+
+An H1 or H2 heading is a node, and says what its section holds: the author's
+own first paragraph, with links and emphasis taken out, or the length and
+first items of a list it opens with, followed by the names of the H3s below
+it. An H1 holds its introduction alone, up to the next heading; an H2 holds
+everything down to the next H1 or H2, its H3s included.
+
+The words of a section are kept by runs of at most 40 lines, cut at a blank
+line where one is near, each run carrying the names of the headings it falls
+under. `search_code` and `get_context` find the heading by a word only its
+body holds, `matched: section`, and point at the lines of that run. The file
+itself is summarized by its title, the first sentence of its introduction and
+the names of its H2s, until a model writes a better summary.
+
 ## PHP
 
 `.php` goes to the code extractor, which reads classes, functions,

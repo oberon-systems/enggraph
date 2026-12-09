@@ -31,6 +31,7 @@ from enggraph.mcp.rerank import (
     bare_name,
     graph_enabled,
     identifiers,
+    is_prose,
     is_test,
     is_vendored,
     rerank,
@@ -924,6 +925,13 @@ def build_context(
     # Which seed a node was reached from, and how much that seed has already
     # spent on the tier: what keeps one hub file from filling the packet.
     order = {seed["key"]: at for at, seed in enumerate(seed_list)}
+    # A heading in a code project is a pointer into a document: the document
+    # itself and the directories above it say nothing about the code asked of.
+    prose = {
+        (item["row"]["project"], item["row"]["id"])
+        for item in ranked
+        if is_prose(item["row"])
+    }
     tier_spend: dict[tuple[str, str, str], int] = {}
     frontier = [
         {"project": item["row"]["project"], "id": item["row"]["id"]} for item in ranked
@@ -976,6 +984,8 @@ def build_context(
             if tier == "container" and row["type"] == "directory":
                 continue
             seed_key = (row["project"], row["seed_id"])
+            if tier == "container" and seed_key in prose:
+                continue
             if hop == 1 and tier == asked and seed_key in sources:
                 tie(ties, row, tier)
             # A second hop stays in the tier that reached it: the caller of a
@@ -1068,6 +1078,7 @@ def build_context(
                 [
                     {"project": item["row"]["project"], "id": item["row"]["id"]}
                     for item in ranked
+                    if (item["row"]["project"], item["row"]["id"]) not in prose
                 ],
                 deadline,
             )
