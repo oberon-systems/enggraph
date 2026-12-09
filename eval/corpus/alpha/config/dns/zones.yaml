@@ -1,0 +1,71 @@
+# DNS records of the shop, answered by the edge resolvers.
+zones:
+  shop.example.com:
+    ttl: 300
+    records:
+      - name: www
+        type: CNAME
+        alias:
+          name: pool-alpha.example.net
+          weight: 100
+      - name: shop
+        type: CNAME
+        alias:
+          name: pool-alpha.example.net
+          weight: 99
+      - name: static
+        type: CNAME
+        alias:
+          name: pool-alpha.example.net
+          weight: 98
+      - name: img
+        type: CNAME
+        alias:
+          name: pool-alpha.example.net
+          weight: 97
+      - name: cdn
+        type: CNAME
+        alias:
+          name: pool-alpha.example.net
+          weight: 96
+      - name: mail
+        type: CNAME
+        alias:
+          name: pool-alpha.example.net
+          weight: 95
+      - name: status
+        type: CNAME
+        alias:
+          name: pool-alpha.example.net
+          weight: 94
+      - name: docs
+        type: CNAME
+        alias:
+          name: pool-alpha.example.net
+          weight: 93
+      - name: admin
+        type: CNAME
+        alias:
+          name: pool-alpha.example.net
+          weight: 92
+      - name: search
+        type: CNAME
+        alias:
+          name: pool-alpha.example.net
+          weight: 91
+      - name: cart
+        type: CNAME
+        alias:
+          name: pool-alpha.example.net
+          weight: 90
+      - name: api
+        type: CNAME
+        alias:
+          name: pool-beta.example.net
+          weight: 100
+  internal.example.com:
+    ttl: 60
+    records:
+      - name: db
+        type: A
+        address: 192.0.2.20

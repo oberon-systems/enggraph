@@ -1761,6 +1761,43 @@ def save_entity_docs(
     return written
 
 
+def save_value_chunks(
+    cursor: Cursor,
+    project: str,
+    values: list[tuple[str, tuple[tuple[int, int, str], ...]]],
+) -> int:
+    """Write the words of each key's value by runs of lines. Returns the count.
+
+    Like a docstring chunk, a value chunk keeps its lines and words alone.
+    """
+    cursor.execute(
+        "DELETE FROM chunks WHERE project = %s AND node_id = ANY(%s) "
+        "AND kind = 'value';",
+        (project, [node_id for node_id, _ in values]),
+    )
+    rows = [
+        (project, node_id, index, start_line, end_line, text, text, CHUNKER_REVISION)
+        for node_id, pieces in values
+        for index, (start_line, end_line, text) in enumerate(pieces)
+    ]
+    if rows:
+        cursor.executemany(
+            """
+            INSERT INTO chunks (
+                project, node_id, kind, chunk_index, start_line, end_line,
+                words, content_hash, model, chunk_chars, chunker, updated_at
+            )
+            VALUES (
+                %s, %s, 'value', %s, %s, %s, lexical_words(%s), MD5(%s::text),
+                '', 0, %s, CURRENT_TIMESTAMP
+            )
+            ON CONFLICT (project, node_id, kind, chunk_index) DO NOTHING;
+            """,
+            rows,
+        )
+    return len(rows)
+
+
 def embedding_coverage(
     cursor: Cursor,
     model: str,

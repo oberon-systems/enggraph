@@ -48,6 +48,7 @@ from enggraph.indexer.parsers.base import (
     CodeParser,
     CodeReference,
     CodeSymbol,
+    KeyValue,
     SymbolForTests,
     node_text,
     qualified,
@@ -69,6 +70,7 @@ from enggraph.indexer.parsers.http_go import go_http
 from enggraph.indexer.parsers.http_rust import rust_http
 from enggraph.indexer.parsers.puppetuses import puppet_uses
 from enggraph.indexer.parsers.terraform import terraform_relations
+from enggraph.indexer.parsers.yamlvalues import key_values
 
 # The upstream extractor started an arrow function's node on its declarator and
 # a method's on the definition, so both lines are offered.
@@ -1596,6 +1598,10 @@ class YAMLParser(CodeParser):
     def __init__(self) -> None:
         """Initialize YAML parser."""
         super().__init__(tree_sitter_yaml.language())
+
+    def get_values(self, content: str, rel_path: str) -> list[KeyValue]:
+        """Return what each top-level key holds."""
+        return key_values(self.parse(content))
 
 
 # JSON keeps its meaning in the values rather than in the syntax, so the

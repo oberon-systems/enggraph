@@ -398,6 +398,32 @@ def test_a_docstring_hit_shows_its_lines_from_the_tree(
     assert shown["snippet"] == '"""Skip a file whose hash is unchanged."""'
 
 
+def test_a_yaml_value_hit_shows_the_lines_that_hold_it(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A key four levels above its value points at the run, not at itself."""
+    wanted: list[dict[str, Any]] = []
+
+    def read(
+        ranges: list[dict[str, Any]], deadline: Deadline | None = None
+    ) -> list[str]:
+        wanted.extend(ranges)
+        return ["      name: pool-beta.example.net"]
+
+    monkeypatch.setattr(search, "read_ranges", read)
+    row = {
+        "project": "alpha",
+        "file_path": "config/dns/zones.yaml",
+        "start_line": 41,
+        "end_line": 52,
+        "matched": "value",
+        "summary": "mapping of 1 keys: alpha.example.com",
+    }
+    shown = search.with_snippets([row])[0]
+    assert wanted[0]["start"] == 41 and wanted[0]["end"] == 52
+    assert shown["snippet"] == "      name: pool-beta.example.net"
+
+
 def test_a_docstring_counts_only_beside_a_summary_a_model_or_a_person_wrote() -> None:
     """In the chunk lists it would outrank the files whose source holds it."""
     flat = " ".join(search.HYBRID.split())

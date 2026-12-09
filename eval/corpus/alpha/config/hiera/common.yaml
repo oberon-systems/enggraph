@@ -1,0 +1,9 @@
+# Data every host of the shop reads.
+ntp::servers:
+  - time-a.example.net
+  - time-b.example.net
+resolver::upstreams:
+  - 192.0.2.53
+  - 192.0.2.54
+shop::cache_ttl: 300
+shop::db_password: ENC[PKCS7,MIIBiQYJKoZIhvcNAQcDoIIBejCCAXYCAQAxggEhMIIBHQIBADAFMAACAQEw]

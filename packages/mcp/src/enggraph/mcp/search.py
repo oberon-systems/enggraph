@@ -608,7 +608,7 @@ def with_snippets(rows: list[db.Row], deadline: Deadline | None = None) -> list[
             "start": row["start_line"],
             "end": row["end_line"],
         }
-        if row.get("matched") in ("source", "docstring")
+        if row.get("matched") in ("source", "docstring", "value")
         and row["file_path"] is not None
         and row["start_line"] is not None
         and row["end_line"] is not None

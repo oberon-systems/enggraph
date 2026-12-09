@@ -212,6 +212,18 @@ answers stays in the graph as an unresolved external node - usually a typo
 worth seeing. YAML that is neither Ansible nor compose (CI configs, plain
 data) falls back to plain top-level keys.
 
+A top-level key, and a variable of a role's `vars` or `defaults`, says what
+it holds. Its summary is a scalar as written, the first keys of a mapping, or
+the length and first items of a list, a mapping item named by its `name` or
+`id`. The words of the whole value, nested keys included, are kept by runs of
+at most 40 lines, so `search_code` and `get_context` find the key by a value
+four levels down and point at the lines of the run that holds it.
+
+A value never reaches a summary or the words when its key names a secret
+(`password`, `token`, `apiKey` and the like), when it carries a `!vault` tag,
+or when it reads as one: `ENC[...]`, a `-----BEGIN` block, a long random
+token.
+
 ## Docker Compose
 
 `compose.yaml`, `docker-compose.yaml` and the suffixed variants

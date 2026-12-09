@@ -69,6 +69,18 @@ class CodeReference(NamedTuple):
     line: int
 
 
+class KeyValue(NamedTuple):
+    """What a key holds: a summary of its value and the words of it by lines.
+
+    `name` is what the key's entity is named by. Each piece is its first and
+    last line, from one, and the text its words are taken from.
+    """
+
+    name: str
+    summary: str
+    pieces: tuple[tuple[int, int, str], ...]
+
+
 def symbol_key(label: str, line: int) -> str:
     """Name a symbol inside its file the way the upstream extractor did."""
     return f"{label}@L{line}"
@@ -153,6 +165,10 @@ class CodeParser:
             }
             for entry in unique_pairs(iter(pairs))
         ]
+
+    def get_values(self, content: str, rel_path: str) -> list[KeyValue]:
+        """Return what the keys among the entities hold; most formats hold none."""
+        return []
 
     def extract_code(
         self, content: str

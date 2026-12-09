@@ -53,6 +53,8 @@ from enggraph.core.storage import (
     replace_network_names,
     replace_project_links,
     replace_sourced_edges,
+    save_entity_summaries,
+    save_value_chunks,
     set_link_revision,
     set_project_link_revision,
     upsert_entity_node,
@@ -86,6 +88,7 @@ from enggraph.indexer.codegraph import (
 from enggraph.indexer.discovery import iter_project_files, parse_name
 from enggraph.indexer.parsers import (
     LEGACY_PARSERS_REVISION,
+    CodeParser,
     get_parser,
     revision_for,
 )
@@ -174,7 +177,34 @@ def index_file(
     describe_entities(
         cursor, project, content.splitlines(), entity_lines(cursor, project, rel_path)
     )
+    if parser is not None:
+        describe_values(cursor, project, rel_path, entities, parser, content)
     return entities
+
+
+def describe_values(
+    cursor: Cursor,
+    project: str,
+    rel_path: str,
+    entities: list[dict[str, str]],
+    parser: CodeParser,
+    content: str,
+) -> None:
+    """Give each key node of a file the summary and the words of its value."""
+    written = {entity["name"] for entity in entities}
+    values = [
+        (entity_node_id(rel_path, one.name), one)
+        for one in parser.get_values(content, rel_path)
+        if one.name in written
+    ]
+    if not values:
+        return
+    save_entity_summaries(
+        cursor, project, [(node_id, one.summary) for node_id, one in values]
+    )
+    save_value_chunks(
+        cursor, project, [(node_id, one.pieces) for node_id, one in values]
+    )
 
 
 def link_file(

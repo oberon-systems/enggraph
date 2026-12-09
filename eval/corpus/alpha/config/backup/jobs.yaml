@@ -1,0 +1,12 @@
+# What is backed up, where to and when.
+jobs:
+  - name: nightly-db
+    source: postgres
+    target: storage-02.example.com
+    schedule: "0 3 * * *"
+  - name: weekly-media
+    source: media
+    target: storage-03.example.com
+    schedule: "0 4 * * 0"
+retention:
+  days: 30

@@ -17,11 +17,13 @@ from enggraph.core import trees
 from enggraph.indexer import codegraph, indexer
 from enggraph.indexer.indexer import (
     compute_hash,
+    describe_values,
     legacy_hash,
     link_file,
     stored_current,
 )
-from enggraph.indexer.parsers import registry, revision_for
+from enggraph.indexer.parsers import get_parser, registry, revision_for
+from enggraph.indexer.parsers.ansible import AnsibleParser
 from enggraph.indexer.parsers.languages import JsonParser
 
 PATH = "docker-compose.yaml"
@@ -100,6 +102,38 @@ def test_a_parser_revision_covers_what_that_parser_runs() -> None:
     assert "ScalaParser" not in folded
     assert revision_for("a.json") != revision_for("b.scala")
     assert revision_for("a.unknown") == "none"
+
+
+def test_the_yaml_revision_covers_what_reads_a_value() -> None:
+    """A change to the value summaries reads every YAML file again."""
+    out: list[str] = []
+    registry._fold(AnsibleParser.__module__, AnsibleParser.__name__, set(), out)
+    folded = {one.split("\0", 1)[0].rsplit(".", 1)[1] for one in out}
+    assert {"YAMLParser", "key_values", "summarize_value", "is_secret_key"} <= folded
+
+
+def test_only_a_key_that_is_a_node_is_described(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A value whose key no entity names would be written to no node."""
+    written: dict[str, list[Any]] = {}
+    monkeypatch.setattr(
+        indexer,
+        "save_entity_summaries",
+        lambda _cursor, _project, rows: written.setdefault("summaries", rows),
+    )
+    monkeypatch.setattr(
+        indexer,
+        "save_value_chunks",
+        lambda _cursor, _project, rows: written.setdefault("chunks", rows),
+    )
+    path = "data/alpha.yaml"
+    parser = get_parser(path)
+    assert parser is not None
+    entities = [{"name": "role", "type": "key"}]
+    describe_values(None, "alpha", path, entities, parser, "role: web\nport: 80\n")
+    assert written["summaries"] == [(f"{path}::role", "web")]
+    assert written["chunks"] == [(f"{path}::role", ((1, 1, "role web"),))]
 
 
 def test_the_link_revision_covers_every_resolver() -> None:

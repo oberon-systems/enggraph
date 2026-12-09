@@ -15,7 +15,7 @@ from collections.abc import Iterator
 from functools import cache
 from typing import Any
 
-from enggraph.indexer.parsers.base import qualified
+from enggraph.indexer.parsers.base import KeyValue, qualified
 from enggraph.indexer.parsers.languages import YAMLParser
 from enggraph.indexer.parsers.yamldocs import load_yaml_documents
 
@@ -289,6 +289,12 @@ class ComposeParser(YAMLParser):
                 seen.add(node_name)
                 entities.append({"name": node_name, "type": entity_type})
         return entities
+
+    def get_values(self, content: str, rel_path: str) -> list[KeyValue]:
+        """Return none for a stack: its nodes are services, not keys."""
+        if compose_document(content) is None:
+            return super().get_values(content, rel_path)
+        return []
 
     def get_relations(self, content: str, rel_path: str) -> list[dict[str, str]]:
         """Extract what the stack includes and what each service refers to."""

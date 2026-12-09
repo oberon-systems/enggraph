@@ -37,6 +37,7 @@ from enggraph.core.storage import (
     rename_project,
     save_entity_docs,
     save_llm_summary,
+    save_value_chunks,
     set_memberships,
     write_ignore,
     write_settings_json,
@@ -776,6 +777,23 @@ def test_an_entity_keeps_one_docstring_chunk_and_loses_it_with_its_docstring() -
     assert cleared == ("alpha", ["src/a.py::run@L3", "src/a.py::walk@L9"])
     assert "'docstring'" in insert and "embedding" not in insert
     assert written[:5] == ("alpha", "src/a.py::run@L3", 4, 6, '"""Run it."""')
+
+
+def test_a_key_keeps_the_runs_of_its_value_as_words_alone() -> None:
+    """Every key named is cleared; each run is a chunk with no text or vector."""
+    cursor = MagicMock()
+    pieces = ((2, 4, "zones alpha"), (5, 9, "zones beta"))
+    values = [("data/a.yaml::zones", pieces), ("data/a.yaml::empty", ())]
+    assert save_value_chunks(cursor, "alpha", values) == 2
+    delete, cleared = cursor.execute.call_args.args
+    assert "kind = 'value'" in delete
+    assert cleared == ("alpha", ["data/a.yaml::zones", "data/a.yaml::empty"])
+    insert, rows = cursor.executemany.call_args.args
+    assert "'value'" in insert and "embedding" not in insert
+    assert [row[:5] for row in rows] == [
+        ("alpha", "data/a.yaml::zones", 0, 2, 4),
+        ("alpha", "data/a.yaml::zones", 1, 5, 9),
+    ]
 
 
 def test_an_entity_named_twice_writes_one_docstring_chunk() -> None:

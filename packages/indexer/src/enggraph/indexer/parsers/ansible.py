@@ -11,13 +11,15 @@ from __future__ import annotations
 import posixpath
 import re
 from collections.abc import Iterator
+from functools import lru_cache
 from typing import Any
 
-from enggraph.indexer.parsers.base import unique_pairs
+from enggraph.indexer.parsers.base import KeyValue, unique_pairs
 from enggraph.indexer.parsers.compose import compose_parser, looks_like_compose
 from enggraph.indexer.parsers.languages import YAMLParser
 from enggraph.indexer.parsers.workspace import workspace_relations
 from enggraph.indexer.parsers.yamldocs import load_yaml_documents
+from enggraph.indexer.parsers.yamlvalues import key_values
 
 # Ansible: the directories a role is made of, used to find the role a file
 # belongs to and to resolve what its tasks refer to.
@@ -163,6 +165,12 @@ def ansible_kind(rel_path: str, documents: list[Any]) -> str:
     return "other"
 
 
+@lru_cache(maxsize=1)
+def ansible_documents(content: str) -> list[Any] | None:
+    """Load a file once for its entities and its values, read one after another."""
+    return load_yaml_documents(content)
+
+
 class AnsibleParser(YAMLParser):
     """Ansible aware YAML parser.
 
@@ -176,7 +184,7 @@ class AnsibleParser(YAMLParser):
 
     def get_entities(self, content: str, rel_path: str) -> list[dict[str, str]]:
         """Extract plays, tasks, handlers and role variables."""
-        documents = load_yaml_documents(content)
+        documents = ansible_documents(content)
         if documents is None:
             return super().get_entities(content, rel_path)
         kind = ansible_kind(rel_path, documents)
@@ -199,6 +207,20 @@ class AnsibleParser(YAMLParser):
                 if isinstance(name, str) and name.strip():
                     pairs.append((name.strip(), entity_type))
         return unique_pairs(iter(pairs))
+
+    def get_values(self, content: str, rel_path: str) -> list[KeyValue]:
+        """Return what role variables hold, or the plain keys a fallback names."""
+        documents = ansible_documents(content)
+        if documents is None:
+            return super().get_values(content, rel_path)
+        kind = ansible_kind(rel_path, documents)
+        if kind == "other" and looks_like_compose(documents):
+            return []
+        if kind in ("other", "meta"):
+            return super().get_values(content, rel_path)
+        if kind == "vars":
+            return key_values(self.parse(content), unquote=True)
+        return []
 
     def get_relations(self, content: str, rel_path: str) -> list[dict[str, str]]:
         """Extract includes, role uses, template and handler references.
