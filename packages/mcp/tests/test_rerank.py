@@ -285,3 +285,10 @@ def test_a_query_naming_code_gets_no_heading_of_a_code_project() -> None:
     """A section that mentions AuthService is not what depends on it."""
     rows = [row("doc", type="heading", rrf=0.03), row("code", rrf=0.001)]
     assert ids(rerank(rows, "What depends on AuthService?", 10, True)) == ["code"]
+
+
+def test_a_number_in_the_query_is_not_code() -> None:
+    """A port asked about keeps the one heading that documents it."""
+    rows = [row("doc", type="heading", rrf=0.03), row("code", rrf=0.001)]
+    ranked = rerank(rows, "Which port does the exporter listen on, 9187?", 10, True)
+    assert ids(ranked) == ["doc", "code"]

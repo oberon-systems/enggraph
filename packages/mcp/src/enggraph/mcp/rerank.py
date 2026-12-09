@@ -274,7 +274,9 @@ def rerank(
     ]
     scored.sort(key=lambda item: (-item["score"], item["row"]["id"]))
     if enabled:
-        named = any(query_identifiers.values())
+        named = any(
+            flag and not word.isdigit() for word, flag in query_identifiers.items()
+        )
         scored = without_spare_prose(scored, 0 if named else PROSE_LIMIT)
 
     seen: dict[str, int] = {}
