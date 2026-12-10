@@ -12,6 +12,7 @@ import json
 import logging
 import os
 import posixpath
+from collections.abc import Iterator
 from typing import Any
 
 import psycopg2
@@ -80,6 +81,8 @@ MAX_ROUTE_PATH_LENGTH = 1024
 PROJECT_TABLES = tuple(dict.fromkeys(table for table, _ in PROJECT_COLUMNS))
 # How many community assignments one statement carries.
 COMMUNITY_BATCH = 5000
+# How many edges the clustering reads from the server at a time.
+EDGE_PAIRS_BATCH = 50000
 # Records that name a project and outlive it, as plans do: a rename follows
 # the name, a drop leaves them.
 ABOUT_COLUMNS = (("prompts", "about"), ("roadmaps", "about"))
@@ -1466,13 +1469,31 @@ def iter_nodes(
     return cursor.fetchall()
 
 
-def iter_node_ids(cursor: Cursor, project: str) -> list[str]:
-    """Read the id of every node the graph is clustered over."""
+def iter_node_files(cursor: Cursor, project: str) -> list[tuple[str, str | None]]:
+    """Read the id and the file of every node the graph is clustered over."""
     cursor.execute(
-        "SELECT id FROM nodes WHERE project = %s AND type <> 'directory';",
+        "SELECT id, file_path FROM nodes WHERE project = %s AND type <> 'directory';",
         (project,),
     )
-    return [str(row[0]) for row in cursor.fetchall()]
+    return [(str(row[0]), row[1]) for row in cursor.fetchall()]
+
+
+def iter_edge_pairs(cursor: Cursor, project: str) -> Iterator[tuple[str, str]]:
+    """Stream the two ends of every edge the graph is clustered over."""
+    with cursor.connection.cursor(name="edge_pairs") as streamed:
+        streamed.itersize = EDGE_PAIRS_BATCH
+        streamed.execute(
+            """
+            SELECT source_id, target_id
+              FROM edges
+             WHERE project = %s
+               AND source_id IS NOT NULL AND target_id IS NOT NULL
+               AND COALESCE(metadata ->> 'source', '') <> 'hierarchy';
+            """,
+            (project,),
+        )
+        for source_id, target_id in streamed:
+            yield str(source_id), str(target_id)
 
 
 def iter_edges(cursor: Cursor, project: str) -> list[tuple[str, str, str, str]]:

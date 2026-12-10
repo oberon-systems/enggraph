@@ -7,15 +7,16 @@ draws it. Only those two install networkx.
 from __future__ import annotations
 
 import logging
-from collections import Counter
+from collections import Counter, defaultdict
 from collections.abc import Iterable
 
 import networkx as nx
 from psycopg2.extensions import cursor as Cursor
 
 from enggraph.core.storage import (
+    iter_edge_pairs,
     iter_edges,
-    iter_node_ids,
+    iter_node_files,
     iter_nodes,
     store_communities,
 )
@@ -29,6 +30,9 @@ CLUSTER_MIN_SPLIT = 10
 # Louvain is randomised; a fixed seed keeps a node's community from moving
 # between two runs over the same graph.
 CLUSTER_SEED = 42
+# A graph larger than this is clustered by its files, each node with its file:
+# Louvain over the 600 thousand symbols of a large C++ tree took over 2 GB.
+CLUSTER_BY_FILE_ABOVE = 100_000
 
 
 def db_to_graph(cursor: Cursor, project: str) -> nx.Graph:
@@ -147,26 +151,52 @@ def cluster_held(graph: nx.Graph, held: dict[str, str]) -> dict[int, list[str]]:
     where = {node: at for at, members in grouped.items() for node in members}
     for leaf, anchor in held.items():
         grouped[where[anchor]].append(leaf)
+    return numbered(grouped.values())
+
+
+def numbered(groups: Iterable[list[str]]) -> dict[int, list[str]]:
+    """Sort each community and number them from the largest."""
     communities = sorted(
-        (sorted(members) for members in grouped.values()),
+        (sorted(members) for members in groups if members),
         key=lambda members: (-len(members), members[0]),
     )
     return dict(enumerate(communities))
 
 
+def cluster_by_file(
+    nodes: list[tuple[str, str | None]], edges: Iterable[tuple[str, str]]
+) -> dict[int, list[str]]:
+    """Cluster the files the nodes sit in, and put each node with its file.
+
+    A node with no file stands for itself.
+    """
+    file_of = {node_id: file_path or node_id for node_id, file_path in nodes}
+    pairs: set[tuple[str, str]] = set()
+    for one, other in edges:
+        ends = sorted((file_of.get(one, one), file_of.get(other, other)))
+        if ends[0] != ends[1]:
+            pairs.add((ends[0], ends[1]))
+    graph, held = skeleton(set(file_of.values()), pairs)
+    where = {
+        key: at for at, members in cluster_held(graph, held).items() for key in members
+    }
+    grouped: dict[int, list[str]] = defaultdict(list)
+    for node_id, key in file_of.items():
+        grouped[where[key]].append(node_id)
+    return numbered(grouped.values())
+
+
 def recluster(cursor: Cursor, project: str) -> int:
     """Cluster the merged graph and store the result on the nodes."""
-    graph, held = skeleton(
-        iter_node_ids(cursor, project),
-        (
-            (source_id, target_id)
-            for source_id, target_id, _, _ in iter_edges(cursor, project)
-            if source_id is not None and target_id is not None
-        ),
-    )
-    if graph.number_of_nodes() == 0:
-        return 0
-    grouped = cluster_held(graph, held)
+    nodes = iter_node_files(cursor, project)
+    edges = iter_edge_pairs(cursor, project)
+    if len(nodes) > CLUSTER_BY_FILE_ABOVE:
+        grouped = cluster_by_file(nodes, edges)
+    else:
+        graph, held = skeleton((node_id for node_id, _ in nodes), edges)
+        if graph.number_of_nodes() == 0:
+            return 0
+        grouped = cluster_held(graph, held)
     sizes = Counter(len(members) for members in grouped.values())
     LOG.info("Clustered into %d communities (sizes %s)", len(grouped), dict(sizes))
     return store_communities(cursor, project, grouped)

@@ -6,6 +6,7 @@ import networkx as nx
 
 from enggraph.core.graphs import (
     cluster,
+    cluster_by_file,
     cluster_held,
     communities_of,
     community_labels,
@@ -102,3 +103,25 @@ def test_a_leaf_lands_in_the_community_of_the_node_it_hangs_off() -> None:
     assert all(where[leaf] == where[anchor] for leaf, anchor in held.items())
     assert sorted(where) == sorted(whole.nodes)
     assert [len(members) for members in grouped.values()] == [10, 7, 1]
+
+
+def test_a_large_graph_is_clustered_by_its_files() -> None:
+    """Every symbol lands with its file, and files that call each other group."""
+    nodes: list[tuple[str, str | None]] = [("ext::requests", None)]
+    edges = []
+    for side in ("a", "b"):
+        for index in range(1, 5):
+            path = f"{side}{index}.cc"
+            nodes += [(path, path), (f"{path}::f@L1", path), (f"{path}::g@L9", path)]
+            edges.append((path, f"{path}::f@L1"))
+            edges.append((f"{path}::f@L1", f"{path}::g@L9"))
+        for one in range(1, 5):
+            for other in range(one + 1, 5):
+                edges.append((f"{side}{one}.cc::f@L1", f"{side}{other}.cc::g@L9"))
+    edges += [("a1.cc::f@L1", "b1.cc::f@L1"), ("a2.cc::g@L9", "ext::requests")]
+    grouped = cluster_by_file(nodes, edges)
+    where = {node: at for at, members in grouped.items() for node in members}
+    assert sorted(where) == sorted(node for node, _ in nodes)
+    assert all(where[node] == where[path] for node, path in nodes if path)
+    assert where["ext::requests"] == where["a2.cc"]
+    assert where["a1.cc"] == where["a4.cc"] != where["b1.cc"] == where["b4.cc"]
