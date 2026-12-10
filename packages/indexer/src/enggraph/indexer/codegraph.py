@@ -11,7 +11,7 @@ from __future__ import annotations
 import posixpath
 import re
 from collections import defaultdict
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from functools import cache, partial
 from typing import NamedTuple
 
@@ -151,6 +151,9 @@ EXTRACTED = {"confidence": "EXTRACTED", "weight": 1.0}
 INFERRED = {"confidence": "INFERRED", "weight": 0.8}
 # How many paths one route is listed under when its router is mounted many times.
 MAX_ROUTE_PATHS = 16
+# The references of this many files are held at once while linking: holding
+# those of every file of a large C++ tree took more memory than the API has.
+LINK_BATCH_FILES = 2000
 # How many `pub use` steps a Rust name is followed through to its declaration.
 RUST_REEXPORT_HOPS = 4
 # How many levels of Java superclasses and interfaces a member is looked up in.
@@ -2230,6 +2233,21 @@ class Resolution(NamedTuple):
         )
 
 
+def references_by_file(
+    cursor: Cursor, project: str, paths: list[str], size: int = LINK_BATCH_FILES
+) -> Iterator[tuple[str, list[tuple[str, str, str, str]]]]:
+    """Yield each path with its stored references, read a batch of paths at a time."""
+    for start in range(0, len(paths), max(1, size)):
+        batch = paths[start : start + size]
+        held: dict[str, list[tuple[str, str, str, str]]] = defaultdict(list)
+        for file_path, source_id, kind, name, receiver in code_references_of(
+            cursor, project, batch
+        ):
+            held[file_path].append((source_id, kind, name, receiver))
+        for rel_path in batch:
+            yield rel_path, held.pop(rel_path, [])
+
+
 def link_files(
     cursor: Cursor,
     project: str,
@@ -2288,15 +2306,11 @@ def link_files(
     values = (
         PythonValues(cursor, project, table) if any(map(is_python, dirty)) else None
     )
-    by_file: dict[str, list[tuple[str, str, str, str]]] = defaultdict(list)
-    for file_path, source_id, kind, name, receiver in code_references_of(
-        cursor, project, sorted(dirty)
-    ):
-        by_file[file_path].append((source_id, kind, name, receiver))
     routers = Routers(cursor, project)
+    ordered = sorted(dirty)
 
     written = 0
-    for rel_path in sorted(dirty):
+    for rel_path, references in references_by_file(cursor, project, ordered):
         if is_go(rel_path):
             home = go_visible(rel_path, packages) - {rel_path}
             find = partial(go_types, table, home)
@@ -2306,16 +2320,14 @@ def link_files(
             find = partial(cpp.types, rel_path)
         else:
             continue
-        written += link_receivers(
-            cursor, project, table, rel_path, by_file.get(rel_path, []), find
-        )
+        written += link_receivers(cursor, project, table, rel_path, references, find)
     if rust is not None:
         rust.index_members()
     if cpp is not None:
         cpp.index_members()
 
     dropped = 0
-    for rel_path in sorted(dirty):
+    for rel_path, references in references_by_file(cursor, project, ordered):
         go = is_go(rel_path)
         php = declared if is_php(rel_path) else None
         typed = (
@@ -2338,7 +2350,6 @@ def link_files(
         dotted: set[str] = set()
         aliases: dict[str, set[str]] = {}
         bound: dict[str, tuple[str, str]] = {}
-        references = by_file.get(rel_path, [])
         for _, kind, name, receiver in references:
             if kind not in (IMPORTS, IMPORTS_NAME):
                 continue

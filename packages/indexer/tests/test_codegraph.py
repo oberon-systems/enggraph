@@ -4045,3 +4045,24 @@ def test_rust_routes_are_served_through_a_nested_module(store: Store) -> None:
         ("GET", "/api/users/{id}", True),
         ("DELETE", "/api/users/{id}", True),
     }
+
+
+def test_the_references_of_the_files_linked_are_read_a_batch_at_a_time(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Each path comes with its own references, none held for all files at once."""
+    asked: list[list[str]] = []
+
+    def stored(cursor: object, project: str, paths: list[str]) -> list[tuple]:
+        asked.append(list(paths))
+        return [
+            (one, f"{one}::f@L1", "calls", "g", "") for one in paths if one != "b.cc"
+        ]
+
+    monkeypatch.setattr(codegraph, "code_references_of", stored)
+    paths = ["a.cc", "b.cc", "c.cc"]
+    found = list(codegraph.references_by_file(None, "alpha", paths, 2))
+    assert asked == [["a.cc", "b.cc"], ["c.cc"]]
+    assert [path for path, _ in found] == paths
+    assert found[1] == ("b.cc", [])
+    assert found[2] == ("c.cc", [("c.cc::f@L1", "calls", "g", "")])
