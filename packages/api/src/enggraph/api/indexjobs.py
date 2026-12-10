@@ -358,8 +358,12 @@ def run_in_background(
             with conn.cursor() as cursor:
                 close_job(cursor, job_id, counts, error)
             conn.commit()
-            queue.recount(project)
-            queue.summaries_changed(project)
+            # A run that moved nothing leaves the counts and the vectors as
+            # they were: marking it sent every project of a resync through both.
+            moved = counts is None or bool(counts.get("moved", 1))
+            if moved:
+                queue.recount(project)
+                queue.summaries_changed(project)
             if error is None:
                 try:
                     with conn.cursor() as cursor:
@@ -371,9 +375,10 @@ def run_in_background(
                 # Its own transaction: a failure here used to roll back
                 # close_job and leave the run `running` until a restart.
                 try:
-                    with conn.cursor() as cursor:
-                        queue_embeddings(cursor, project)
-                    conn.commit()
+                    if moved:
+                        with conn.cursor() as cursor:
+                            queue_embeddings(cursor, project)
+                        conn.commit()
                 except Exception:  # noqa: BLE001 - the loop's sweep retries it
                     conn.rollback()
                     LOG.exception("Could not queue %s for embedding", project)

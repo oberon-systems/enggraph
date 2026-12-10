@@ -759,7 +759,8 @@ def scan_and_build_graph(
                 one for one in discovered if one not in gaps and one not in previous
             }
             removed = previous - set(discovered)
-            if not (fresh or code_moved or reparsed or added or removed):
+            moved = bool(fresh or code_moved or reparsed or added or removed)
+            if not moved:
                 LOG.info("Nothing moved in %s: the graph is kept as it is", project)
                 refresh_project_links(conn, cursor, project, tree, discovered, False)
             else:
@@ -842,6 +843,7 @@ def scan_and_build_graph(
             "pruned": pruned,
             "failures": failures,
             "gaps": len(gaps),
+            "moved": int(moved),
         }
     finally:
         conn.close()
