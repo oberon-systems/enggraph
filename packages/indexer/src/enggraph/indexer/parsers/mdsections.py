@@ -198,7 +198,7 @@ def summarize_section(
         and h.level == heading.level + 1
         and h.name
     ]
-    if heading.level == 1 or not below:
+    if not below or (heading.level == 1 and opening):
         text = opening
     else:
         listing = _listing("Subsections", below)

@@ -925,8 +925,8 @@ def build_context(
     # Which seed a node was reached from, and how much that seed has already
     # spent on the tier: what keeps one hub file from filling the packet.
     order = {seed["key"]: at for at, seed in enumerate(seed_list)}
-    # A heading in a code project is a pointer into a document: the document
-    # itself and the directories above it say nothing about the code asked of.
+    # A heading in a code project is a pointer into a document: the document,
+    # its other headings and the folders above say nothing about the code.
     prose = {
         (item["row"]["project"], item["row"]["id"])
         for item in ranked
@@ -985,6 +985,8 @@ def build_context(
                 continue
             seed_key = (row["project"], row["seed_id"])
             if tier == "container" and seed_key in prose:
+                continue
+            if tier == "defines" and is_prose(row):
                 continue
             if hop == 1 and tier == asked and seed_key in sources:
                 tie(ties, row, tier)

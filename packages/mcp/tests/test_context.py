@@ -1241,3 +1241,45 @@ def test_a_heading_of_a_code_project_brings_no_document_along(
     assert {"a.py::f@L1", "README.md::Install", "a.py"} <= ids
     assert "README.md" not in ids
     assert asked == [[{"project": "alpha", "id": "a.py::f@L1"}]]
+
+
+def test_a_document_of_a_code_project_brings_no_heading_along(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A file lists the symbols it defines, a Markdown file not its headings."""
+    code = {**seed_row(0), "id": "a.py", "name": "a.py", "type": "file"}
+    doc = {**seed_row(1), "id": "README.md", "name": "README.md", "type": "file"}
+    doc["file_path"] = "README.md"
+    defined = {
+        "a.py": ("a.py::f@L1", "function"),
+        "README.md": ("README.md::Install", "heading"),
+    }
+
+    def defines(frontier: list[dict[str, str]], *rest: object) -> list[Any]:
+        return [
+            {
+                **neighbour_rows([seed])[0],
+                "node_id": defined[seed["id"]][0],
+                "type": defined[seed["id"]][1],
+                "relation_type": "contains",
+                "direction": "outgoing",
+            }
+            for seed in frontier
+            if seed["id"] in defined
+        ]
+
+    Stage(monkeypatch)
+    found = {"rows": [code, doc], "vectorAvailable": False}
+    monkeypatch.setattr(context, "hybrid_search", lambda *a, **k: found)
+    monkeypatch.setattr(context, "fetch_neighbours", defines)
+    monkeypatch.setattr(
+        context, "fetch_first_hop", lambda frontier, *rest: (defines(frontier), [])
+    )
+    monkeypatch.setattr(context, "fetch_ancestors", lambda *a: [])
+    expand = {tier: 1 for tier in ("caller", "callee", "test", "defines", "import")}
+    packet = context.build_context(
+        "q", "alpha", None, 5, 60000, expand, True, True, detail="summary"
+    )
+    ids = {entry["id"] for entry in packet["entries"]}
+    assert {"a.py", "README.md", "a.py::f@L1"} <= ids
+    assert "README.md::Install" not in ids

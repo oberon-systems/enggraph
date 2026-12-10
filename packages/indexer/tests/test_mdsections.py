@@ -69,6 +69,12 @@ def test_a_title_is_summarized_by_its_introduction_alone() -> None:
     assert [piece[:2] for piece in guide.pieces] == [(5, 7)]
 
 
+def test_a_title_with_no_introduction_names_its_sections() -> None:
+    """A title followed at once by a section is described by what it holds."""
+    title = values("# Guide\n\n## Install\n\nText.\n\n## Options\n")["Guide"]
+    assert title.summary == "Subsections: Install, Options"
+
+
 def test_a_section_opening_with_a_list_names_its_first_items() -> None:
     """Six items, five named."""
     options = values(GUIDE)["Options"]
