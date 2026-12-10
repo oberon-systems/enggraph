@@ -8,11 +8,17 @@ from __future__ import annotations
 
 import logging
 from collections import Counter
+from collections.abc import Iterable
 
 import networkx as nx
 from psycopg2.extensions import cursor as Cursor
 
-from enggraph.core.storage import iter_edges, iter_nodes, store_communities
+from enggraph.core.storage import (
+    iter_edges,
+    iter_node_ids,
+    iter_nodes,
+    store_communities,
+)
 
 LOG = logging.getLogger(__name__)
 
@@ -107,12 +113,60 @@ def cluster(graph: nx.Graph) -> dict[int, list[str]]:
     return dict(enumerate(communities))
 
 
+def skeleton(
+    nodes: Iterable[str], edges: Iterable[tuple[str, str]]
+) -> tuple[nx.Graph, dict[str, str]]:
+    """Build the graph to cluster, holding each leaf out with the node it hangs off.
+
+    A node with one edge always ends in the community of its one neighbour, so
+    the keys of a data file need not be held in memory to be clustered.
+    """
+    pairs = {(min(one, other), max(one, other)) for one, other in edges}
+    degree: Counter[str] = Counter()
+    for one, other in pairs:
+        if one != other:
+            degree[one] += 1
+            degree[other] += 1
+    held: dict[str, str] = {}
+    for one, other in pairs:
+        if degree[one] == 1 and degree[other] > 1:
+            held[one] = other
+        elif degree[other] == 1 and degree[one] > 1:
+            held[other] = one
+    graph = nx.Graph()
+    graph.add_nodes_from(one for one in nodes if one not in held)
+    graph.add_edges_from(
+        (one, other) for one, other in pairs if one not in held and other not in held
+    )
+    return graph, held
+
+
+def cluster_held(graph: nx.Graph, held: dict[str, str]) -> dict[int, list[str]]:
+    """Cluster a skeleton, put each held leaf beside its neighbour, number again."""
+    grouped = cluster(graph)
+    where = {node: at for at, members in grouped.items() for node in members}
+    for leaf, anchor in held.items():
+        grouped[where[anchor]].append(leaf)
+    communities = sorted(
+        (sorted(members) for members in grouped.values()),
+        key=lambda members: (-len(members), members[0]),
+    )
+    return dict(enumerate(communities))
+
+
 def recluster(cursor: Cursor, project: str) -> int:
     """Cluster the merged graph and store the result on the nodes."""
-    graph = db_to_graph(cursor, project)
+    graph, held = skeleton(
+        iter_node_ids(cursor, project),
+        (
+            (source_id, target_id)
+            for source_id, target_id, _, _ in iter_edges(cursor, project)
+            if source_id is not None and target_id is not None
+        ),
+    )
     if graph.number_of_nodes() == 0:
         return 0
-    grouped = cluster(graph)
+    grouped = cluster_held(graph, held)
     sizes = Counter(len(members) for members in grouped.values())
     LOG.info("Clustered into %d communities (sizes %s)", len(grouped), dict(sizes))
     return store_communities(cursor, project, grouped)

@@ -4,7 +4,14 @@ from __future__ import annotations
 
 import networkx as nx
 
-from enggraph.core.graphs import cluster, communities_of, community_labels, split
+from enggraph.core.graphs import (
+    cluster,
+    cluster_held,
+    communities_of,
+    community_labels,
+    skeleton,
+    split,
+)
 
 
 def clique(graph: nx.Graph, names: list[str]) -> None:
@@ -71,3 +78,27 @@ def test_communities_are_read_back_and_named_after_their_hub() -> None:
     grouped = communities_of(graph)
     assert sorted(grouped) == [0, 1, 2]
     assert community_labels(graph, grouped) == {0: "A1", 1: "B1"}
+
+
+def test_a_leaf_is_held_out_of_the_graph_with_the_node_it_hangs_off() -> None:
+    """Two nodes joined only to each other stay: neither hangs off the other."""
+    edges = [("f", "k1"), ("f", "k2"), ("f", "g"), ("g", "h"), ("x", "y")]
+    graph, held = skeleton(["f", "g", "h", "k1", "k2", "x", "y", "z"], edges)
+    assert held == {"k1": "f", "k2": "f", "h": "g"}
+    assert sorted(graph.nodes) == ["f", "g", "x", "y", "z"]
+    assert sorted(graph.edges) == [("f", "g"), ("x", "y")]
+
+
+def test_a_leaf_lands_in_the_community_of_the_node_it_hangs_off() -> None:
+    """A data file's keys are clustered with it without being clustered over."""
+    whole = bridged()
+    for anchor in ("a1", "a2", "b1"):
+        for index in range(3):
+            whole.add_edge(anchor, f"{anchor}-key{index}")
+    graph, held = skeleton(list(whole.nodes), list(whole.edges))
+    grouped = cluster_held(graph, held)
+    where = {node: at for at, members in grouped.items() for node in members}
+    assert len(held) == 9
+    assert all(where[leaf] == where[anchor] for leaf, anchor in held.items())
+    assert sorted(where) == sorted(whole.nodes)
+    assert [len(members) for members in grouped.values()] == [10, 7, 1]

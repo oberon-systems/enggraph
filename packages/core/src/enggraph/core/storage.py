@@ -1466,6 +1466,15 @@ def iter_nodes(
     return cursor.fetchall()
 
 
+def iter_node_ids(cursor: Cursor, project: str) -> list[str]:
+    """Read the id of every node the graph is clustered over."""
+    cursor.execute(
+        "SELECT id FROM nodes WHERE project = %s AND type <> 'directory';",
+        (project,),
+    )
+    return [str(row[0]) for row in cursor.fetchall()]
+
+
 def iter_edges(cursor: Cursor, project: str) -> list[tuple[str, str, str, str]]:
     """Read every edge, for rebuilding the graph outside the database."""
     cursor.execute(
