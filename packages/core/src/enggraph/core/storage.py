@@ -1135,7 +1135,7 @@ def save_llm_summary(
         return False
     save_summary_words(cursor, project, [truncate(node_id, MAX_NODE_ID_LENGTH)])
     queue.recount(project)
-    queue.summaries_changed(project)
+    queue.summary_changed(project, truncate(node_id, MAX_NODE_ID_LENGTH))
     return True
 
 
@@ -1588,11 +1588,17 @@ def replace_file_embeddings(
 
 
 def summaries_owed(
-    cursor: Cursor, project: str, model: str, limit: int, after: str = ""
+    cursor: Cursor,
+    project: str,
+    model: str,
+    limit: int,
+    after: str = "",
+    among: list[str] | None = None,
 ) -> list[tuple[str, str, int]]:
     """Return (id, summary, line) of nodes whose summary has no current vector.
 
-    Only ids past `after` are read, so a pass continues where it stopped.
+    Only ids past `after` are read, so a pass continues where it stopped, and
+    only those in `among` when it is given.
     """
     cursor.execute(
         """
@@ -1602,13 +1608,14 @@ def summaries_owed(
           LEFT JOIN chunks AS e
             ON e.project = n.project AND e.node_id = n.id AND e.kind = 'summary'
          WHERE n.project = %s AND n.id > %s AND COALESCE(n.summary, '') <> ''
+           AND (%s::text[] IS NULL OR n.id = ANY(%s::text[]))
            AND n.type NOT IN ('external_import', 'external_symbol')
            AND (e.node_id IS NULL OR e.content_hash <> MD5(n.summary)
                 OR e.model <> %s)
          ORDER BY n.id
          LIMIT %s;
         """,
-        (project, after, model, limit),
+        (project, after, among, among, model, limit),
     )
     return [(str(row[0]), str(row[1]), int(row[2])) for row in cursor.fetchall()]
 

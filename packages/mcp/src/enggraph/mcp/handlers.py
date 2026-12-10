@@ -2014,7 +2014,7 @@ def save_node_summary(args: Args, scope: dict[str, Any]) -> Result:
         )
         client.query(SAVE_SUMMARY_WORDS, [scope["project"], node_id])
     queue.recount(scope["project"])
-    queue.summaries_changed(scope["project"])
+    queue.summary_changed(scope["project"], node_id)
     return text_result(f"Summary successfully saved for node: {node_id}")
 
 

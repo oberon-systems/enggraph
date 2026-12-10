@@ -65,8 +65,10 @@ SWEEP_EVERY_SECONDS = 300
 SUMMARY_PREFETCH = 512
 SUMMARY_RECHECK_SECONDS = 1800
 # A pass reads every summary of the project, so a mark waits this long after
-# the last pass: the summarize loop marks a project with every summary it writes.
+# the last pass: an index run marks a whole project.
 SUMMARY_PASS_GAP_SECONDS = 60
+# A node marked before its summary committed is asked once more this much later.
+SUMMARY_SETTLE_SECONDS = 10
 
 
 def embed_text(rel_path: str, piece: Chunk) -> str:
@@ -110,6 +112,7 @@ class EmbedLoop:
         self._passes: dict[str, str] = {}
         self._clean_at: dict[str, float] = {}
         self._marked: set[str] = set()
+        self._settling: dict[str, dict[str, float]] = {}
 
     def start(self) -> None:
         """Run the loop on a thread of its own."""
@@ -417,8 +420,12 @@ class EmbedLoop:
     def _next_summaries(
         self, conn: Connection, project: str, batch: int
     ) -> list[tuple[str, str, int]]:
-        """Take a batch of owed summaries from the buffer, refilling it when empty."""
-        buffered = self._owed.get(project, [])
+        """Take a batch of owed summaries from the buffer, refilling it when empty.
+
+        The nodes a writer marked come first; a pass over the whole project
+        only once it is marked as a whole or its recheck is due.
+        """
+        buffered = self._owed.get(project) or self._changed(conn, project)
         if not buffered:
             if not self._pass_open(project):
                 return []
@@ -440,6 +447,28 @@ class EmbedLoop:
                 return []
         self._owed[project] = buffered[batch:]
         return buffered[:batch]
+
+    def _changed(self, conn: Connection, project: str) -> list[tuple[str, str, int]]:
+        """Read the owed summaries among the nodes a writer marked."""
+        now = time.monotonic()
+        waiting = self._settling.setdefault(project, {})
+        again = {
+            node for node, at in waiting.items() if now - at >= SUMMARY_SETTLE_SECONDS
+        }
+        fresh = queue.take_summary_changes(project, SUMMARY_PREFETCH)
+        asked = fresh | again
+        if not asked:
+            return []
+        for node in again:
+            del waiting[node]
+        with conn.cursor() as cursor:
+            owed = summaries_owed(
+                cursor, project, self._model, len(asked), among=sorted(asked)
+            )
+        conn.commit()
+        for node in fresh - {row[0] for row in owed}:
+            waiting[node] = now
+        return owed
 
     def _take_marks(self) -> None:
         """Collect the projects whose summaries a writer changed."""

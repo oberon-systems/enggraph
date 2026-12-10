@@ -171,12 +171,22 @@ class Owed:
         """Keep the pages to answer with, in order."""
         self.pages = pages
         self.after: list[str] = []
+        self.among: list[list[str]] = []
 
     def __call__(
-        self, cursor: object, project: str, model: str, limit: int, after: str = ""
+        self,
+        cursor: object,
+        project: str,
+        model: str,
+        limit: int,
+        after: str = "",
+        among: list[str] | None = None,
     ) -> list[tuple[str, str, int]]:
         """Answer with the next page."""
-        self.after.append(after)
+        if among is None:
+            self.after.append(after)
+        else:
+            self.among.append(among)
         return self.pages.pop(0) if self.pages else []
 
 
@@ -233,7 +243,7 @@ def test_a_project_that_owes_nothing_is_not_asked_again_unmarked(
 def test_a_mark_starts_a_pass_once_the_gap_has_passed(
     monkeypatch: pytest.MonkeyPatch, clock: list[float]
 ) -> None:
-    """The summarize loop marks a project with every summary it writes."""
+    """An index run marks the whole project."""
     owed = Owed([[], owed_rows("d")])
     monkeypatch.setattr(embedloop, "summaries_owed", owed)
     loop = EmbedLoop()
@@ -247,3 +257,36 @@ def test_a_mark_starts_a_pass_once_the_gap_has_passed(
     clock[0] += embedloop.SUMMARY_PASS_GAP_SECONDS
     drain_summaries(loop)
     assert owed.after == ["", ""]
+
+
+def test_a_marked_node_is_embedded_without_a_pass_over_its_project(
+    monkeypatch: pytest.MonkeyPatch, clock: list[float]
+) -> None:
+    """A summary written each second read the whole project each minute."""
+    owed = Owed([[], owed_rows("b")])
+    monkeypatch.setattr(embedloop, "summaries_owed", owed)
+    loop = EmbedLoop()
+    drain_summaries(loop)
+    queue.summary_changed("alpha", "b")
+    assert drain_summaries(loop) == ["b"]
+    assert owed.after == [""]
+    assert owed.among == [["b"]]
+
+
+def test_a_node_marked_before_its_summary_committed_is_asked_once_more(
+    monkeypatch: pytest.MonkeyPatch, clock: list[float]
+) -> None:
+    """The mark may be read while the old summary, already embedded, still shows."""
+    owed = Owed([[], [], owed_rows("b")])
+    monkeypatch.setattr(embedloop, "summaries_owed", owed)
+    loop = EmbedLoop()
+    drain_summaries(loop)
+    queue.summary_changed("alpha", "b")
+    assert drain_summaries(loop) == []
+    clock[0] += embedloop.SUMMARY_SETTLE_SECONDS - 1
+    assert drain_summaries(loop) == []
+    clock[0] += 1
+    assert drain_summaries(loop) == ["b"]
+    clock[0] += embedloop.SUMMARY_SETTLE_SECONDS
+    drain_summaries(loop)
+    assert owed.among == [["b"], ["b"]]

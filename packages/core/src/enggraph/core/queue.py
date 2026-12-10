@@ -98,11 +98,29 @@ def recount(project: str | None) -> None:
 
 
 def summaries_changed(project: str) -> None:
-    """Tell the embedding loop that a project's summaries changed."""
+    """Tell the embedding loop that any summary of a project may have changed."""
     try:
         client().sadd(key("summaries"), project)
     except valkey.ValkeyError:
         LOG.warning("Could not mark the summaries of %s as changed", project)
+
+
+def summary_changed(project: str, node_id: str) -> None:
+    """Tell the embedding loop that one node's summary changed."""
+    try:
+        client().sadd(key("embed", project, "summaries"), node_id)
+    except valkey.ValkeyError:
+        LOG.warning("Could not mark the summary of %s in %s", node_id, project)
+
+
+def take_summary_changes(project: str, limit: int) -> set[str]:
+    """Take up to `limit` nodes of a project whose summaries changed."""
+    try:
+        taken = client().spop(key("embed", project, "summaries"), limit)
+    except valkey.ValkeyError:
+        LOG.warning("Could not read which summaries of %s changed", project)
+        return set()
+    return set(taken or [])
 
 
 def take_summaries_changed() -> set[str]:

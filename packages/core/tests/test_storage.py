@@ -755,14 +755,15 @@ def test_clearing_a_key_sends_the_question_back_up() -> None:
     assert read_settings_json(cursor, "alpha") == {}
 
 
-def test_a_model_summary_marks_its_project_for_embedding() -> None:
-    """The embedding loop reads a project's owed summaries only once marked."""
+def test_a_model_summary_marks_its_node_for_embedding() -> None:
+    """The node alone, so the embedding loop does not read the whole project."""
     cursor = MagicMock(rowcount=1)
     assert save_llm_summary(cursor, "alpha", "src/a.py", "Counts jobs")
-    assert queue.take_summaries_changed() == {"alpha"}
+    assert queue.take_summary_changes("alpha", 10) == {"src/a.py"}
+    assert queue.take_summaries_changed() == set()
     cursor.rowcount = 0
     assert not save_llm_summary(cursor, "alpha", "src/a.py", "Counts jobs")
-    assert queue.take_summaries_changed() == set()
+    assert queue.take_summary_changes("alpha", 10) == set()
 
 
 def test_an_entity_keeps_one_docstring_chunk_and_loses_it_with_its_docstring() -> None:
