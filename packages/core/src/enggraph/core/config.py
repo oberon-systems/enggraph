@@ -446,6 +446,9 @@ INDEX_LOCK_SECONDS = int(os.getenv("INDEX_LOCK_SECONDS", "180"))
 STATS_REFRESH_SECONDS = int(os.getenv("STATS_REFRESH_SECONDS", "60"))
 # How often every project is recounted, whatever was asked for in between.
 STATS_FULL_SECONDS = int(os.getenv("STATS_FULL_SECONDS", "3600"))
+# The most of the time the recounts of one project written to without a pause
+# may keep the database busy: a 15 s count comes again five minutes later.
+STATS_MAX_SHARE = float(os.getenv("STATS_MAX_SHARE", "0.05"))
 # The built-in skills, `skills/` of this repository baked into the image.
 SKILLS_DIR = os.getenv("SKILLS_DIR", "/app/skills")
 STATS_LOOP_ENABLED = os.getenv("STATS_LOOP", "").strip().lower() not in {

@@ -289,7 +289,10 @@ much is embedded and how much each still owes. It refreshes itself every five
 seconds. The queue depths are read live. The coverage counts of a project are
 recomputed within a minute (`STATS_REFRESH_SECONDS`) of an index run, a
 summary, a vector or a skip written for it, every project's once an hour
-(`STATS_FULL_SECONDS`), and the page says when they were last counted.
+(`STATS_FULL_SECONDS`), and the page says when they were last counted. A
+project written to without a pause waits twenty times as long as its last
+count took before the next one (`STATS_MAX_SHARE`, 5% of the time): a 15 s
+count comes again five minutes later.
 
 A project's settings tab reports the same for that project alone. Over HTTP,
 for every project at once:

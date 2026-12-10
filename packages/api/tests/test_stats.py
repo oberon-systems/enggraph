@@ -51,6 +51,35 @@ def test_every_project_is_counted_when_asked_or_when_due(
     assert counted == [None, None, None]
 
 
+def test_a_project_written_without_a_pause_waits_out_its_own_count(
+    counted: list[set[str] | None], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A count that took 15 s comes again five minutes later, not each minute."""
+    clock = [1000.0]
+    monkeypatch.setattr(stats.time, "monotonic", lambda: clock[0])
+
+    def refresh(projects: set[str] | None = None) -> int:
+        counted.append(None if projects is None else set(projects))
+        clock[0] += 15 if projects == {"alpha"} else 0
+        return 0
+
+    monkeypatch.setattr(stats, "refresh", refresh)
+    loop = stats.StatsLoop(every=60, full=3600, share=0.05)
+    loop.tick()
+    for at in (1000, 1060, 1120, 1180, 1240, 1300):
+        clock[0] = at
+        queue.recount("alpha")
+        queue.recount("beta")
+        loop.tick()
+    assert counted == [
+        None,
+        *[{"alpha"}, {"beta"}],
+        *[{"beta"}] * 4,
+        {"alpha"},
+        {"beta"},
+    ]
+
+
 def test_a_failed_count_keeps_what_it_was_asked_for(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

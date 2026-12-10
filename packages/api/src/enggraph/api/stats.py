@@ -6,6 +6,8 @@ loading, and so did one pass over all projects every minute: the graph was
 read from disk all day. The writers of what is counted ask for a recount of
 their project, the loop recounts those every STATS_REFRESH_SECONDS and every
 project every STATS_FULL_SECONDS, and a request reads the numbers from Valkey.
+A project written to without a pause is recounted no more often than keeps
+its counts under STATS_MAX_SHARE of the time.
 """
 
 from __future__ import annotations
@@ -20,6 +22,7 @@ from enggraph.core import embedjobs, queue
 from enggraph.core.config import (
     EMBED_MODEL,
     STATS_FULL_SECONDS,
+    STATS_MAX_SHARE,
     STATS_REFRESH_SECONDS,
 )
 from enggraph.core.storage import (
@@ -105,13 +108,18 @@ class StatsLoop:
     """Count every project now, then what changed every STATS_REFRESH_SECONDS."""
 
     def __init__(
-        self, every: int = STATS_REFRESH_SECONDS, full: int = STATS_FULL_SECONDS
+        self,
+        every: int = STATS_REFRESH_SECONDS,
+        full: int = STATS_FULL_SECONDS,
+        share: float = STATS_MAX_SHARE,
     ) -> None:
-        """Take the refresh intervals."""
+        """Take the refresh intervals and the share of time one project may take."""
         self._every = max(5, every)
         self._full = max(self._every, full)
+        self._share = min(1.0, max(0.001, share))
         self._full_at = 0.0
         self._again: set[str] = set()
+        self._next: dict[str, float] = {}
         self._stop = threading.Event()
 
     def start(self) -> None:
@@ -129,14 +137,27 @@ class StatsLoop:
         it may commit after this count read the graph.
         """
         due, everything = queue.owed_recounts()
-        settle = self._again
-        self._again = due | settle
+        owed = due | self._again
+        self._again = owed
         if everything or time.monotonic() >= self._full_at:
             counted = refresh()
             self._full_at = time.monotonic() + self._full
-        else:
-            counted = refresh(due | settle)
-        self._again = due
+            self._again = due
+            return counted
+        if not owed:
+            return refresh(set())
+        now = time.monotonic()
+        ready = sorted(one for one in owed if self._next.get(one, 0.0) <= now)
+        counted = 0
+        for project in ready:
+            started = time.monotonic()
+            counted += refresh({project})
+            wait = (time.monotonic() - started) / self._share
+            if wait > self._every:
+                self._next[project] = started + wait
+            else:
+                self._next.pop(project, None)
+        self._again = due | (owed - set(ready))
         return counted
 
     def run(self) -> None:
