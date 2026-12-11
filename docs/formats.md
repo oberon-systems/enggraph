@@ -248,6 +248,12 @@ apart:
 
 `x-` extension fields declare nothing and get no node.
 
+A service is summarized at index time from what it holds: the image it runs
+or the Dockerfile it builds, its published ports, the services it starts
+after and how many environment variables it sets - never their values. Its
+node keeps the lines of its block, so the model, where one is set up,
+replaces that summary with one read from them.
+
 Every edge below leaves the **service** rather than the file, so
 `get_code_graph_neighbors` on one service answers what it runs, waits for and
 reads:
@@ -286,6 +292,10 @@ title:
 | ---------------------- | --------------- |
 | `package { 'nginx': }` | `package.nginx` |
 | `service { 'nginx': }` | `service.nginx` |
+
+A class, a defined type, a node definition and a function keep the lines they
+span, so the model describes each from its body; a resource does not, as one
+call per resource would cost more than it tells.
 
 | Edge            | Source                                         |
 | --------------- | ---------------------------------------------- |

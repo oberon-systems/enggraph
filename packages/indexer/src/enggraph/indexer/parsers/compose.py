@@ -15,7 +15,17 @@ from collections.abc import Iterator
 from functools import cache
 from typing import Any
 
-from enggraph.indexer.parsers.base import KeyValue, qualified
+from tree_sitter import Node
+
+from enggraph.core.config import MAX_SUMMARY_LENGTH
+from enggraph.core.identifiers import truncate
+from enggraph.indexer.parsers.base import (
+    KeyValue,
+    node_text,
+    qualified,
+    spanned,
+    strip_literal,
+)
 from enggraph.indexer.parsers.languages import YAMLParser
 from enggraph.indexer.parsers.yamldocs import load_yaml_documents
 
@@ -253,6 +263,72 @@ def extends_relations(value: Any) -> Iterator[tuple[str, str, str]]:  # noqa: AN
         yield qualified("service", service), "extends", "symbol"
 
 
+def block_pairs(node: Node | None) -> Iterator[tuple[str, Node]]:
+    """Yield each key of the block mapping a node holds, unquoted, with its pair."""
+    while node is not None and node.type in ("document", "block_node"):
+        node = next(
+            (
+                child
+                for child in node.named_children
+                if child.type in ("block_node", "block_mapping")
+            ),
+            None,
+        )
+    if node is None or node.type != "block_mapping":
+        return
+    for pair in node.named_children:
+        key = pair.child_by_field_name("key")
+        if pair.type == "block_mapping_pair" and key is not None:
+            yield strip_literal(node_text(key)), pair
+
+
+def service_pairs(root: Node) -> dict[str, Node]:
+    """Return the mapping pair of each service, by the name it is declared under."""
+    documents = [child for child in root.named_children if child.type == "document"]
+    if len(documents) != 1:
+        return {}
+    for key, pair in block_pairs(documents[0]):
+        if key == "services":
+            return dict(block_pairs(pair.child_by_field_name("value")))
+    return {}
+
+
+def port_text(entry: Any) -> str:  # noqa: ANN401
+    """Return one `ports:` entry as compose's short syntax spells it."""
+    if isinstance(entry, dict):
+        target, published = entry.get("target"), entry.get("published")
+        if target is None:
+            return ""
+        return f"{published}:{target}" if published is not None else str(target)
+    return str(entry).strip() if isinstance(entry, str | int) else ""
+
+
+def service_summary(body: Any) -> str:  # noqa: ANN401
+    """Say what a service runs, publishes, waits for and is configured with."""
+    if not isinstance(body, dict):
+        return ""
+    parts: list[str] = []
+    image = body.get("image")
+    if isinstance(image, str) and image.strip():
+        parts.append(f"runs {image.strip()}")
+    elif "build" in body:
+        parts.append(f"builds {build_dockerfile(body['build']) or 'its own image'}")
+    ports = [text for text in map(port_text, as_list(body.get("ports"))) if text]
+    if ports:
+        parts.append("publishes " + ", ".join(ports))
+    after = sorted(set(depends_on_names(body.get("depends_on"))))
+    if after:
+        parts.append("starts after " + ", ".join(after))
+    environment = body.get("environment")
+    count = len(environment) if isinstance(environment, dict | list) else 0
+    if count:
+        parts.append(f"sets {count} environment variable{'s' if count > 1 else ''}")
+    if not parts:
+        return ""
+    text = "; ".join(parts)
+    return truncate(f"{text[0].upper()}{text[1:]}.", MAX_SUMMARY_LENGTH)
+
+
 def file_targets(section: Any) -> Iterator[str]:  # noqa: ANN401
     """Yield the `file:` of every entry of a top level configs or secrets."""
     if not isinstance(section, dict):
@@ -281,20 +357,33 @@ class ComposeParser(YAMLParser):
         if isinstance(name, str) and name.strip() and not is_interpolated(name):
             entities.append({"name": qualified("stack", name.strip()), "type": "stack"})
             seen.add(entities[0]["name"])
+        # Only a service is worth what a model costs to describe its lines.
+        services = service_pairs(self.parse(content))
         for section, entity_type in COMPOSE_SECTIONS.items():
             for declared in declared_names(document.get(section)):
                 node_name = qualified(entity_type, declared)
                 if node_name in seen:
                     continue
                 seen.add(node_name)
-                entities.append({"name": node_name, "type": entity_type})
+                pair = services.get(declared) if entity_type == "service" else None
+                entities.append(
+                    spanned(node_name, entity_type, pair)
+                    if pair is not None
+                    else {"name": node_name, "type": entity_type}
+                )
         return entities
 
     def get_values(self, content: str, rel_path: str) -> list[KeyValue]:
-        """Return none for a stack: its nodes are services, not keys."""
-        if compose_document(content) is None:
+        """Return what each service runs, publishes and waits for, and no keys."""
+        document = compose_document(content)
+        if document is None:
             return super().get_values(content, rel_path)
-        return []
+        services = document["services"]
+        return [
+            KeyValue(qualified("service", name), summary, ())
+            for key, name in declared_items(services)
+            if (summary := service_summary(services[key]))
+        ]
 
     def get_relations(self, content: str, rel_path: str) -> list[dict[str, str]]:
         """Extract what the stack includes and what each service refers to."""

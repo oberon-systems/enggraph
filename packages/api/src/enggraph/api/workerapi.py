@@ -373,7 +373,8 @@ def get_projects() -> dict[str, Any]:
                    COUNT(n.id) FILTER (WHERE n.type = 'file'),
                    COUNT(n.id) FILTER (
                        WHERE (n.type IN ('file', 'directory')
-                              OR (n.id ~ '@L[0-9]+$' AND n.type <> ALL(%s)))
+                              OR ((n.id ~ '@L[0-9]+$' OR n.metadata ? 'line')
+                                  AND n.type <> ALL(%s)))
                        AND COALESCE(n.metadata ->> 'summary_source', 'auto')
                            = 'auto'
                    )

@@ -142,6 +142,59 @@ def test_entities_are_qualified_by_kind(parser: ComposeParser) -> None:
     }
 
 
+def test_a_service_spans_its_lines_and_nothing_else_does(
+    parser: ComposeParser,
+) -> None:
+    """A model reads a service's own block; a volume is not worth a call."""
+    spans = {
+        entity["name"]: (entity.get("line"), entity.get("end_line"))
+        for entity in parser.get_entities(COMPOSE, PATH)
+    }
+    assert spans["service.db"] == ("8", "14")
+    assert spans["service.proxy"] == ("32", "41")
+    assert spans["volume.pgdata"] == (None, None)
+    assert spans["stack.demo"] == (None, None)
+
+
+SERVED = """
+services:
+  web:
+    image: nginx:1.27
+    ports:
+      - "8080:80"
+      - target: 443
+        published: 8443
+    depends_on: [cache, db]
+    environment:
+      ALPHA: "1"
+      BETA: "2"
+  cache:
+    image: valkey:8
+    environment: [GAMMA=3]
+  db:
+    image: postgres:16
+"""
+
+
+def test_a_service_is_summarized_from_what_it_runs(parser: ComposeParser) -> None:
+    """Image, ports, what it waits for and how many variables, never their values."""
+    values = {one.name: one for one in parser.get_values(SERVED, PATH)}
+    assert values["service.web"].summary == (
+        "Runs nginx:1.27; publishes 8080:80, 8443:443; starts after cache, db;"
+        " sets 2 environment variables."
+    )
+    assert values["service.cache"].summary == (
+        "Runs valkey:8; sets 1 environment variable."
+    )
+    assert values["service.db"].pieces == ()
+
+
+def test_a_built_service_names_its_dockerfile(parser: ComposeParser) -> None:
+    """`build:` stands in for an image that is not named."""
+    values = {one.name: one.summary for one in parser.get_values(COMPOSE, PATH)}
+    assert values["service.api"] == "Builds ./api/Dockerfile.dev; starts after db."
+
+
 def test_extension_fields_declare_nothing(parser: ComposeParser) -> None:
     """`x-shared` is an extension field, not a service."""
     names = {entity["name"] for entity in parser.get_entities(COMPOSE, PATH)}

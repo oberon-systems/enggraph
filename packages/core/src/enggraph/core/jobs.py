@@ -545,7 +545,7 @@ def owed_entities(
           FROM nodes AS n
          WHERE n.project = %s AND n.file_path IS NOT NULL
            AND n.type NOT IN ('file', 'directory') AND n.type <> ALL(%s)
-           AND n.id ~ '@L[0-9]+$'
+           AND (n.id ~ '@L[0-9]+$' OR n.metadata ? 'line')
            AND COALESCE(n.metadata ->> 'summary_source', 'auto') = ANY(%s)
            AND (COALESCE((n.metadata ->> 'skip')::int, 0) & %s) = 0
            AND (n.file_path, n.id) > (%s, %s)

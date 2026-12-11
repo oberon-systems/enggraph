@@ -975,16 +975,21 @@ def upsert_entity_node(
     entity: dict[str, str],
     source: str = SOURCE_NATIVE,
 ) -> None:
-    """Insert or refresh the node standing for something a file declares."""
+    """Insert or refresh the node standing for something a file declares.
+
+    An entity whose id names no line keeps the lines it spans, when its parser
+    gives them, as `line` and `end_line`.
+    """
     cursor.execute(
         """
         INSERT INTO nodes (project, id, name, type, file_path, metadata)
-        VALUES (%s, %s, %s, %s, %s, JSONB_BUILD_OBJECT('source', %s))
+        VALUES (%s, %s, %s, %s, %s, JSONB_STRIP_NULLS(JSONB_BUILD_OBJECT(
+            'source', %s, 'line', %s::int, 'end_line', %s::int)))
         ON CONFLICT (project, id) DO UPDATE SET
             name = EXCLUDED.name,
             type = EXCLUDED.type,
             file_path = EXCLUDED.file_path,
-            metadata = nodes.metadata || EXCLUDED.metadata;
+            metadata = (nodes.metadata - 'line' - 'end_line') || EXCLUDED.metadata;
         """,
         (
             project,
@@ -993,6 +998,8 @@ def upsert_entity_node(
             truncate(entity["type"], MAX_TYPE_LENGTH),
             rel_path,
             source,
+            entity.get("line"),
+            entity.get("end_line"),
         ),
     )
 
@@ -1277,7 +1284,8 @@ def list_entities_without_llm_summary(
         """
         SELECT id, file_path FROM nodes
          WHERE project = %s AND file_path IS NOT NULL
-           AND type NOT IN ('file', 'directory') AND id ~ '@L[0-9]+$'
+           AND type NOT IN ('file', 'directory')
+           AND (id ~ '@L[0-9]+$' OR metadata ? 'line')
            AND type <> ALL(%s)
            AND COALESCE(metadata ->> 'summary_source', 'auto')
                = ANY(CASE WHEN %s THEN ARRAY['auto', 'llm'] ELSE ARRAY['auto'] END)
@@ -1721,15 +1729,27 @@ def entity_lines(cursor: Cursor, project: str, file_path: str) -> list[tuple[str
     """Return (id, start line) for the entities of one file that carry a line."""
     cursor.execute(
         """
-        SELECT id, SUBSTRING(id FROM '@L([0-9]+)$')::int
+        SELECT id, COALESCE(SUBSTRING(id FROM '@L([0-9]+)$')::int,
+                            (metadata ->> 'line')::int)
           FROM nodes
          WHERE project = %s AND file_path = %s AND type <> 'file'
-           AND id ~ '@L[0-9]+$' AND type <> ALL(%s)
+           AND (id ~ '@L[0-9]+$' OR metadata ? 'line') AND type <> ALL(%s)
          ORDER BY 2, 1;
         """,
         (project, file_path, VALUE_TYPES),
     )
     return [(str(node_id), int(line)) for node_id, line in cursor.fetchall()]
+
+
+def entity_end(cursor: Cursor, project: str, node_id: str) -> int | None:
+    """Return the last line its parser gave an entity, or None when it gave none."""
+    cursor.execute(
+        "SELECT (metadata ->> 'end_line')::int FROM nodes"
+        " WHERE project = %s AND id = %s;",
+        (project, node_id),
+    )
+    row = cursor.fetchone()
+    return None if row is None or row[0] is None else int(row[0])
 
 
 def save_entity_summaries(
@@ -1981,7 +2001,8 @@ def summary_coverage(
          WHERE ((n.type = 'file' AND n.file_path IS NOT NULL)
                 OR n.type = 'directory'
                 OR (n.type <> 'file' AND n.file_path IS NOT NULL
-                    AND n.id ~ '@L[0-9]+$' AND n.type <> ALL(%s)))
+                    AND (n.id ~ '@L[0-9]+$' OR n.metadata ? 'line')
+                    AND n.type <> ALL(%s)))
            AND (%s::text[] IS NULL OR n.project = ANY(%s::text[]))
          GROUP BY 1, 2;
         """,

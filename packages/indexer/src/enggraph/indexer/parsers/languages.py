@@ -52,8 +52,10 @@ from enggraph.indexer.parsers.base import (
     SymbolForTests,
     node_text,
     qualified,
+    spanned,
     strip_literal,
     symbol_key,
+    unique_entities,
     unique_pairs,
 )
 from enggraph.indexer.parsers.http import (
@@ -1393,6 +1395,16 @@ class BashParser(CodeParser):
         """Initialize Bash parser."""
         super().__init__(tree_sitter_bash.language())
 
+    def get_entities(self, content: str, rel_path: str) -> list[dict[str, str]]:
+        """Return the functions a script declares, each with the lines it spans."""
+        if self.entity_query is None:
+            return []
+        names = self.capture_nodes(self.entity_query, self.parse(content))
+        return unique_entities(
+            spanned(node_text(name).strip(), "function", name.parent or name)
+            for name in sorted(names.get("function", []), key=lambda n: n.start_byte)
+        )
+
 
 class DockerfileParser(CodeParser):
     """Dockerfile specific AST parser."""
@@ -1922,15 +1934,17 @@ class PuppetParser(CodeParser):
     def get_entities(self, content: str, rel_path: str) -> list[dict[str, str]]:
         """Return the declarations and the resources a manifest holds."""
         root = self.parse(content)
-        pairs: list[tuple[str, str]] = []
+        entities: list[dict[str, str]] = []
         if self.entity_query is not None:
-            for kind, text in self.capture_texts(self.entity_query, root):
-                # A node definition is quoted; a class identifier is not.
-                pairs.append((strip_literal(text.strip()), kind))
+            for kind, nodes in self.capture_nodes(self.entity_query, root).items():
+                for node in nodes:
+                    # A node definition is quoted; a class identifier is not.
+                    name = strip_literal(node_text(node).strip())
+                    entities.append(spanned(name, kind, node.parent or node))
         if self.detail_query is not None:
             for node in self.capture_nodes(self.detail_query, root).get("resource", []):
-                pairs.append((self.resource_name(node), "resource"))
-        return unique_pairs(iter(pairs))
+                entities.append({"name": self.resource_name(node), "type": "resource"})
+        return unique_entities(iter(entities))
 
     def get_relations(self, content: str, rel_path: str) -> list[dict[str, str]]:
         """Return what a manifest inherits, includes, orders after and renders."""

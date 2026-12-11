@@ -226,6 +226,32 @@ class TextParser(CodeParser):
         self.relation_query = None
 
 
+def node_lines(node: Node) -> tuple[int, int]:
+    """Return the first and the last line of a node, counted from one."""
+    row, column = node.end_point
+    last = row if column > 0 or row == node.start_point[0] else row - 1
+    return node.start_point[0] + 1, last + 1
+
+
+def spanned(name: str, kind: str, node: Node) -> dict[str, str]:
+    """Name an entity with the lines it spans, which is what a model reads of it."""
+    first, last = node_lines(node)
+    return {"name": name, "type": kind, "line": str(first), "end_line": str(last)}
+
+
+def unique_entities(entities: Iterator[dict[str, str]]) -> list[dict[str, str]]:
+    """Drop blank and repeated entities, keeping the first of each name and type."""
+    seen: set[tuple[str, str]] = set()
+    result: list[dict[str, str]] = []
+    for entity in entities:
+        key = (entity["name"], entity["type"])
+        if not entity["name"] or key in seen:
+            continue
+        seen.add(key)
+        result.append(entity)
+    return result
+
+
 def unique_pairs(pairs: Iterator[tuple[str, str]]) -> list[dict[str, str]]:
     """Turn (name, kind) pairs into name/type dicts, dropping blanks and dupes."""
     seen: set[tuple[str, str]] = set()

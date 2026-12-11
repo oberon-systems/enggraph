@@ -81,6 +81,7 @@ def test_an_entity_is_read_up_to_the_next_one(
             ("src/queue.py::release()@L11", 11),
         ],
     )
+    monkeypatch.setattr(nodetext, "entity_end", lambda *_: None)
     monkeypatch.setattr(
         nodetext.sources, "read", lambda *_args, **_kw: ("\n".join(SOURCE), "")
     )
@@ -90,6 +91,25 @@ def test_an_entity_is_read_up_to_the_next_one(
     assert text.splitlines()[0] == "def claim(queue,"
     assert text.splitlines()[-1] == ""
     assert "def release" not in text
+
+
+def test_an_entity_its_parser_spanned_is_read_to_its_last_line(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A shell function or a compose service names no line in its id."""
+    script = ["#!/bin/sh", "write_env() {", "  echo a", "}", "", "main() {", "}"]
+    monkeypatch.setattr(
+        nodetext,
+        "entity_lines",
+        lambda *_: [("run.sh::write_env", 2), ("run.sh::main", 6)],
+    )
+    monkeypatch.setattr(nodetext, "entity_end", lambda *_: 4)
+    monkeypatch.setattr(
+        nodetext.sources, "read", lambda *_args, **_kw: ("\n".join(script), "")
+    )
+    node = Node("run.sh::write_env", "entity", "run.sh")
+    text, _ = nodetext.read(None, "alpha", node, 0)  # type: ignore[arg-type]
+    assert text.splitlines() == ["write_env() {", "  echo a", "}"]
 
 
 class Rows:

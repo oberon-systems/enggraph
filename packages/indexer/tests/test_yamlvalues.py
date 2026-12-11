@@ -199,5 +199,8 @@ def test_a_playbook_and_a_stack_hold_no_key_values() -> None:
     """Their nodes are plays, tasks and services, not keys."""
     assert values("- hosts: all\n  tasks:\n    - ping:\n", "site.yml") == {}
     stack = "services:\n  web:\n    image: nginx\n"
-    assert values(stack, "docker-compose.yml") == {}
+    assert {
+        name: (one.summary, one.pieces)
+        for name, one in values(stack, "docker-compose.yml").items()
+    } == {"service.web": ("Runs nginx.", ())}
     assert values(stack, "deploy/stack.yml") == {}

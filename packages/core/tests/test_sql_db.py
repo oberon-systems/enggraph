@@ -216,6 +216,29 @@ def test_a_constant_cuts_no_entity_and_is_owed_no_summary(cursor: Cursor) -> Non
     assert jobs.owed_entities(cursor, project, False, ("", ""), 10) == [run]
 
 
+def test_an_entity_its_parser_spanned_is_owed_a_summary(cursor: Cursor) -> None:
+    """A shell function names no line in its id, so its node keeps the lines."""
+    project = f"alpha-{uuid.uuid4().hex[:8]}"
+    storage.ensure_project(cursor, project, f"/srv/{project}")
+    storage.upsert_file_node(cursor, project, "run.sh", "run")
+    spanned = {"name": "write_env", "type": "function", "line": "3", "end_line": "9"}
+    storage.upsert_entity_node(cursor, project, "run.sh", spanned)
+    storage.upsert_entity_node(
+        cursor, project, "run.sh", {"name": "main", "type": "function"}
+    )
+    node = ("run.sh::write_env", "run.sh")
+    assert storage.entity_lines(cursor, project, "run.sh") == [(node[0], 3)]
+    assert storage.entity_end(cursor, project, node[0]) == 9
+    assert storage.entity_end(cursor, project, "run.sh::main") is None
+    assert storage.list_entities_without_llm_summary(cursor, project) == [node]
+    assert jobs.owed_entities(cursor, project, False, ("", ""), 10) == [node]
+
+    storage.upsert_entity_node(
+        cursor, project, "run.sh", {"name": "write_env", "type": "function"}
+    )
+    assert storage.entity_lines(cursor, project, "run.sh") == []
+
+
 def test_failure_sets_the_skip_bit(cursor: Cursor) -> None:
     """A spent file is skipped until retried."""
     project = f"alpha-{uuid.uuid4().hex[:8]}"

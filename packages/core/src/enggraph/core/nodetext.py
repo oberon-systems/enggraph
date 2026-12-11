@@ -13,7 +13,7 @@ from psycopg2.extensions import cursor as Cursor
 from enggraph.core import sources
 from enggraph.core.config import ENTITY_SEPARATOR
 from enggraph.core.hierarchy import DIRECTORY, EDGE_SOURCE, display_name
-from enggraph.core.storage import entity_lines
+from enggraph.core.storage import entity_end, entity_lines
 
 FILE = "file"
 ENTITY = "entity"
@@ -95,7 +95,7 @@ def directory_text(cursor: Cursor, project: str, node_id: str, limit: int) -> st
 def entity_text(
     cursor: Cursor, project: str, node: Node, limit: int
 ) -> tuple[str | None, str]:
-    """Return the lines of an entity, from its start to the next entity's."""
+    """Return the lines of an entity: those its parser gave, else up to the next."""
     starts = entity_lines(cursor, project, node.file_path)
     ids = [node_id for node_id, _ in starts]
     if node.node_id not in ids:
@@ -107,7 +107,9 @@ def entity_text(
     first = starts[at][1]
     following = [line for _, line in starts[at + 1 :] if line > first]
     lines = content.splitlines()
-    end = following[0] - 1 if following else len(lines)
+    end = entity_end(cursor, project, node.node_id) or (
+        following[0] - 1 if following else len(lines)
+    )
     text = "\n".join(lines[first - 1 : end])
     return (text[:limit] if limit > 0 else text), ""
 
