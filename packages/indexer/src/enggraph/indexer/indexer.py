@@ -602,6 +602,21 @@ def index_own_code(
     return symbols, edges, bool(changed) or set(readable) != previous
 
 
+def clear_legacy_producer(conn: Connection, project: str) -> bool:
+    """Drop what the removed upstream extractor wrote, once per project.
+
+    Nothing indexes the producer, so the delete reads every node and edge of
+    the project; Valkey remembers it was done. Returns whether it ran.
+    """
+    if queue.producer_cleared(project, SOURCE_GRAPHIFYY):
+        return False
+    with conn.cursor() as cursor:
+        clear_producer_artifacts(cursor, project, SOURCE_GRAPHIFYY)
+    conn.commit()
+    queue.mark_producer_cleared(project, SOURCE_GRAPHIFYY)
+    return True
+
+
 def resolve_project() -> tuple[str, str]:
     """Settle the name and the host path of the tree being indexed.
 
@@ -693,11 +708,7 @@ def scan_and_build_graph(
         )
         LOG.info("code extractor: %d symbols written, %d edges", nodes, edges)
 
-        # What the upstream extractor wrote before it was removed, once per
-        # project: a no-op after the first run.
-        with conn.cursor() as cursor:
-            clear_producer_artifacts(cursor, project, SOURCE_GRAPHIFYY)
-            conn.commit()
+        clear_legacy_producer(conn, project)
 
         # Seeded with the code files so a relation leaving an infrastructure
         # file - a Dockerfile copying a module, a playbook naming a script -

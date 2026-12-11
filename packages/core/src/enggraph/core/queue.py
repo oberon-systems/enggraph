@@ -68,6 +68,7 @@ def forget_project(project: str) -> int:
         *scan(key("cov", project)),
         key("sum", "opened", project),
         key("sum", "idle", project),
+        *scan(key("cleared", "*", project)),
         key("index", "running", project),
     ]
     running = client().hget(key("sum", "running"), project)
@@ -117,6 +118,23 @@ def summary_changed(project: str, node_id: str) -> None:
     except valkey.ValkeyError:
         LOG.warning("Could not mark the summary of %s in %s", node_id, project)
     wake_summaries(project)
+
+
+def producer_cleared(project: str, source: str) -> bool:
+    """Report whether what a removed producer wrote was dropped from a project."""
+    try:
+        return bool(client().exists(key("cleared", source, project)))
+    except valkey.ValkeyError:
+        LOG.warning("Could not read whether %s was cleared of %s", project, source)
+        return False
+
+
+def mark_producer_cleared(project: str, source: str) -> None:
+    """Remember that a project holds nothing of a removed producer any more."""
+    try:
+        client().set(key("cleared", source, project), 1)
+    except valkey.ValkeyError:
+        LOG.warning("Could not mark %s as cleared of %s", project, source)
 
 
 def summaries_idle(project: str) -> bool:

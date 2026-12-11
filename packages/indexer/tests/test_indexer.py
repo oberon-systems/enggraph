@@ -13,7 +13,7 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from enggraph.core import trees
+from enggraph.core import queue, trees
 from enggraph.indexer import codegraph, indexer
 from enggraph.indexer.indexer import (
     compute_hash,
@@ -425,3 +425,22 @@ def test_the_links_revision_covers_the_readers_and_the_zones() -> None:
     assert "enggraph.core.identifiers.is_fqdn" in folded
     assert any(one.startswith("enggraph.indexer.networklinks") for one in folded)
     assert any(one.startswith("enggraph.indexer.projectlinks") for one in folded)
+
+
+def test_the_removed_producer_is_cleared_once_per_project(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Its delete reads every node and edge of a project, so it runs once."""
+    cleared: list[str] = []
+    monkeypatch.setattr(
+        indexer,
+        "clear_producer_artifacts",
+        lambda _cursor, project, _source: cleared.append(project),
+    )
+    conn = MagicMock()
+    assert indexer.clear_legacy_producer(conn, "alpha") is True
+    assert indexer.clear_legacy_producer(conn, "alpha") is False
+    assert indexer.clear_legacy_producer(conn, "beta") is True
+    queue.forget_project("alpha")
+    assert indexer.clear_legacy_producer(conn, "alpha") is True
+    assert cleared == ["alpha", "beta", "alpha"]
