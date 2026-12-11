@@ -809,6 +809,7 @@ def retry_failed(cursor: Cursor, project: str | None = None) -> int:
             if raw.startswith("failed" + SEPARATOR):
                 if _move(int(tid), "pending", note="", mode="retry"):
                     forgiven += 1
+    queue.wake_summaries(project)
     return max(forgiven, clear_skip(cursor, project, SKIP_SUMMARIZE))
 
 

@@ -17,7 +17,7 @@ import psycopg2
 from psycopg2.extensions import connection as Connection
 from psycopg2.extensions import cursor as Cursor
 
-from enggraph.core import hierarchy, trees
+from enggraph.core import hierarchy, queue, trees
 from enggraph.core.config import (
     KNOWN_PROJECT_TYPES,
     MAX_NODE_ID_LENGTH,
@@ -834,6 +834,7 @@ def scan_and_build_graph(
                 LOG.warning("  %s (%s)", rel_path, reason)
             if len(gaps) > GAP_REPORT_LIMIT:
                 LOG.warning("  ... and %d more", len(gaps) - GAP_REPORT_LIMIT)
+        queue.wake_summaries(project)
         return {
             "files": len(discovered),
             "with_node": len(discovered) - len(gaps),

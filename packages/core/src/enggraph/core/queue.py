@@ -67,6 +67,7 @@ def forget_project(project: str) -> int:
         *scan(key("stats", "*", project)),
         *scan(key("cov", project)),
         key("sum", "opened", project),
+        key("sum", "idle", project),
         key("index", "running", project),
     ]
     running = client().hget(key("sum", "running"), project)
@@ -106,11 +107,47 @@ def summaries_changed(project: str) -> None:
 
 
 def summary_changed(project: str, node_id: str) -> None:
-    """Tell the embedding loop that one node's summary changed."""
+    """Tell the embedding loop that one node's summary changed.
+
+    The listings of the directories above it changed with it, so the project
+    has something to describe again.
+    """
     try:
         client().sadd(key("embed", project, "summaries"), node_id)
     except valkey.ValkeyError:
         LOG.warning("Could not mark the summary of %s in %s", node_id, project)
+    wake_summaries(project)
+
+
+def summaries_idle(project: str) -> bool:
+    """Report whether the last look at a project found nothing to describe."""
+    try:
+        return bool(client().exists(key("sum", "idle", project)))
+    except valkey.ValkeyError:
+        LOG.warning("Could not read whether %s has anything to describe", project)
+        return False
+
+
+def mark_summaries_idle(project: str, seconds: int) -> None:
+    """Remember that a project has nothing to describe, for at most `seconds`."""
+    try:
+        client().set(key("sum", "idle", project), 1, ex=max(1, seconds))
+    except valkey.ValkeyError:
+        LOG.warning("Could not mark %s as having nothing to describe", project)
+
+
+def wake_summaries(project: str | None = None) -> None:
+    """Forget that a project, or every project, had nothing to describe."""
+    try:
+        names = (
+            [key("sum", "idle", project)]
+            if project is not None
+            else list(scan(key("sum", "idle", "*")))
+        )
+        if names:
+            client().delete(*names)
+    except valkey.ValkeyError:
+        LOG.warning("Could not wake the summaries of %s", project or "every project")
 
 
 def take_summary_changes(project: str, limit: int) -> set[str]:

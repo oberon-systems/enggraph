@@ -359,6 +359,12 @@ The push loop opens a new job for a project at most once every ten minutes
 (`SUMMARIZE_REOPEN_SECONDS`), however often it ticks. A job lost to eviction
 or a restart is opened again over what the graph still owes.
 
+Finding that a project owes nothing costs a read of every directory listing
+it has, so a project found idle is not looked at again until something can
+have changed: an index run, a summary written by the model or by hand, or a
+retry. Six hours (`SUMMARIZE_IDLE_SECONDS`) is the longest it waits even
+without one.
+
 Answers are not trusted blindly. Each one goes through the same "says
 nothing the file name doesn't" gate as the local pass, is length-capped, and
 can never overwrite a `manual` summary. Already-summarized files are served

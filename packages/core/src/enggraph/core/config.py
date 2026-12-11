@@ -441,6 +441,9 @@ VALKEY_URL = os.getenv("VALKEY_URL", "redis://valkey:6379/0")
 # before the loop opens another job for it.
 SUMMARY_JOB_TTL_SECONDS = int(os.getenv("SUMMARY_JOB_TTL_SECONDS", "604800"))
 SUMMARIZE_REOPEN_SECONDS = int(os.getenv("SUMMARIZE_REOPEN_SECONDS", "600"))
+# How long a project the loop found nothing to describe in is left alone. An
+# index run or a written summary ends it sooner; this is the safety net.
+SUMMARIZE_IDLE_SECONDS = int(os.getenv("SUMMARIZE_IDLE_SECONDS", "21600"))
 # How many unfinished tasks a job holds at once; it is topped up from the graph
 # as it drains, so Valkey holds a window of a project rather than all of it.
 SUMMARY_JOB_WINDOW = int(os.getenv("SUMMARY_JOB_WINDOW", "5000"))

@@ -15,6 +15,7 @@ from unittest.mock import MagicMock
 import pytest
 
 from enggraph.core import jobs
+from enggraph.core import queue as valkey_queue
 from enggraph.core.llamachat import ChatError
 from enggraph.core.nodetext import Node
 from enggraph.core.summary_text import DIRECTORY_PROMPT
@@ -304,6 +305,41 @@ def test_a_project_gets_one_new_job_per_reopen_window(
     assert SummarizeLoop().job_for(MagicMock(), "eta") is None
     assert SummarizeLoop().job_for(MagicMock(), "theta") is not None
     assert queue.create_job.call_count == 2
+
+
+def reopen(project: str) -> None:
+    """Let the next look at a project through the reopen window."""
+    valkey_queue.client().delete(valkey_queue.key("sum", "opened", project))
+
+
+def test_a_project_found_idle_is_not_looked_at_until_something_changes(
+    queue: MagicMock,
+) -> None:
+    """Proving a project owes nothing reads every directory listing it has."""
+    queue.running_job.return_value = None
+    queue.create_job.return_value = 9
+    queue.populate_job.return_value = 0
+    assert SummarizeLoop().job_for(MagicMock(), "eta") is None
+    reopen("eta")
+    assert SummarizeLoop().job_for(MagicMock(), "eta") is None
+    assert queue.populate_job.call_count == 1
+
+    valkey_queue.summary_changed("eta", "src/a.py")
+    reopen("eta")
+    queue.populate_job.return_value = 2
+    assert SummarizeLoop().job_for(MagicMock(), "eta") is not None
+    assert queue.populate_job.call_count == 2
+    assert not valkey_queue.summaries_idle("eta")
+
+
+def test_an_idle_mark_ends_with_its_time_and_a_wake_of_every_project() -> None:
+    """The mark is a shortcut the loop can always do without."""
+    valkey_queue.mark_summaries_idle("eta", 60)
+    valkey_queue.mark_summaries_idle("theta", 60)
+    assert valkey_queue.client().ttl(valkey_queue.key("sum", "idle", "eta")) == 60
+    valkey_queue.wake_summaries()
+    assert not valkey_queue.summaries_idle("eta")
+    assert not valkey_queue.summaries_idle("theta")
 
 
 def test_a_task_with_its_attempts_spent_is_failed_before_the_claim(
