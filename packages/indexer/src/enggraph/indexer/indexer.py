@@ -98,6 +98,7 @@ from enggraph.indexer.parsers import (
 from enggraph.indexer.parsers.registry import fingerprint
 from enggraph.indexer.resolution import (
     CARGO_TOML,
+    NoteIndex,
     RustCrate,
     cargo_crate,
     go_mod_candidates,
@@ -222,6 +223,7 @@ def link_file(
     symbols: dict[str, list[str]],
     entities: list[dict[str, str]],
     parse_as: str | None = None,
+    notes: NoteIndex | None = None,
 ) -> int:
     """Store the edges leaving a file. Returns the edge count.
 
@@ -268,7 +270,7 @@ def link_file(
 
         if relation["scope"] == "file":
             target_id = resolve_file_target(
-                relation_type, target, rel_path, known_files
+                relation_type, target, rel_path, known_files, notes
             )
             if target_id is None:
                 if not has_placeholder(target, rel_path):
@@ -783,6 +785,7 @@ def scan_and_build_graph(
                     relink = set(native_files)
                 else:
                     relink = reparsed | referrers
+                notes = NoteIndex(known_files)
                 for rel_path in native_files:
                     if rel_path not in known_files or rel_path not in relink:
                         continue
@@ -799,6 +802,7 @@ def scan_and_build_graph(
                             symbols,
                             all_entities.get(rel_path, []),
                             parse_name(tree, rel_path),
+                            notes,
                         )
                     except Exception:
                         conn.rollback()

@@ -72,6 +72,7 @@ from enggraph.indexer.parsers.http_rust import rust_http
 from enggraph.indexer.parsers.mdsections import section_values
 from enggraph.indexer.parsers.puppetuses import puppet_uses
 from enggraph.indexer.parsers.terraform import terraform_relations
+from enggraph.indexer.parsers.wikilinks import wiki_relations
 from enggraph.indexer.parsers.yamlvalues import key_values
 
 # The upstream extractor started an arrow function's node on its declarator and
@@ -1571,6 +1572,10 @@ class MarkdownParser(CodeParser):
     def get_values(self, content: str, rel_path: str) -> list[KeyValue]:
         """Return what each H1 and H2 section holds."""
         return section_values(content)
+
+    def get_relations(self, content: str, rel_path: str) -> list[dict[str, str]]:
+        """Return the notes the document links to by name."""
+        return wiki_relations(content)
 
 
 class TOMLParser(CodeParser):

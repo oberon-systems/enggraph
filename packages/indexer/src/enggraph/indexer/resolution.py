@@ -27,6 +27,7 @@ from enggraph.indexer.parsers.terraform import (
     TERRAGRUNT_CONFIG,
     USES_MODULE,
 )
+from enggraph.indexer.parsers.wikilinks import LINKS_TO
 from enggraph.indexer.parsers.workspace import (
     WORKSPACE_PLACEHOLDERS,
     workspace_candidates,
@@ -60,6 +61,8 @@ PUPPET_SOURCE_EXTENSIONS = (".pp",)
 # site root is the project root.
 HTML_SOURCE_EXTENSIONS = (".html", ".htm", ".phtml")
 HCL_SOURCE_EXTENSIONS = (".tf", ".hcl", ".tfvars")
+# A wiki link that names no file is dropped: it may be prose, not a note.
+NOTE_EXTENSIONS = (".md", ".markdown")
 # The files a module or a Terragrunt unit directory resolves to, in order. Any
 # other configuration file of the directory follows them.
 HCL_DIRECTORY_ENTRY_POINTS = {
@@ -667,12 +670,73 @@ def hcl_candidates(
     return [f"{prefix}{name}" for name in entry_points] + others
 
 
+def note_stem(path: str) -> str:
+    """Return a path without the Markdown extension a wiki link leaves out."""
+    for extension in NOTE_EXTENSIONS:
+        if path.lower().endswith(extension):
+            return path[: -len(extension)]
+    return path
+
+
+class NoteIndex:
+    """The files a wiki link may name, by the last part of their name.
+
+    Built on the first link it is asked about, once for a whole run.
+    """
+
+    def __init__(self, known_files: set[str]) -> None:
+        """Keep the files; nothing is read until a link needs it."""
+        self._files = known_files
+        self._by_name: dict[str, list[str]] | None = None
+
+    def candidates(self, name: str) -> list[str]:
+        """Return the files whose path ends with `name`, case ignored."""
+        if self._by_name is None:
+            index: dict[str, list[str]] = {}
+            for path in self._files:
+                stem = posixpath.basename(note_stem(path)).lower()
+                index.setdefault(stem, []).append(path)
+            self._by_name = index
+        key = note_stem(name).lower()
+        return [
+            path
+            for path in self._by_name.get(posixpath.basename(key), [])
+            if (stem := note_stem(path).lower()) == key or stem.endswith(f"/{key}")
+        ]
+
+
+def resolve_note(target: str, rel_path: str, notes: NoteIndex) -> str | None:
+    """Resolve a wiki link by the shortest path ending with what it names.
+
+    A note beside the linking one wins a tie, then the shallower, as wikis
+    resolve `[[Note]]` when two folders hold one.
+    """
+    name = target.strip().strip("/")
+    if not name:
+        return None
+    here = posixpath.dirname(rel_path)
+    near = posixpath.normpath(posixpath.join(here, name))
+    found = notes.candidates(near) or notes.candidates(name)
+    if not found:
+        return None
+    best = min(
+        found, key=lambda one: (posixpath.dirname(one) != here, one.count("/"), one)
+    )
+    return truncate(best, MAX_NODE_ID_LENGTH)
+
+
 def resolve_file_target(
-    relation_type: str, target: str, rel_path: str, known_files: set[str]
+    relation_type: str,
+    target: str,
+    rel_path: str,
+    known_files: set[str],
+    notes: NoteIndex | None = None,
 ) -> str | None:
     """Resolve a file scoped relation to the id of an indexed file node."""
     if relation_type == "imports":
         return resolve_import(target, rel_path, known_files)
+    if relation_type == LINKS_TO:
+        return resolve_note(target, rel_path, notes or NoteIndex(known_files))
     if rel_path.endswith(HCL_SOURCE_EXTENSIONS):
         candidates = hcl_candidates(relation_type, target, rel_path, known_files)
     elif relation_type in WORKSPACE_PLACEHOLDERS:
@@ -697,7 +761,7 @@ def has_placeholder(target: str, rel_path: str) -> bool:
     """
     if rel_path.endswith(HCL_SOURCE_EXTENSIONS):
         return target.startswith(MODULE_PREFIX)
-    return True
+    return not rel_path.lower().endswith(NOTE_EXTENSIONS)
 
 
 def placeholder_id(relation_type: str, target: str) -> str:

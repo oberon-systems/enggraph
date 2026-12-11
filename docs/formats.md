@@ -405,6 +405,14 @@ body holds, `matched: section`, and point at the lines of that run. The file
 itself is summarized by its title, the first sentence of its introduction and
 the names of its H2s, until a model writes a better summary.
 
+A wiki link, `[[Note]]`, is a `links_to` edge from the document to the note
+it names. `[[Note|alias]]`, `[[Note#heading]]` and a table's `[[Note\|alias]]`
+name `Note`, and `![[diagram.png]]` names that file. A link names a note by
+the end of its path, case ignored, as wikis resolve it: `[[Beta]]` finds
+`notes/Beta.md`, and `[[archive/Beta]]` the one under `archive/`. When two
+notes match, the one beside the linking note wins, then the shallower. A link
+inside code, or one that names no file, gives no edge.
+
 ## PHP
 
 `.php` goes to the code extractor, which reads classes, functions,
