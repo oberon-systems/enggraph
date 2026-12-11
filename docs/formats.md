@@ -146,14 +146,15 @@ parsers.
 - **Infrastructure and markup** (via this repo's own parsers): Ansible, Docker
   Compose, Puppet, Terraform/HCL, Dockerfiles, Makefiles, shell scripts, YAML,
   JSON, HTML, PHP templates, RPM specs, pip requirements, `setup.cfg`, systemd
-  units, lock files.
+  units, lock files, Ansible INI inventories and `ansible.cfg`.
 
 ## Controlling what gets indexed
 
 Every file some parser reads is indexed, plus
 `.sql` as an unparsed file node. A script without an extension is indexed
 when its shebang names an interpreter a parser reads (`sh`, `bash`, `zsh`,
-`python`, `node`, `ruby`), and it is parsed as that language. Files above 1 MB
+`python`, `node`, `ruby`), and it is parsed as that language. An Ansible
+inventory or `ansible.cfg` is indexed by its name. Files above 1 MB
 are always skipped.
 
 The formats an index run finds are recorded on the project and listed on its
@@ -224,6 +225,26 @@ A value never reaches a summary or the words when its key names a secret
 (`password`, `token`, `apiKey` and the like), when it carries a `!vault` tag,
 or when it reads as one: `ENC[...]`, a `-----BEGIN` block, a long random
 token.
+
+### INI inventories and ansible.cfg
+
+Neither carries an extension a parser is chosen by, so both are known by
+name. An INI inventory is `hosts`, `inventory`, `hosts.ini`,
+`inventory.ini`, or any file without an extension under an `inventory/` or
+`inventories/` directory, `group_vars/` and `host_vars/` excepted. A file
+named `hosts` that lists an address and then a bare name is the hosts(5)
+format: it stays a plain file node.
+
+| Node             | Edge        | Target                                  |
+| ---------------- | ----------- | --------------------------------------- |
+| `group.<name>`   | `has_host`  | `host.<name>`                           |
+| `group.<name>`   | `has_child` | `group.<name>` of a `[<name>:children]` |
+| `section.<name>` | `includes`  | the `inventory` of `[defaults]`         |
+
+A host range such as `web[01:03]` is expanded, and a host before the first
+section belongs to `ungrouped`. A group spans every section naming it, so the
+model describes it, and its own summary names its hosts, its groups and the
+variables it sets, never a value.
 
 ## Docker Compose
 

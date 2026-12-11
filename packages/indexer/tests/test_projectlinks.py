@@ -4,11 +4,11 @@ from __future__ import annotations
 
 import pytest
 
+from enggraph.indexer.parsers.inventory import configured_inventories
 from enggraph.indexer.projectlinks import (
     Export,
     Import,
     collect,
-    configured_inventories,
     document_hosts,
     embedded_compose_images,
     host_definitions,

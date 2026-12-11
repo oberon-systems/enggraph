@@ -20,6 +20,11 @@ from enggraph.core.config import MAX_NAME_LENGTH
 from enggraph.core.hierarchy import depth_of, parent_of
 from enggraph.core.identifiers import is_fqdn, owner_path, truncate
 from enggraph.indexer import puppetdata, workspacedata
+from enggraph.indexer.parsers.inventory import (
+    INI_SECTION,
+    INVENTORY_DIRS,
+    expand_ranges,
+)
 from enggraph.indexer.parsers.terraform import MODULE_PREFIX
 from enggraph.indexer.parsers.yamldocs import load_yaml_documents
 from enggraph.indexer.resolution import ANSIBLE_ROLE_ENTRY_POINTS, HCL_SOURCE_EXTENSIONS
@@ -235,13 +240,6 @@ INVENTORY_NAMES = (
     "inventory.yml",
     "inventory.yaml",
 )
-INVENTORY_DIRS = ("inventory", "inventories")
-# Directories of an inventory that hold variables rather than hosts.
-INVENTORY_VARS_DIRS = ("group_vars", "host_vars")
-ANSIBLE_CFG = "ansible.cfg"
-INI_SECTION = re.compile(r"^\[([^\]]+)\]$")
-HOST_RANGE = re.compile(r"\[([0-9]+|[A-Za-z]):([0-9]+|[A-Za-z])\]")
-MAX_RANGE = 256
 COMPOSE_SERVICES = re.compile(r"^services:\s*$", re.M)
 SOURCE_GETTER = re.compile(r"^[a-z0-9]+::")
 SOURCE_SCHEME = re.compile(r"^[a-z0-9+]+://")
@@ -597,8 +595,8 @@ def terraform_hosts(rel_path: str, content: str) -> tuple[list[Export], list[Imp
 def inventory_probes(rel_paths: list[str]) -> tuple[list[str], list[str]]:
     """Return the files and directories an Ansible inventory is kept in.
 
-    INI and extensionless inventories are never indexed, so these are looked
-    up on disk beside every indexed directory.
+    An inventory is looked up on disk beside every indexed directory as well:
+    one under another name is found through ansible.cfg or its folder.
     """
     directories = sorted({posixpath.dirname(rel_path) for rel_path in rel_paths})
     directories = directories if "" in directories else ["", *directories]
@@ -609,43 +607,6 @@ def inventory_probes(rel_paths: list[str]) -> tuple[list[str], list[str]]:
         posixpath.join(one, name) for one in directories for name in INVENTORY_DIRS
     ]
     return files, folders
-
-
-def configured_inventories(rel_path: str, content: str) -> list[str]:
-    """Return the tree paths the `inventory` of an ansible.cfg points at."""
-    parser = configparser.ConfigParser(interpolation=None)
-    try:
-        parser.read_string(content)
-    except configparser.Error:
-        return []
-    raw = parser.get("defaults", "inventory", fallback="")
-    directory = posixpath.dirname(rel_path)
-    found: list[str] = []
-    for entry in (one.strip() for one in raw.split(",")):
-        if entry and not entry.startswith(("/", "~", "$")):
-            joined = posixpath.normpath(posixpath.join(directory, entry))
-            if not joined.startswith(".."):
-                found.append(joined)
-    return found
-
-
-def _expand_ranges(host: str) -> list[str]:
-    match = HOST_RANGE.search(host)
-    if match is None:
-        return [host]
-    start, end = match.group(1), match.group(2)
-    if start.isdigit() and end.isdigit():
-        width = len(start) if start.startswith("0") else 0
-        steps = [str(one).zfill(width) for one in range(int(start), int(end) + 1)]
-    elif start.isalpha() and end.isalpha():
-        steps = [chr(one) for one in range(ord(start), ord(end) + 1)]
-    else:
-        return []
-    head, tail = host[: match.start()], host[match.end() :]
-    expanded = [
-        one for step in steps[:MAX_RANGE] for one in _expand_ranges(head + step + tail)
-    ]
-    return expanded[:MAX_RANGE]
 
 
 def _ini_inventory(content: str) -> list[str]:
@@ -661,7 +622,7 @@ def _ini_inventory(content: str) -> list[str]:
             continue
         token = line.split()[0]
         if listing and "=" not in token:
-            hosts.extend(_expand_ranges(token))
+            hosts.extend(expand_ranges(token))
     return hosts
 
 
@@ -675,7 +636,7 @@ def _yaml_inventory(document: Any) -> list[str]:  # noqa: ANN401
         for key, value in node.items():
             if key == "hosts" and isinstance(value, dict):
                 for host in value:
-                    hosts.extend(_expand_ranges(str(host)))
+                    hosts.extend(expand_ranges(str(host)))
             elif key != "vars" and isinstance(value, dict):
                 stack.append(value)
     return hosts

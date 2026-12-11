@@ -92,6 +92,7 @@ from enggraph.indexer.parsers import (
     LEGACY_PARSERS_REVISION,
     CodeParser,
     get_parser,
+    inventory,
     revision_for,
 )
 from enggraph.indexer.parsers.registry import fingerprint
@@ -318,7 +319,7 @@ def _reader(tree: Tree) -> Callable[[str], str | None]:
 
 def _inventory_dir(rel_dir: str) -> bool:
     name = posixpath.basename(rel_dir)
-    return not name.startswith(".") and name not in projectlinks.INVENTORY_VARS_DIRS
+    return not name.startswith(".") and name not in inventory.INVENTORY_VARS_DIRS
 
 
 def _inventory_file(rel_path: str) -> bool:
@@ -335,10 +336,10 @@ def _inventory_files(
     files, folders = projectlinks.inventory_probes(rel_paths)
     directories = {posixpath.dirname(one) for one in files}
     for directory in sorted(directories):
-        config = posixpath.join(directory, projectlinks.ANSIBLE_CFG)
+        config = posixpath.join(directory, inventory.ANSIBLE_CFG)
         content = read(config)
         for target in (
-            projectlinks.configured_inventories(config, content) if content else []
+            inventory.configured_inventories(config, content) if content else []
         ):
             (folders if tree.is_dir(target) else files).append(target)
     found = [one for one in files if tree.is_file(one)]

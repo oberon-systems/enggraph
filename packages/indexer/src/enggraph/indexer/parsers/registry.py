@@ -18,6 +18,12 @@ from enggraph.core.config import (
 from enggraph.indexer.parsers.ansible import AnsibleParser
 from enggraph.indexer.parsers.base import CodeParser
 from enggraph.indexer.parsers.compose import ComposeParser, is_compose_name
+from enggraph.indexer.parsers.inventory import (
+    ANSIBLE_CFG,
+    AnsibleCfgParser,
+    InventoryParser,
+    is_ini_inventory_path,
+)
 from enggraph.indexer.parsers.languages import (
     BashParser,
     CParser,
@@ -103,6 +109,7 @@ EXTENSION_PARSERS: dict[str, type[CodeParser]] = {
     **dict.fromkeys(UNIT_EXTENSIONS, SystemdParser),
 }
 FILENAME_PARSERS: dict[str, type[CodeParser]] = {
+    ANSIBLE_CFG: AnsibleCfgParser,
     "containerfile": DockerfileParser,
     "dockerfile": DockerfileParser,
     "gnumakefile": MakeParser,
@@ -216,6 +223,8 @@ def parser_class(file_path: str) -> type[CodeParser] | None:
         return ComposeParser
     if is_requirements_name(file_path.lower()):
         return RequirementsParser
+    if is_ini_inventory_path(file_path):
+        return InventoryParser
     return EXTENSION_PARSERS.get(extension)
 
 
