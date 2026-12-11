@@ -51,10 +51,11 @@ The directories are built from the file ids already in the graph, never by
 walking a tree, so they need no agent.
 
 A symbol is one whose id ends in its line (`run()@L12`), or one its parser
-gave the lines it spans: a shell function, a compose service, a Puppet class,
-defined type, node definition or function. The model is shown those lines
-rather than reading up to the next symbol, and a compose service starts from
-the summary its parser writes. Other entities - keys, headings, HCL blocks,
+gave the lines it spans: a shell function, a compose service, a Dockerfile
+stage, an inventory group, an `ansible.cfg` section, a Puppet class, defined
+type, node definition or function. The model is shown those lines rather than
+reading up to the next symbol, and a compose service, a Dockerfile stage and
+an inventory group start from the summary their parser writes. Other entities - keys, headings, HCL blocks,
 Puppet resources - keep their parser's summary and never reach the model.
 
 Every level goes through the same queue, the same cache and the same "says

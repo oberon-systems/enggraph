@@ -27,11 +27,11 @@ from enggraph.indexer.codegraph import (
 )
 from enggraph.indexer.parsers import parser_class
 from enggraph.indexer.parsers.base import SymbolForTests
+from enggraph.indexer.parsers.dockerfile import DockerfileParser
 from enggraph.indexer.parsers.languages import (
     CParser,
     CppParser,
     CSharpParser,
-    DockerfileParser,
     GoParser,
     JavaParser,
     JavaScriptParser,

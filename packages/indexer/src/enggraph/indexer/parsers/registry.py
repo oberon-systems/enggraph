@@ -18,6 +18,7 @@ from enggraph.core.config import (
 from enggraph.indexer.parsers.ansible import AnsibleParser
 from enggraph.indexer.parsers.base import CodeParser
 from enggraph.indexer.parsers.compose import ComposeParser, is_compose_name
+from enggraph.indexer.parsers.dockerfile import DockerfileParser
 from enggraph.indexer.parsers.inventory import (
     ANSIBLE_CFG,
     AnsibleCfgParser,
@@ -29,7 +30,6 @@ from enggraph.indexer.parsers.languages import (
     CParser,
     CppParser,
     CSharpParser,
-    DockerfileParser,
     EppParser,
     ErbParser,
     GoParser,

@@ -15,7 +15,6 @@ import tree_sitter_c
 import tree_sitter_c_sharp
 import tree_sitter_cpp
 import tree_sitter_css
-import tree_sitter_dockerfile
 import tree_sitter_embedded_template
 import tree_sitter_go
 import tree_sitter_hcl
@@ -1404,20 +1403,6 @@ class BashParser(CodeParser):
             spanned(node_text(name).strip(), "function", name.parent or name)
             for name in sorted(names.get("function", []), key=lambda n: n.start_byte)
         )
-
-
-class DockerfileParser(CodeParser):
-    """Dockerfile specific AST parser."""
-
-    FAMILY = "dockerfile"
-    ENTITY_QUERY = """
-        (from_instruction (image_spec (image_name) @image))
-        (from_instruction (image_alias) @stage)
-    """
-
-    def __init__(self) -> None:
-        """Initialize Dockerfile parser."""
-        super().__init__(tree_sitter_dockerfile.language())
 
 
 class HCLParser(CodeParser):

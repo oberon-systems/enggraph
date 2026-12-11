@@ -302,6 +302,27 @@ file, and a `build:` context that is a git URL. An image, by contrast, always
 gets its external node - `image:` prefixed so `postgres` can never bind to an
 unrelated symbol of that name.
 
+## Dockerfiles
+
+A `Dockerfile`, `Containerfile`, `Dockerfile.<anything>` or `*.dockerfile`
+gives each build stage a node spanning its `FROM` to its last instruction,
+so the model describes it. A stage is named by its alias, and an unnamed one
+by its index, `stage.2`; a file of one unnamed stage gets no stage node, the
+file node already being it. Each base image is a node too, named without its
+tag or digest, unless it is a stage of the same file.
+
+| Edge          | Source                                      |
+| ------------- | ------------------------------------------- |
+| `based_on`    | `FROM <stage>`, a stage built on another    |
+| `copies_from` | `COPY --from=<stage>`, by alias or by index |
+
+A stage's own summary names its base, the programs its `RUN` lines call and
+the stages it copies from: `From rockylinux:9; runs rpmbuild; copies from
+pex-builder.` A program is the first word of each command, after `sudo`,
+`env` and variable assignments, and `python -m pip` is `pip`. Shell syntax and
+file utilities (`cd`, `cp`, `mkdir`, `sed`, ...) are left out, and no argument
+ever reaches the summary.
+
 ## Puppet
 
 Classes, defined types, node definitions and functions become nodes under
