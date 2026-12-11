@@ -1,3 +1,100 @@
+## v3.2.0 (2026-12-11)
+
+### Features
+
+- **parsers**: a wiki link between notes is a links_to edge, resolved by the end of the path it names
+- **parsers**: each Dockerfile stage is a node with its lines, the tools it runs and the stages it copies from
+- **parsers**: an INI inventory and ansible.cfg are indexed by their names, groups and hosts as nodes
+- **parsers**: shell functions, Puppet declarations and compose services keep their lines, so the model describes them
+- **parsers**: lock files pin their packages as nodes that name search ranks last
+- **handlers**: get_issues, get_plans and get_prompts read an unknown id as an alias
+- **handlers**: get_issues filters by severity and priority, and its listing rows are light
+- **indexer**: a Markdown heading says what its section holds and is found by its words
+- **indexer**: a YAML key says what it holds and is found by the words of its value
+- **mcp**: a route is found by the path it is served at and reached through its router
+- **indexer**: the HTTP routes of a service are nodes, with every full path they are served at
+- **mcp**: a project links to the one holding the narrowest network around its addresses
+- **indexer**: a file's networks and addresses are recorded, declared, mentioned or listed
+- **indexer**: a document takes the hosts it names, so a runbook links to the machine
+- **mcp**: get_context brings the nodes of other projects its best hits are linked to
+- **core**: the pool keeps the connections it opened and a statement prepared on each
+- **indexer**: Python module constants and class fields are graph nodes a read links to
+- **search**: a symbol with a model summary stays found by its own docstring
+- **mcp**: get_context lifts the code two of the tests among its hits call
+- **mcp**: search_code lifts the code two of the tests among its hits call
+- **mcp**: search_code_nodes ranks a whole word of a node's own name above the folders it sits in
+- **mcp**: search_text also lists the files and directories whose name or path holds the pattern
+- **core**: two indexes hold the names and paths of files and directories alone
+- **mcp**: a search of several projects takes each project's first matches by id
+- **mcp**: a search of several projects runs with 16 MB of work_mem
+- **core**: the name and id search indexes of nodes hold the project
+- **mcp**: search_code_nodes puts whole names first and reads text when no name matches
+- **mcp**: search_code lifts the tests or callers a question asks about
+- **mcp**: get_context ranks the tests or callers a question asks about among its hits
+- **mcp**: a summary packet ranks a directory by the strong files it holds
+- **mcp**: get_context names up to three calls to make next
+- **mcp**: get_context and search_code answer within a deadline, partially if they must
+- **mcp**: get_context and search_code log the time of every stage
+
+### Bug Fixes
+
+- **indexer**: the removed extractor's leftovers are cleared once per project, not on every run
+- **indexer**: an index run wakes the summarizer only when the graph moved
+- **indexer**: a run that only reads files again refreshes what they touch, not the whole project
+- **summarizeloop**: a project found with nothing to describe is not scanned again until something changes
+- **graphs**: a large graph is clustered by its files, and its edges are streamed
+- **codegraph**: the references of the files being linked are read a batch at a time
+- **graphs**: a leaf is held out of the clustering and joins the community of its node
+- **indexjobs**: a run that moved nothing asks for no recount and no embedding pass
+- **embed**: a summary written marks its node, not its project, for the embedding loop
+- **stats**: a project written to without a pause is recounted at most a twentieth of the time
+- **indexer**: a title with no introduction names its sections, and a document brings no headings into a packet
+- **search**: a bare number in the query is not code, so the heading that documents it stays
+- **search**: a YAML key found by its value keeps the lines of the run that holds it
+- **core**: an entity named twice in one file writes one docstring chunk
+- **indexer**: a fix to the readers of cross-project links reaches a tree nothing moved in
+- **core**: a two-label name is a host only in a zone of the IANA root
+- **core**: docstring words are searched through an index of their own
+- **mcp**: search_code shows the line and the summary of a symbol the graph adds
+
+### Refactor
+
+- **mcp**: search_code looks at the words of a question before it builds candidates
+- **core**: jsjson escapes a string without building a JSON encoder for it
+
+### Build
+
+- **deps**: Bump sebadob/rauthy
+- **deps**: Bump notify from 8.2.2 to 9.0.0 in /packages/agent
+- **deps**: Bump the agent group in /packages/agent with 6 updates
+- **deps**: Bump ruby/setup-ruby
+- **deps**: Bump https://github.com/igorshubovych/markdownlint-cli
+- **deps**: Bump https://github.com/commitizen-tools/commitizen
+- **deps**: Bump https://github.com/djlint/djLint
+- **deps**: Bump filelock from 4.2.10 to 4.3.0
+- **eval**: the benchmark scores the symbols an answer reaches and questions answered across projects
+- **deps**: Bump clap in /packages/agent in the agent group
+- **deps**: Bump ruby/setup-ruby
+- **deps**: Bump https://github.com/commitizen-tools/commitizen
+- **deps**: Bump https://github.com/djlint/djLint
+- **deps**: Bump https://github.com/astral-sh/ruff-pre-commit
+- **deps**: Bump valkey/valkey from 9.1-alpine to 9.1-alpine
+- **deps**: Bump sebadob/rauthy
+- **eval**: parity is recorded again with the code get_context lifts for its tests
+- **eval**: parity is recorded again with the code search_code lifts for its tests
+- **eval**: parity is recorded again with the whole words search_code_nodes ranks
+- **eval**: parity is recorded again with the paths search_text answers
+- **eval**: the order of search_code_nodes is scored and parity is recorded again
+- **eval**: --ab times the questions that run the extra search statement apart from the others
+- **eval**: the benchmark scores the order of search_code, baseline and parity are recorded again
+- **eval**: the benchmark scores the order of a packet and the baseline covers 75 queries
+- **eval**: the parity recording is kept in git and holds the directory credit
+- **eval**: the benchmark gates the directory credit on time and the baseline covers all 65 queries
+
+### Documentation
+
+- **deployment**: the default limits are not for production
+
 ## v3.1.0 (2026-11-28)
 
 ### Features
