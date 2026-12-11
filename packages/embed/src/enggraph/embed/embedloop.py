@@ -13,6 +13,7 @@ attempt returned and the tick says nothing until something changes.
 from __future__ import annotations
 
 import logging
+import posixpath
 import threading
 import time
 from typing import NamedTuple
@@ -33,6 +34,7 @@ from enggraph.core.config import (
     EMBED_TICK_BUDGET_SECONDS,
     EMBED_TICK_SECONDS,
     FEATURE_EMBEDDING,
+    LOCK_FILE_NAMES,
     MAX_NODE_ID_LENGTH,
     SETTINGS_PROJECT,
 )
@@ -308,7 +310,10 @@ class EmbedLoop:
         project = task["project"]
         rel_path = task["file_path"]
         node_id = truncate(rel_path, MAX_NODE_ID_LENGTH)
-        text, reason = trees.of(project).read(rel_path)
+        # A lock file is done as an empty one is: its pins are nodes, and its
+        # text would only crowd vector search.
+        locked = posixpath.basename(rel_path).lower() in LOCK_FILE_NAMES
+        text, reason = ("", "") if locked else trees.of(project).read(rel_path)
         if text is None:
             self._settle(conn, task, error=f"{rel_path} is {reason}")
             return True

@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import Any
 
 from enggraph.core import db
+from enggraph.core.config import LOCKED_PACKAGE_TYPE
 from enggraph.mcp import collate
 from enggraph.mcp.deadline import Deadline, DeadlineHit
 from enggraph.mcp.rerank import rerank
@@ -53,6 +54,9 @@ PATHS = """SELECT node_id, method, full_path, mounted
             WHERE project = $1 AND node_id = ANY($2::text[])
             ORDER BY node_id, full_path, method"""
 
+# What a lock file pins is found by name, after everything else.
+PINNED_LAST = f"(n.type = '{LOCKED_PACKAGE_TYPE}')"
+
 # Round robin: each project's first hit, then each one's second. Past its
 # first $4 by id, no row of a project can be answered, so none is read.
 SEVERAL = f"""WITH {SCOPE},
@@ -60,13 +64,13 @@ SEVERAL = f"""WITH {SCOPE},
              SELECT s.name AS project, s.type AS project_type, h.id, h.rn
                FROM scope AS s
               CROSS JOIN LATERAL (
-                SELECT f.id, ROW_NUMBER() OVER (ORDER BY f.id) AS rn
+                SELECT f.id, ROW_NUMBER() OVER (ORDER BY f.pinned, f.id) AS rn
                   FROM (
-                    SELECT n.id
+                    SELECT n.id, {PINNED_LAST} AS pinned
                       FROM nodes AS n
                      WHERE n.project = s.name
                        AND (n.name ILIKE $3 OR n.id ILIKE $3)
-                     ORDER BY n.id
+                     ORDER BY 2, n.id
                      LIMIT $4
                   ) AS f
               ) AS h
@@ -170,7 +174,7 @@ def one_project(query: str) -> tuple[str, list[str]]:
                   n.metadata ->> 'summary_source' AS summary_source
              FROM nodes AS n
             WHERE n.project = $1 AND (n.name ILIKE $2 OR n.id ILIKE $2)
-            ORDER BY {", ".join([*ranks, "n.id"])}
+            ORDER BY {", ".join([PINNED_LAST, *ranks, "n.id"])}
             LIMIT $3""",
         params,
     )
@@ -198,6 +202,7 @@ def named_in_several(
     found.sort(
         key=lambda row: (
             collate.key(str(row["project"])),
+            row["type"] == LOCKED_PACKAGE_TYPE,
             grade(row, wanted) if wanted else 0,
             collate.key(str(row["id"])),
         )

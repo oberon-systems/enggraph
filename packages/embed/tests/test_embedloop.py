@@ -290,3 +290,32 @@ def test_a_node_marked_before_its_summary_committed_is_asked_once_more(
     clock[0] += embedloop.SUMMARY_SETTLE_SECONDS
     drain_summaries(loop)
     assert owed.among == [["b"], ["b"]]
+
+
+def test_a_lock_file_is_finished_unread_and_without_chunks(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Its pins are nodes; its text would only crowd vector search."""
+    read = MagicMock()
+    monkeypatch.setattr(embedloop.trees, "of", read)
+    monkeypatch.setattr(embedloop, "entity_starts", lambda *args: [])
+    finished: list[tuple[str, bool]] = []
+    monkeypatch.setattr(
+        embedloop.embedjobs,
+        "finish",
+        lambda task, empty=False: finished.append((task["file_path"], empty)),
+    )
+    loop = EmbedLoop()
+    stored: list[list[object]] = []
+    monkeypatch.setattr(
+        loop,
+        "_store",
+        lambda conn, task, node_id, rows, chars: stored.append(rows) or 0,
+    )
+    embedder = MagicMock()
+    task = {"project": "alpha", "file_path": "crates/Cargo.lock"}
+    assert loop.embed_file(MagicMock(), embedder, task, TARGET)
+    read.assert_not_called()
+    embedder.assert_not_called()
+    assert stored == [[]]
+    assert finished == [("crates/Cargo.lock", True)]

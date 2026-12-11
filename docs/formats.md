@@ -146,7 +146,7 @@ parsers.
 - **Infrastructure and markup** (via this repo's own parsers): Ansible, Docker
   Compose, Puppet, Terraform/HCL, Dockerfiles, Makefiles, shell scripts, YAML,
   JSON, HTML, PHP templates, RPM specs, pip requirements, `setup.cfg`, systemd
-  units.
+  units, lock files.
 
 ## Controlling what gets indexed
 
@@ -181,8 +181,9 @@ fixtures/
 The global default ships with four groups: secrets (`.env`, `.env.*`, keys
 and certificates, `*.jwt`, `*.tfvars`, `*.tfstate`, sops and Ansible vault
 files, `.ssh/`, `.aws/`, `.kube/` and the like), agent state (`.claude/`,
-`.gemini/`), lock and generated files, and build output the built-in skip list
-(`.git`, `.venv`, `node_modules`, `dist`, `target`, ...) does not cover. The
+`.gemini/`), lock files no parser reads and generated files, and build output
+the built-in skip list (`.git`, `.venv`, `node_modules`, `dist`, `target`, ...)
+does not cover. The
 secrets group is also enforced in code, so removing a line of it here changes
 nothing. The project's settings tab shows the lines it inherits above its own.
 
@@ -377,9 +378,27 @@ Manifests that carry known structure are read one level deeper by file name:
 `depends_on` edges (`npm:express`, `composer:monolog/monolog` - namespaced by
 ecosystem so they can't collide with an unrelated key of the same name).
 
-Lock files (`package-lock.json`, `yarn.lock`, `composer.lock`,
-`npm-shrinkwrap.json`) are skipped by default - they're generated and say
-nothing the manifest next to them doesn't.
+`package-lock.json` is read as a lock file, below. `yarn.lock`,
+`composer.lock` and `npm-shrinkwrap.json` are skipped by default.
+
+## Lock files
+
+`Cargo.lock`, `uv.lock`, `poetry.lock`, `package-lock.json` and
+`.terraform.lock.hcl` are read by one parser, in Python. Each package a lock
+file pins becomes a `locked_package` node named `<package>@<version>`, so a
+record about a pinned dependency attaches to the file that pins it, and
+`search_code_nodes` finds the version by the package's name.
+
+| Lock file                              | Pins                                    |
+| -------------------------------------- | --------------------------------------- |
+| `Cargo.lock`, `uv.lock`, `poetry.lock` | each `[[package]]` table                |
+| `package-lock.json`                    | each package under `node_modules/`      |
+| `.terraform.lock.hcl`                  | each `provider` block, by its `version` |
+
+Pins rank after every other match in `search_code_nodes`, so they never take
+the place of code. A lock file is not embedded: its pins are nodes, and its
+text would only crowd vector search. Its summary counts the pins and names
+the first of them.
 
 ## RPM specs
 

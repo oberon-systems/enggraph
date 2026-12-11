@@ -11,6 +11,7 @@ from enggraph.indexer.parsers.base import (
     unique_pairs,
 )
 from enggraph.indexer.parsers.languages import MarkdownParser
+from enggraph.indexer.parsers.lockfiles import LockfileParser
 from enggraph.indexer.parsers.registry import (
     DEFAULT_SOURCE_EXTENSIONS,
     LEGACY_PARSERS_REVISION,
@@ -25,6 +26,7 @@ __all__ = [
     "DEFAULT_SOURCE_EXTENSIONS",
     "LEGACY_PARSERS_REVISION",
     "CodeParser",
+    "LockfileParser",
     "MarkdownParser",
     "get_parser",
     "is_default_source",

@@ -12,6 +12,7 @@ from functools import cache
 from enggraph.core.config import (
     EXTRA_SOURCE_EXTENSIONS,
     IGNORED_FILE_NAMES,
+    LOCK_FILE_NAMES,
     OWN_CODE_EXTENSIONS,
 )
 from enggraph.indexer.parsers.ansible import AnsibleParser
@@ -45,6 +46,7 @@ from enggraph.indexer.parsers.languages import (
     TSXParser,
     TypeScriptParser,
 )
+from enggraph.indexer.parsers.lockfiles import LockfileParser
 from enggraph.indexer.parsers.pymanifest import (
     SETUP_CFG,
     RequirementsParser,
@@ -106,6 +108,7 @@ FILENAME_PARSERS: dict[str, type[CodeParser]] = {
     "gnumakefile": MakeParser,
     "makefile": MakeParser,
     SETUP_CFG: SetupCfgParser,
+    **dict.fromkeys(LOCK_FILE_NAMES, LockfileParser),
 }
 DEFAULT_SOURCE_EXTENSIONS = tuple(sorted(EXTENSION_PARSERS)) + EXTRA_SOURCE_EXTENSIONS
 

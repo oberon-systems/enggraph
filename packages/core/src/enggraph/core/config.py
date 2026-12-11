@@ -190,9 +190,13 @@ DEFAULT_IGNORED_DIRS = frozenset(
 
 # Generated files that parse as a supported format but say nothing their
 # source file does not.
-IGNORED_FILE_NAMES = frozenset(
-    {"composer.lock", "npm-shrinkwrap.json", "package-lock.json", "yarn.lock"}
+IGNORED_FILE_NAMES = frozenset({"composer.lock", "npm-shrinkwrap.json", "yarn.lock"})
+# Lock files, by lowercased name: each package they pin becomes a node of
+# LOCKED_PACKAGE_TYPE, which name search ranks last, and none is embedded.
+LOCK_FILE_NAMES = frozenset(
+    {"cargo.lock", "package-lock.json", "poetry.lock", "uv.lock", ".terraform.lock.hcl"}
 )
+LOCKED_PACKAGE_TYPE = "locked_package"
 # Secrets, pruned whatever the ignore documents say: the text of every selected
 # file lands in nodes.content. Migration 0027 lists them on the page too.
 SECRET_PATTERNS = (

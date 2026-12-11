@@ -13,7 +13,7 @@ from enggraph.core.config import (
     SUMMARY_SCAN_LINES,
 )
 from enggraph.core.identifiers import truncate
-from enggraph.indexer.parsers import MarkdownParser, parser_class
+from enggraph.indexer.parsers import LockfileParser, MarkdownParser, parser_class
 from enggraph.indexer.parsers.mdsections import document_summary
 
 # The head of a code file a summary is written from, by any producer; keeping
@@ -62,12 +62,29 @@ def leading_comment(content: str) -> str:
     return ""
 
 
+def pins_summary(entities: list[dict[str, str]]) -> str:
+    """Say how many packages a lock file pins, and name the first of them."""
+    names = [entity["name"] for entity in entities]
+    listed = ", ".join(names[:SUMMARY_ENTITY_LIMIT])
+    if len(names) > SUMMARY_ENTITY_LIMIT:
+        listed += f", +{len(names) - SUMMARY_ENTITY_LIMIT} more"
+    plural = "" if len(names) == 1 else "s"
+    return f"Lock file pinning {len(names)} package{plural}" + (
+        f": {listed}" if names else ""
+    )
+
+
 def extract_summary(rel_path: str, content: str, entities: list[dict[str, str]]) -> str:
     """Summarize a file by its title and sections, its comment, or what it declares."""
-    if parser_class(rel_path) is MarkdownParser:
+    matched = parser_class(rel_path)
+    if matched is MarkdownParser:
         described = document_summary(content, markdown_title(content))
         if described:
             return truncate(described, MAX_SUMMARY_LENGTH)
+
+    if matched is LockfileParser:
+        # Its comment says only that a tool wrote it.
+        return truncate(pins_summary(entities), MAX_SUMMARY_LENGTH)
 
     comment = leading_comment(content)
     if comment:

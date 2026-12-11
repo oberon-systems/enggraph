@@ -151,7 +151,8 @@ def test_one_project_is_searched_without_the_scope(asked: Asked) -> None:
         "web_gateway",
         "/web/gateway/",
     ]
-    assert "ORDER BY (n.name ILIKE $4 OR n.id ILIKE $4) DESC, CASE" in sql
+    ranked = "(n.name ILIKE $4 OR n.id ILIKE $4) DESC"
+    assert f"ORDER BY {nodes.PINNED_LAST}, {ranked}" in sql
     assert "length($5)" in sql
     assert sql.rstrip().endswith("LIMIT $3")
     assert "~" not in sql
@@ -174,7 +175,7 @@ def test_the_order_of_one_project_costs_only_what_the_query_needs() -> None:
     assert "THEN 1" not in sql
     sql, params = nodes.one_project("/")
     assert params == []
-    assert "ORDER BY n.id" in sql
+    assert "ORDER BY (n.type = 'locked_package'), n.id" in sql
 
 
 def test_several_projects_keep_their_statement_and_order_its_rows(
@@ -197,6 +198,22 @@ def test_several_projects_keep_their_statement_and_order_its_rows(
         ("beta", "charts/crds/"),
     ]
     assert asked.statements == [(nodes.SEVERAL, [None, "codebase", "%rds%", 5])]
+
+
+def test_a_pin_comes_after_every_other_match(asked: Asked) -> None:
+    """Whole or not, what a lock file pins never takes the place of code."""
+    sql, _ = nodes.one_project("rustls")
+    assert f"ORDER BY {nodes.PINNED_LAST}, CASE" in sql
+    assert "ORDER BY f.pinned, f.id" in nodes.SEVERAL
+    asked.several = [
+        node("Cargo.lock::rustls@0.23.12", "rustls@0.23.12", "locked_package"),
+        node("src/tls/rustls_config.rs", "rustls_config.rs"),
+    ]
+    found = nodes.find_nodes(None, "codebase", "rustls", 5)
+    assert [row["id"] for row in found] == [
+        "src/tls/rustls_config.rs",
+        "Cargo.lock::rustls@0.23.12",
+    ]
 
 
 def test_an_organization_is_searched_as_its_members(asked: Asked) -> None:
