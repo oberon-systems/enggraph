@@ -1344,7 +1344,7 @@
             },
             "plan_id": {
               "type": "string",
-              "description": "The plan that carries the issue out; get_issues lists that plan's prompts with it. It must exist. Optional. An empty string unties the issue from its plan"
+              "description": "The plan that carries the issue out; get_issues with issue_id lists that plan's status and prompts with it. It must exist. Optional. An empty string unties the issue from its plan"
             },
             "resolution": {
               "type": "string",
@@ -1379,7 +1379,7 @@
       },
       {
         "name": "get_issues",
-        "description": "Read the issues of a project, newest first. Defaults to the open ones, and issues about no project in particular are always included. A listing carries no `detail`; `issue_id` reads one issue in full. Every issue names its plan with that plan's status and prompts",
+        "description": "Read the issues of a project, newest first. Defaults to the open ones, and issues about no project in particular are always included. A listing row carries no `detail`, `nodes` or `plan` and names its plan by `plan_id`; `issue_id` reads one issue in full, with the nodes it is about and its plan's status and prompts",
         "inputSchema": {
           "type": "object",
           "properties": {
@@ -1398,6 +1398,14 @@
             "kind": {
               "type": "string",
               "description": "Keep only issues of this kind: bug, security, feature, improvement or debt"
+            },
+            "severity": {
+              "type": "string",
+              "description": "Keep only issues of this severity: critical, high, medium or low"
+            },
+            "priority": {
+              "type": "string",
+              "description": "Keep only issues of this priority: urgent, high, normal or low"
             },
             "plan_id": {
               "type": "string",
@@ -1957,7 +1965,7 @@
         "tool": "get_issues",
         "args": {},
         "error": false,
-        "text": "[\n  {\n    \"provenance\": \"record\",\n    \"id\": \"alpha/e2e-scratch\",\n    \"title\": \"e2e\",\n    \"summary\": \"e2e\",\n    \"about\": \"alpha\",\n    \"kind\": \"bug\",\n    \"severity\": \"low\",\n    \"priority\": \"low\",\n    \"status\": \"open\",\n    \"commit\": null,\n    \"plan_id\": null,\n    \"resolution\": null,\n    \"opened_at\": \"<time>\",\n    \"closed_at\": null,\n    \"updated_at\": \"<time>\",\n    \"nodes\": [],\n    \"plan\": null\n  }\n]"
+        "text": "[\n  {\n    \"provenance\": \"record\",\n    \"id\": \"alpha/e2e-scratch\",\n    \"title\": \"e2e\",\n    \"summary\": \"e2e\",\n    \"about\": \"alpha\",\n    \"kind\": \"bug\",\n    \"severity\": \"low\",\n    \"priority\": \"low\",\n    \"status\": \"open\",\n    \"commit\": null,\n    \"plan_id\": null,\n    \"resolution\": null,\n    \"opened_at\": \"<time>\",\n    \"closed_at\": null,\n    \"updated_at\": \"<time>\"\n  }\n]"
       },
       {
         "tool": "drop_issue",
@@ -3841,7 +3849,7 @@
             },
             "plan_id": {
               "type": "string",
-              "description": "The plan that carries the issue out; get_issues lists that plan's prompts with it. It must exist. Optional. An empty string unties the issue from its plan"
+              "description": "The plan that carries the issue out; get_issues with issue_id lists that plan's status and prompts with it. It must exist. Optional. An empty string unties the issue from its plan"
             },
             "resolution": {
               "type": "string",
@@ -3876,7 +3884,7 @@
       },
       {
         "name": "get_issues",
-        "description": "Read the issues of a project, newest first. Defaults to the open ones, and issues about no project in particular are always included. A listing carries no `detail`; `issue_id` reads one issue in full. Every issue names its plan with that plan's status and prompts",
+        "description": "Read the issues of a project, newest first. Defaults to the open ones, and issues about no project in particular are always included. A listing row carries no `detail`, `nodes` or `plan` and names its plan by `plan_id`; `issue_id` reads one issue in full, with the nodes it is about and its plan's status and prompts",
         "inputSchema": {
           "type": "object",
           "properties": {
@@ -3895,6 +3903,14 @@
             "kind": {
               "type": "string",
               "description": "Keep only issues of this kind: bug, security, feature, improvement or debt"
+            },
+            "severity": {
+              "type": "string",
+              "description": "Keep only issues of this severity: critical, high, medium or low"
+            },
+            "priority": {
+              "type": "string",
+              "description": "Keep only issues of this priority: urgent, high, normal or low"
             },
             "plan_id": {
               "type": "string",

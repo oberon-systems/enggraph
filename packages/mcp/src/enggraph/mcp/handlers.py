@@ -1331,6 +1331,8 @@ def get_issues(args: Args, session_project: str | None) -> Result:
     named = read_optional_string(args, "status")
     status = None if named == "*" or wanted is not None else (named or "open")
     kind = read_optional_string(args, "kind")
+    severity = read_choice(args, "severity", ISSUE_SEVERITIES)
+    priority = read_choice(args, "priority", ISSUE_PRIORITIES)
     plan_id = read_optional_string(args, "plan_id")
     query = read_optional_string(args, "query")
 
@@ -1364,8 +1366,10 @@ def get_issues(args: Args, session_project: str | None) -> Result:
               AND ($6::text IS NULL OR metadata ->> 'plan_id' = $6)
               AND ($7::text IS NULL
                    OR name ILIKE $7 OR summary ILIKE $7 OR content ILIKE $7)
+              AND ($8::text IS NULL OR metadata ->> 'severity' = $8)
+              AND ($9::text IS NULL OR metadata ->> 'priority' = $9)
             ORDER BY metadata ->> 'opened_at' DESC NULLS LAST, id
-            LIMIT $8""",
+            LIMIT $10""",
         [
             ISSUES_PROJECT,
             ids,
@@ -1374,13 +1378,16 @@ def get_issues(args: Args, session_project: str | None) -> Result:
             kind,
             plan_id,
             None if query is None else f"%{query}%",
+            severity,
+            priority,
             read_limit(args),
         ],
     )
     if wanted is None:
-        rows = [
-            {key: one for key, one in row.items() if key != "detail"} for row in rows
-        ]
+        # A listing names its plan by id; plan and nodes come with one issue.
+        return json_result(
+            [{key: one for key, one in row.items() if key != "detail"} for row in rows]
+        )
     return json_result(with_plans(with_nodes(ISSUES_PROJECT, rows)))
 
 
