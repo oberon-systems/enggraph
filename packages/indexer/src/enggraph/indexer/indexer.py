@@ -860,7 +860,8 @@ def scan_and_build_graph(
                 LOG.warning("  %s (%s)", rel_path, reason)
             if len(gaps) > GAP_REPORT_LIMIT:
                 LOG.warning("  ... and %d more", len(gaps) - GAP_REPORT_LIMIT)
-        queue.wake_summaries(project)
+        if moved:
+            queue.wake_summaries(project)
         return {
             "files": len(discovered),
             "with_node": len(discovered) - len(gaps),
