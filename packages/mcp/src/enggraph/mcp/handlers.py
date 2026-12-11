@@ -297,6 +297,36 @@ def without_content(rows: list[db.Row]) -> list[db.Row]:
     ]
 
 
+ALIASES_SHOWN = 10
+
+
+def resolve_alias(
+    noun: str, wanted: str, exact: list[str], found: list[str], hint: str
+) -> str | Result:
+    """Pick the one record an unknown id stands for, or say why there is none.
+
+    `found` holds the ids the alias matched; `exact` the ids it was read under.
+    """
+    if set(exact).intersection(found):
+        # The id exists, and another filter of the read left it out.
+        return json_result([])
+    if len(found) == 1:
+        return found[0]
+    if not found:
+        return text_result(f'No {noun} "{wanted}", by id or by alias. {hint}')
+    names = ", ".join(found[:ALIASES_SHOWN])
+    more = ", and more" if len(found) > ALIASES_SHOWN else ""
+    return text_result(
+        f'No {noun} "{wanted}", and the alias fits several: {names}{more}. '
+        "Read one by its full id."
+    )
+
+
+def resolved(rows: list[db.Row], wanted: str) -> list[db.Row]:
+    """Name the alias a record was read by, next to the id it resolved to."""
+    return [{**row, "resolved_from": wanted} for row in rows]
+
+
 def get_plans(args: Args, session_project: str | None) -> Result:
     """List the plans of a scope, of one status and one type, or read one."""
     plan_id = read_optional_string(args, "plan_id")
@@ -316,34 +346,60 @@ def get_plans(args: Args, session_project: str | None) -> Result:
     attached = attached_to(
         PLANS_PROJECT, read_node_filter(args, project or session_project)
     )
-    rows = db.query(
-        """SELECT id,
-                  metadata ->> 'about' AS project,
-                  name AS title,
-                  content,
-                  metadata ->> 'status' AS status,
-                  type,
-                  metadata - 'about' - 'status' - 'summary_source'
-                    - 'updated_at' AS metadata,
-                  created_at,
-                  metadata ->> 'updated_at' AS updated_at
-             FROM nodes
-            WHERE project = $1
-              AND ($2::text[] IS NULL
-                   OR metadata ->> 'about' = ANY ($2)
-                   OR metadata ->> 'about' IS NULL)
-              AND ($3::text IS NULL OR metadata ->> 'status' = $3)
-              AND ($4::text IS NULL OR type = $4)
-              AND ($5::text[] IS NULL OR id = ANY ($5))
-              AND ($6::text IS NULL OR id = $6)
-            ORDER BY (metadata ->> 'about' IS NULL),
-                     metadata ->> 'about',
-                     metadata ->> 'updated_at' DESC
-            LIMIT $7""",
-        [PLANS_PROJECT, about, status, plan_type, attached, plan_id, MAX_LISTED],
-    )
+
+    def select(one: str | None) -> list[db.Row]:
+        return db.query(
+            """SELECT id,
+                      metadata ->> 'about' AS project,
+                      name AS title,
+                      content,
+                      metadata ->> 'status' AS status,
+                      type,
+                      metadata - 'about' - 'status' - 'summary_source'
+                        - 'updated_at' AS metadata,
+                      created_at,
+                      metadata ->> 'updated_at' AS updated_at
+                 FROM nodes
+                WHERE project = $1
+                  AND ($2::text[] IS NULL
+                       OR metadata ->> 'about' = ANY ($2)
+                       OR metadata ->> 'about' IS NULL)
+                  AND ($3::text IS NULL OR metadata ->> 'status' = $3)
+                  AND ($4::text IS NULL OR type = $4)
+                  AND ($5::text[] IS NULL OR id = ANY ($5))
+                  AND ($6::text IS NULL OR id = $6)
+                ORDER BY (metadata ->> 'about' IS NULL),
+                         metadata ->> 'about',
+                         metadata ->> 'updated_at' DESC
+                LIMIT $7""",
+            [PLANS_PROJECT, about, status, plan_type, attached, one, MAX_LISTED],
+        )
+
+    rows = select(plan_id)
     if plan_id is None:
         rows = without_content(rows)
+    elif not rows:
+        found = db.query(
+            """SELECT id FROM nodes
+                WHERE project = $1
+                  AND ($2::text[] IS NULL
+                       OR metadata ->> 'about' = ANY ($2)
+                       OR metadata ->> 'about' IS NULL)
+                  AND (id = $3 OR right(id, length($3) + 1) = '-' || $3)
+                ORDER BY id
+                LIMIT $4""",
+            [PLANS_PROJECT, expand_record_scope(project), plan_id, ALIASES_SHOWN + 1],
+        )
+        picked = resolve_alias(
+            "plan",
+            plan_id,
+            [plan_id],
+            [row["id"] for row in found],
+            "get_plans without plan_id lists them.",
+        )
+        if not isinstance(picked, str):
+            return picked
+        rows = resolved(select(picked), plan_id)
     return json_result(with_items(with_prompts(with_nodes(PLANS_PROJECT, rows))))
 
 
@@ -492,18 +548,41 @@ def get_prompts(args: Args, session_project: str | None) -> Result:
     named = plan_id is not None or prompt_id is not None
     _, project = read_plan_scope(args, session_project)
     about = None if named else expand_record_scope(project)
-    rows = db.query(
-        """SELECT id, plan_id, about AS project, title, content, status,
-                  created_at, updated_at
-             FROM prompts
-            WHERE ($1::text[] IS NULL OR about = ANY ($1) OR about IS NULL)
-              AND ($2::text IS NULL OR status = $2)
-              AND ($3::text IS NULL OR plan_id = $3)
-              AND ($4::text IS NULL OR id = $4)
-            ORDER BY (about IS NULL), about, updated_at DESC, id
-            LIMIT $5""",
-        [about, status, plan_id, prompt_id, MAX_LISTED],
-    )
+
+    def select(one: str | None) -> list[db.Row]:
+        return db.query(
+            """SELECT id, plan_id, about AS project, title, content, status,
+                      created_at, updated_at
+                 FROM prompts
+                WHERE ($1::text[] IS NULL OR about = ANY ($1) OR about IS NULL)
+                  AND ($2::text IS NULL OR status = $2)
+                  AND ($3::text IS NULL OR plan_id = $3)
+                  AND ($4::text IS NULL OR id = $4)
+                ORDER BY (about IS NULL), about, updated_at DESC, id
+                LIMIT $5""",
+            [about, status, plan_id, one, MAX_LISTED],
+        )
+
+    rows = select(prompt_id)
+    if prompt_id is not None and not rows:
+        found = db.query(
+            """SELECT id FROM prompts
+                WHERE ($1::text[] IS NULL OR about = ANY ($1) OR about IS NULL)
+                  AND (id = $2 OR right(id, length($2) + 1) = '-' || $2)
+                ORDER BY id
+                LIMIT $3""",
+            [expand_record_scope(project), prompt_id, ALIASES_SHOWN + 1],
+        )
+        picked = resolve_alias(
+            "prompt",
+            prompt_id,
+            [prompt_id],
+            [row["id"] for row in found],
+            "get_prompts without prompt_id lists them.",
+        )
+        if not isinstance(picked, str):
+            return picked
+        rows = resolved(select(picked), prompt_id)
     return json_result(rows if named else without_content(rows))
 
 
@@ -1340,49 +1419,78 @@ def get_issues(args: Args, session_project: str | None) -> Result:
     attached = attached_to(
         ISSUES_PROJECT, read_node_filter(args, scope or session_project)
     )
-    ids = narrow_ids(record_ids(wanted, about), attached)
-    rows = db.query(
-        """SELECT id, name AS title, summary, content AS detail,
-                  metadata ->> 'about' AS about,
-                  metadata ->> 'kind' AS kind,
-                  metadata ->> 'severity' AS severity,
-                  metadata ->> 'priority' AS priority,
-                  metadata ->> 'status' AS status,
-                  metadata ->> 'commit' AS commit,
-                  metadata ->> 'plan_id' AS plan_id,
-                  metadata ->> 'resolution' AS resolution,
-                  metadata ->> 'opened_at' AS opened_at,
-                  metadata ->> 'closed_at' AS closed_at,
-                  metadata ->> 'updated_at' AS updated_at
-             FROM nodes
-            WHERE project = $1
-              AND type = 'issue'
-              AND ($2::text[] IS NULL OR id = ANY ($2))
-              AND ($3::text[] IS NULL
-                   OR metadata ->> 'about' = ANY ($3)
-                   OR metadata ->> 'about' IS NULL)
-              AND ($4::text IS NULL OR metadata ->> 'status' = $4)
-              AND ($5::text IS NULL OR metadata ->> 'kind' = $5)
-              AND ($6::text IS NULL OR metadata ->> 'plan_id' = $6)
-              AND ($7::text IS NULL
-                   OR name ILIKE $7 OR summary ILIKE $7 OR content ILIKE $7)
-              AND ($8::text IS NULL OR metadata ->> 'severity' = $8)
-              AND ($9::text IS NULL OR metadata ->> 'priority' = $9)
-            ORDER BY metadata ->> 'opened_at' DESC NULLS LAST, id
-            LIMIT $10""",
-        [
-            ISSUES_PROJECT,
-            ids,
-            about,
-            status,
-            kind,
-            plan_id,
-            None if query is None else f"%{query}%",
-            severity,
-            priority,
-            read_limit(args),
-        ],
-    )
+    exact = record_ids(wanted, about)
+
+    def select(ids: list[str] | None) -> list[db.Row]:
+        return db.query(
+            """SELECT id, name AS title, summary, content AS detail,
+                      metadata ->> 'about' AS about,
+                      metadata ->> 'kind' AS kind,
+                      metadata ->> 'severity' AS severity,
+                      metadata ->> 'priority' AS priority,
+                      metadata ->> 'status' AS status,
+                      metadata ->> 'commit' AS commit,
+                      metadata ->> 'plan_id' AS plan_id,
+                      metadata ->> 'resolution' AS resolution,
+                      metadata ->> 'opened_at' AS opened_at,
+                      metadata ->> 'closed_at' AS closed_at,
+                      metadata ->> 'updated_at' AS updated_at
+                 FROM nodes
+                WHERE project = $1
+                  AND type = 'issue'
+                  AND ($2::text[] IS NULL OR id = ANY ($2))
+                  AND ($3::text[] IS NULL
+                       OR metadata ->> 'about' = ANY ($3)
+                       OR metadata ->> 'about' IS NULL)
+                  AND ($4::text IS NULL OR metadata ->> 'status' = $4)
+                  AND ($5::text IS NULL OR metadata ->> 'kind' = $5)
+                  AND ($6::text IS NULL OR metadata ->> 'plan_id' = $6)
+                  AND ($7::text IS NULL
+                       OR name ILIKE $7 OR summary ILIKE $7 OR content ILIKE $7)
+                  AND ($8::text IS NULL OR metadata ->> 'severity' = $8)
+                  AND ($9::text IS NULL OR metadata ->> 'priority' = $9)
+                ORDER BY metadata ->> 'opened_at' DESC NULLS LAST, id
+                LIMIT $10""",
+            [
+                ISSUES_PROJECT,
+                ids,
+                about,
+                status,
+                kind,
+                plan_id,
+                None if query is None else f"%{query}%",
+                severity,
+                priority,
+                read_limit(args),
+            ],
+        )
+
+    rows = select(narrow_ids(exact, attached))
+    if wanted is not None and not rows:
+        found = db.query(
+            """SELECT id FROM nodes
+                WHERE project = $1
+                  AND type = 'issue'
+                  AND ($2::text[] IS NULL
+                       OR metadata ->> 'about' = ANY ($2)
+                       OR metadata ->> 'about' IS NULL)
+                  AND (id = ANY ($3)
+                       OR right(id, length($4) + 1) = '-' || $4
+                       OR strpos(lower(name), lower($4)) > 0)
+                ORDER BY id
+                LIMIT $5""",
+            [ISSUES_PROJECT, about, exact, wanted, ALIASES_SHOWN + 1],
+        )
+        picked = resolve_alias(
+            "issue",
+            wanted,
+            exact or [],
+            [row["id"] for row in found],
+            "get_issues without issue_id lists them.",
+        )
+        if not isinstance(picked, str):
+            return picked
+        rows = resolved(select(narrow_ids([picked], attached)), wanted)
     if wanted is None:
         # A listing names its plan by id; plan and nodes come with one issue.
         return json_result(

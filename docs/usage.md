@@ -910,7 +910,9 @@ Two vocabularies, checked by the tool rather than by the database:
 Reads default to the open issues of the named scope plus the global ones,
 newest first; `status: "*"` reads every status, and `kind` and `plan_id`
 narrow further. A listing leaves the detail out, and `issue_id` reads one in
-full. `drop_plan` unties the issues that named the plan, and `save_plan`
+full. A slug no issue has is read as an alias: the one issue in scope whose
+slug ends in `-<slug>` or whose title holds it, answered with
+`resolved_from`; none or several is said in words. `drop_plan` unties the issues that named the plan, and `save_plan`
 names the open issues it carries. `drop_issue` is for an issue written by
 mistake; one that will not be done is kept as `declined`. Issues follow a
 project rename and survive its drop, as suggestions do.
@@ -961,6 +963,10 @@ get_prompts(plan_id: "retry-queue")
   `enggraph` skill does not execute an active plan that has none.
 - `drop_plan` takes the plan's prompts with it. Like plans, prompts survive a
   project drop and follow a project rename.
+- A `plan_id` of `get_plans` or a `prompt_id` of `get_prompts` that no record
+  has is read as an alias: the one record in scope whose id ends in `-<id>`,
+  answered with `resolved_from`. None or several is said in words, never as
+  an empty list.
 
 A roadmap is the ordered list above the plans: what is to be done for a
 project, each item with a state and the plan that carries it out. Roadmaps

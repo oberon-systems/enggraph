@@ -387,7 +387,8 @@ def test_an_issue_refuses_a_bad_commit_and_an_unknown_plan(live: Live) -> None:
         {"issue_id": SCRATCH, "title": "e2e", "detail": "e2e", "kind": "bug"},
     )
     assert failed and "severity, priority" in body
-    assert first_json(live.call("get_issues", {"issue_id": SCRATCH})) == []
+    failed, body = live.raw("get_issues", {"issue_id": SCRATCH})
+    assert not failed and body.startswith(f'No issue "{SCRATCH}"')
 
 
 def test_a_whole_name_is_found_before_the_names_that_hold_it(live: Live) -> None:

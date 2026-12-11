@@ -813,7 +813,7 @@
         },
         "plan_id": {
           "type": "string",
-          "description": "Read this one plan in full, content included, whatever its project, status and type"
+          "description": "Read this one plan in full, content included, whatever its project, status and type. An id no plan has falls back to the one plan in scope whose id ends in \"-<plan_id>\", named by `resolved_from`; none or several is said in words"
         },
         "type": {
           "type": "string",
@@ -890,7 +890,7 @@
         },
         "prompt_id": {
           "type": "string",
-          "description": "Read this one prompt in full, whatever its plan and status"
+          "description": "Read this one prompt in full, whatever its plan and status. An id no prompt has falls back to the one prompt in scope whose id ends in \"-<prompt_id>\", named by `resolved_from`; none or several is said in words"
         },
         "plan_id": {
           "type": "string",
@@ -1390,7 +1390,7 @@
         },
         "issue_id": {
           "type": "string",
-          "description": "Read one issue in full. Either the slug, which is looked up in the named scope and then globally, or a full \"<about>/<slug>\" id"
+          "description": "Read one issue in full. Either the slug, which is looked up in the named scope and then globally, or a full \"<about>/<slug>\" id. A slug no issue has falls back to the one issue in scope whose slug ends in \"-<slug>\" or whose title holds it, named by `resolved_from`; none or several is said in words"
         },
         "status": {
           "type": "string",
