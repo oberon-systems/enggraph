@@ -58,12 +58,18 @@ def plan_tree(file_ids: list[str]) -> dict[str, list[str]]:
     }
 
 
+def is_landing(node_id: str) -> bool:
+    """Report whether a file is one its directory's summary is taken from."""
+    name = display_name(node_id).lower()
+    return not node_id.endswith("/") and name.split(".", 1)[0] in LANDING_STEMS
+
+
 def landing_summary(children: list[str], summaries: dict[str, str]) -> str:
     """Return the summary of the README, __init__ or index file of a directory."""
     for stem in LANDING_STEMS:
         for child in children:
             name = display_name(child).lower()
-            if not child.endswith("/") and name.split(".", 1)[0] == stem:
+            if is_landing(child) and name.split(".", 1)[0] == stem:
                 summary = summaries.get(child) or ""
                 if summary:
                     return summary
@@ -95,6 +101,65 @@ def auto_summary(
     if directory == ROOT_ID and description:
         return truncate(description, MAX_SUMMARY_LENGTH)
     return landing_summary(children, summaries) or listing_summary(children)
+
+
+def refresh_landings(cursor: Cursor, project: str, file_ids: list[str]) -> int:
+    """Rewrite the summary of each directory one of these files is the landing of.
+
+    For a run that read files again and added or removed none: the directories
+    and their listings are unchanged, and only a README, `__init__` or index
+    file carries its summary up. Returns the directories rewritten.
+    """
+    parents = sorted({parent_of(one) for one in file_ids if is_landing(one)})
+    if not parents:
+        return 0
+    cursor.execute(
+        """
+        SELECT e.source_id, e.target_id, COALESCE(n.summary, '')
+          FROM edges AS e
+          LEFT JOIN nodes AS n
+            ON n.project = e.project AND n.id = e.target_id AND n.type = 'file'
+         WHERE e.project = %s AND e.source_id = ANY(%s)
+           AND e.metadata ->> 'source' = %s;
+        """,
+        (project, parents, EDGE_SOURCE),
+    )
+    children: dict[str, list[str]] = {}
+    summaries: dict[str, str] = {}
+    for directory, child, summary in cursor.fetchall():
+        children.setdefault(str(directory), []).append(str(child))
+        summaries[str(child)] = str(summary)
+    cursor.execute(
+        "SELECT COALESCE(description, '') FROM projects WHERE name = %s;",
+        (project,),
+    )
+    row = cursor.fetchone()
+    description = str(row[0]) if row else ""
+    found = sorted(children)
+    cursor.execute(
+        """
+        UPDATE nodes AS n SET summary = u.summary
+          FROM UNNEST(%s::text[], %s::text[]) AS u (id, summary)
+         WHERE n.project = %s AND n.id = u.id AND n.type = %s
+           AND COALESCE(n.metadata ->> 'summary_source', 'auto') = 'auto'
+           AND n.summary IS DISTINCT FROM u.summary;
+        """,
+        (
+            found,
+            [
+                auto_summary(
+                    one,
+                    sorted(children[one], key=lambda c: (not c.endswith("/"), c)),
+                    summaries,
+                    description,
+                )
+                for one in found
+            ],
+            project,
+            DIRECTORY,
+        ),
+    )
+    return len(found)
 
 
 def rebuild(cursor: Cursor, project: str) -> int:

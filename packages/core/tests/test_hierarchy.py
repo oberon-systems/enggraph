@@ -104,3 +104,65 @@ def test_rebuild_writes_the_ladder_and_nothing_else() -> None:
     assert nodes[2][nodes[1].index(ROOT_ID)] == "alpha"
     edges = cursor.params_of("INSERT INTO edges")
     assert ("src/alpha/", "src/alpha/queue.py") in zip(edges[1], edges[2], strict=True)
+
+
+class Scripted:
+    """A cursor answering each SELECT with the next rows, and keeping the rest."""
+
+    def __init__(self, *answers: list[Any]) -> None:
+        """Take the rows of each SELECT, in order."""
+        self.answers = list(answers)
+        self.rows: list[Any] = []
+        self.sent: list[tuple[str, tuple[Any, ...]]] = []
+
+    def execute(self, sql: str, params: tuple[Any, ...] = ()) -> None:
+        """Keep the statement; a SELECT takes the next answer."""
+        self.sent.append((sql.strip(), params))
+        if sql.strip().startswith("SELECT"):
+            self.rows = self.answers.pop(0)
+
+    def fetchall(self) -> list[Any]:
+        """Return what the last SELECT answered."""
+        return self.rows
+
+    def fetchone(self) -> Any:  # noqa: ANN401
+        """Return the first row of what the last SELECT answered."""
+        return self.rows[0] if self.rows else None
+
+
+def test_a_landing_file_read_again_rewrites_only_its_directory() -> None:
+    """A run that added and removed nothing keeps every directory's listing."""
+    cursor = Scripted(
+        [
+            ("src/", "src/alpha/", ""),
+            ("src/", "src/README.md", "Holds the alpha services."),
+            ("src/", "src/beta.py", "Runs beta."),
+        ],
+        [("",)],
+    )
+    rewritten = hierarchy.refresh_landings(
+        cursor,  # type: ignore[arg-type]
+        "alpha",
+        ["src/README.md", "src/beta.py", "src/alpha/queue.py"],
+    )
+    assert rewritten == 1
+    sql, params = cursor.sent[-1]
+    assert sql.startswith("UPDATE nodes")
+    assert params[:2] == (["src/"], ["Holds the alpha services."])
+
+
+def test_files_that_are_no_landing_touch_no_directory() -> None:
+    """Nothing is read when no README, `__init__` or index file was read again."""
+    cursor = Scripted()
+    assert (
+        hierarchy.refresh_landings(
+            cursor,  # type: ignore[arg-type]
+            "alpha",
+            ["src/beta.py", "run.sh"],
+        )
+        == 0
+    )
+    assert cursor.sent == []
+    assert hierarchy.is_landing("docs/index.md")
+    assert hierarchy.is_landing("pkg/__init__.py")
+    assert not hierarchy.is_landing("docs/")

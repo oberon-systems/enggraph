@@ -45,10 +45,12 @@ from enggraph.core.storage import (
     get_link_revision,
     get_project_link_revision,
     indexed_paths,
+    inherit_communities,
     insert_edge,
     placeholder_edges,
     prune_missing_files,
     prune_orphans,
+    refresh_file_summary_words,
     refresh_summary_words,
     replace_network_names,
     replace_project_links,
@@ -793,11 +795,26 @@ def scan_and_build_graph(
                         continue
                     conn.commit()
 
+                # Files only read again: every step below reads the whole
+                # project, so it is done for those files alone.
+                narrow = not (fresh or code_moved or added or removed)
                 try:
-                    gone = prune_missing_files(cursor, project, discovered)
-                    pruned = gone + prune_orphans(cursor, project)
-                    directories = hierarchy.rebuild(cursor, project)
-                    refresh_summary_words(cursor, project)
+                    if narrow:
+                        changed = sorted(reparsed)
+                        directories = hierarchy.refresh_landings(
+                            cursor, project, changed
+                        )
+                        refresh_file_summary_words(
+                            cursor,
+                            project,
+                            changed,
+                            sorted({hierarchy.parent_of(one) for one in changed}),
+                        )
+                    else:
+                        gone = prune_missing_files(cursor, project, discovered)
+                        pruned = gone + prune_orphans(cursor, project)
+                        directories = hierarchy.rebuild(cursor, project)
+                        refresh_summary_words(cursor, project)
                     conn.commit()
                 except psycopg2.Error:
                     conn.rollback()
@@ -810,11 +827,20 @@ def scan_and_build_graph(
                 # Clustering runs last, over what both producers wrote, so a
                 # playbook and the module it deploys can share a community.
                 try:
-                    recluster(cursor, project)
+                    if narrow:
+                        inherit_communities(cursor, project, sorted(reparsed))
+                    else:
+                        recluster(cursor, project)
                     conn.commit()
                 except Exception:
                     conn.rollback()
                     LOG.exception("Failed to cluster the graph")
+                LOG.info(
+                    "%s: %d file(s) read again, refreshed %s",
+                    project,
+                    len(reparsed),
+                    "for them alone" if narrow else "over the whole project",
+                )
 
         LOG.info(
             "Done with %s: %d files selected, %d with a node, %d entities, "

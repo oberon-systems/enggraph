@@ -1549,6 +1549,28 @@ def store_communities(
     return len(pairs)
 
 
+def inherit_communities(cursor: Cursor, project: str, file_paths: list[str]) -> int:
+    """Put the entities these files hold that have no community into their file's.
+
+    What a run that read a few files again does in place of clustering the
+    whole project: those entities were written anew and carry none.
+    """
+    cursor.execute(
+        """
+        UPDATE nodes AS n
+           SET metadata = n.metadata
+               || JSONB_BUILD_OBJECT('community', f.metadata ->> 'community')
+          FROM nodes AS f
+         WHERE n.project = %s AND n.file_path = ANY(%s) AND n.type <> 'file'
+           AND NOT n.metadata ? 'community'
+           AND f.project = n.project AND f.file_path = n.file_path
+           AND f.type = 'file' AND f.metadata ? 'community';
+        """,
+        (project, file_paths),
+    )
+    return int(cursor.rowcount)
+
+
 def vector_literal(vector: list[float]) -> str:
     """Render a vector the way pgvector parses it.
 
@@ -2487,6 +2509,20 @@ def save_summary_words(cursor: Cursor, project: str, node_ids: list[str]) -> Non
         """,  # noqa: S608
         (project, node_ids),
     )
+
+
+def refresh_file_summary_words(
+    cursor: Cursor, project: str, file_paths: list[str], node_ids: list[str]
+) -> int:
+    """Rewrite the summary words of what these files hold, and of `node_ids`."""
+    cursor.execute(
+        "SELECT id FROM nodes WHERE project = %s AND file_path = ANY(%s);",
+        (project, file_paths),
+    )
+    ids = [str(row[0]) for row in cursor.fetchall()] + node_ids
+    if ids:
+        save_summary_words(cursor, project, ids)
+    return len(ids)
 
 
 def fill_summary_words(cursor: Cursor, project: str, batch: int | None = None) -> int:

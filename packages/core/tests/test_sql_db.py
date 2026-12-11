@@ -239,6 +239,33 @@ def test_an_entity_its_parser_spanned_is_owed_a_summary(cursor: Cursor) -> None:
     assert storage.entity_lines(cursor, project, "run.sh") == []
 
 
+def test_a_file_read_again_is_refreshed_without_the_rest_of_its_project(
+    cursor: Cursor,
+) -> None:
+    """Its new entities take its community, and only its nodes get words."""
+    project = f"alpha-{uuid.uuid4().hex[:8]}"
+    storage.ensure_project(cursor, project, f"/srv/{project}")
+    storage.upsert_file_node(cursor, project, "run.sh", "Runs alpha.")
+    storage.upsert_file_node(cursor, project, "other.sh", "Runs beta.")
+    storage.store_communities(cursor, project, {4: ["run.sh"], 5: ["other.sh"]})
+    storage.upsert_entity_node(
+        cursor, project, "run.sh", {"name": "main", "type": "function"}
+    )
+    assert storage.inherit_communities(cursor, project, ["run.sh"]) == 1
+    cursor.execute(
+        "SELECT metadata ->> 'community' FROM nodes WHERE project = %s AND id = %s;",
+        (project, "run.sh::main"),
+    )
+    assert cursor.fetchone() == ("4",)
+
+    assert storage.refresh_file_summary_words(cursor, project, ["run.sh"], []) == 2
+    cursor.execute(
+        "SELECT node_id FROM summary_words WHERE project = %s ORDER BY 1;",
+        (project,),
+    )
+    assert [row[0] for row in cursor.fetchall()] == ["run.sh"]
+
+
 def test_failure_sets_the_skip_bit(cursor: Cursor) -> None:
     """A spent file is skipped until retried."""
     project = f"alpha-{uuid.uuid4().hex[:8]}"
