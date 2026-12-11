@@ -1,3 +1,11 @@
+## enggraph-agent-0.1.2 (2026-12-11)
+
+### Build
+
+- **deps**: Bump notify from 8.2.2 to 9.0.0 in /packages/agent
+- **deps**: Bump the agent group in /packages/agent with 6 updates
+- **deps**: Bump clap in /packages/agent in the agent group
+
 ## enggraph-agent-0.1.1 (2026-11-28)
 
 ### Build
