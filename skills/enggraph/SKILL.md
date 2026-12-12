@@ -99,6 +99,10 @@ session that never writes to it loses everything worked out here.
 - A relation between projects worked out by hand and stated by no manifest
   is saved with `save_project_link`; a name a project provides that no file
   states, such as an image its CI builds, with `save_project_export`.
+- A node in an answer may carry `commit`: the newest commit among its lines,
+  shortened, or `uncommitted`. Read its history with local git from that
+  hash; a node without one has no commit known yet, which says nothing about
+  the code.
 - Open only the files the graph named. Fall back to Read or Grep when the
   graph cannot answer: the question is about literal file content, the entity
   is not indexed, or the index is older than the tree and needs a re-index

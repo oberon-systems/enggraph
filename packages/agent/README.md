@@ -40,10 +40,10 @@ was off, is refused. The agent then registers again and waits for an operator.
 
 ## What it serves
 
-The stack asks for `walk`, `stat`, `read`, `head`, `grep` and `fetch`, each scoped
-to one project, and hears `changed` and `resync` from the watch. There is no
-operation that writes. Anything else is refused, as is a project it does not
-offer.
+The stack asks for `walk`, `stat`, `read`, `head`, `grep`, `fetch` and
+`git_blame`, each scoped to one project, and hears `changed`, `resync` and
+`head` from the watch. There is no operation that writes. Anything else is
+refused, as is a project it does not offer.
 
 | Guard        | What it does                                                                          |
 | ------------ | ------------------------------------------------------------------------------------- |
@@ -51,6 +51,7 @@ offer.
 | Denied names | `.env`, keys and the like are never read, through a link included, nor ever listed    |
 | Size limit   | The stack's `MAX_FILE_BYTES`, sent in its hello; past it a file is refused            |
 | Concurrency  | At most 64 operations at once and 120000 a minute; past either it answers `busy`      |
+| Git          | At most 4 `git` processes at once, each killed after 10 s                             |
 
 Without `openat2`, on an old kernel or in a sandbox that filters it, a path is
 walked one component at a time, each opened below the one before and never
@@ -59,6 +60,27 @@ through a link out, so a directory swapped for a link is not followed.
 The watch holds one inotify watch per directory. A directory it cannot read is
 skipped and logged, and the rest of the tree stays watched. It asks for a full
 pass with `resync` after each connect and after an overflow.
+
+### Commits
+
+`git_blame` answers where `HEAD` is. Given a file and its line ranges, it also
+answers the newest commit among the lines of each range, or `uncommitted` for
+a range holding a line not committed yet. It runs the
+[git](https://git-scm.com/) found on the `PATH` of the agent, and asks
+`git ls-files` first: a file git does not track is answered `untracked` and is
+never blamed. Git runs with no pager, no prompt, no optional lock and no lazy
+fetch, so it never writes to the repository and never reaches the network.
+
+| Code              | When                                                          |
+| ----------------- | ------------------------------------------------------------- |
+| `git_unavailable` | No `git` on the agent's `PATH`                                |
+| `not_a_repo`      | The project is not inside a git work tree                     |
+| `git_failed`      | Git refused, with its first line of error, or ran out of time |
+
+The watch also follows the repository's `HEAD` and its reflog, even when the
+git directory sits above the project. A commit, a checkout or a reset sends a
+`head` frame naming the project, and the stack then reads the commits of that
+project again as they are asked for.
 
 ## Build
 

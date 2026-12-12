@@ -18,6 +18,7 @@ existing projects onto it.
 - [Onboard a project](#onboard-a-project)
 - [Offer a project by hand](#offer-a-project-by-hand)
 - [Move the existing projects](#move-the-existing-projects)
+- [Commits](#commits)
 - [Unbind a project](#unbind-a-project)
 - [Uninstall](#uninstall)
 
@@ -196,6 +197,32 @@ On the Agents page, press **Approve the import** beside the agent. It approves
 every project on the path of an unbound project and binds it there. A project an
 operator refused stays refused. A bound project is read through its agent from
 that moment, and nothing is reindexed unless a file really changed.
+
+## Commits
+
+A node in an answer carries the newest commit among its lines, read through the
+agent with the `git` on the agent's `PATH`. The agent needs nothing more: no
+config key, no access to a remote. A project outside a git work tree, or a
+host with no `git`, simply answers without commits, and the stack stops asking
+it for an hour.
+
+Git refuses a repository owned by another user than the one it runs as. The
+nodes of such a project never carry a commit, and the `worker-api` log says
+`No HEAD for <project>: git_failed`. Run the agent as the owner of the tree, or
+trust the repository for the user the unit runs as:
+
+```bash
+git config --global --add safe.directory /srv/gamma
+```
+
+Check it as that user from the project's directory:
+
+```bash
+git -C /srv/gamma rev-parse HEAD
+```
+
+It prints a hash rather than `detected dubious ownership`. The stack reads the
+`HEAD` again with the next lookup, with no restart.
 
 ## Unbind a project
 

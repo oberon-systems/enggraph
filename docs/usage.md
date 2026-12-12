@@ -424,6 +424,20 @@ The summaries need no model. Indexing writes an `auto` one for each level; the
 model, where one is set up, replaces it with a better one. See
 [Summarization](https://oberon-systems.github.io/enggraph/summarization.html).
 
+## The commit of a node
+
+A node that `get_context`, `search_code_nodes`, the `find_*` tools,
+`impact_analysis` or `get_node_summary` lists carries `commit`: the first 12
+characters of the newest commit among its lines, or `uncommitted` when one of
+them is not committed yet. Run `git show`, `git log -L` or `git blame` with it
+in the working copy; there is no tool for that over MCP.
+
+The stack keeps only that hash, in `node_git_links`, and reads it lazily through
+the project's host agent. A node seen for the first time, a file that changed
+and a moved `HEAD` all leave `commit` out of that answer and ask for it; it is
+there in a later one. An untracked file, a project that is not a git work tree
+and an agent with no `git` never carry it.
+
 ## Navigating by symbol
 
 The `find_*` tools answer one question about one symbol. The symbol is
