@@ -19,6 +19,7 @@ from enggraph.mcp.deadline import (
 )
 from enggraph.mcp.knowledge import knowledge_for
 from enggraph.mcp.links import (
+    IN_NETWORK,
     LINKS_AROUND,
     ROOT_ID,
     ancestor_ids,
@@ -154,6 +155,14 @@ ROUTE_WORDS = set(
 HTTP_WORDS = {"http", "https"}
 SERVING_WORDS = set(
     "expose exposed exposes listen listens path paths serve served serves".split()
+)
+# A network shared with another project answers only a question about networks.
+NETWORK_WORDS = set(
+    "address addresses admit admits cidr cidrs egress firewall firewalls ingress "
+    "ip ips ipv4 ipv6 netmask network networks subnet subnets vlan vpc".split()
+)
+ADDRESS = re.compile(
+    r"\b\d{1,3}(?:\.\d{1,3}){3}\b|\b[0-9a-f]{0,4}(?::[0-9a-f]{0,4}){2,}\b"
 )
 # The rows that lift their neighbours, whatever the limit of the call.
 HITS = 10
@@ -583,6 +592,14 @@ def asks_routes(query: str) -> bool:
     words = set(QUERY_WORD.findall(query.lower()))
     return bool(words & ROUTE_WORDS) or bool(
         words & HTTP_WORDS and words & SERVING_WORDS
+    )
+
+
+def asks_networks(query: str) -> bool:
+    """Say whether a question is about networks or addresses."""
+    lower = query.lower()
+    return bool(set(QUERY_WORD.findall(lower)) & NETWORK_WORDS) or bool(
+        ADDRESS.search(lower)
     )
 
 
@@ -1118,6 +1135,8 @@ def build_context(
             )
         watch.lap("ancestors")
 
+    if crossing and not asks_networks(query):
+        crossing = [one for one in crossing if one["relation_type"] != IN_NETWORK]
     if crossing:
         cap = PER_SEED_CAP["linked"]
         crossing.sort(key=lambda one: near[(one["near_project"], one["near_id"])][:2])

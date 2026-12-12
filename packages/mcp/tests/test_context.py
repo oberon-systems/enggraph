@@ -1312,3 +1312,39 @@ def test_a_packet_shows_the_commits_kept_and_owes_only_what_it_carries(
     assert by_id["s0.py"]["commit"] == "abc"
     assert "commit" not in by_id["s1.py"]
     assert owed == [("alpha", set(by_id) - {"s0.py"}, False)]
+
+
+@pytest.mark.parametrize(
+    ("query", "kept"),
+    [
+        ("Where is the bearer token read?", False),
+        ("Who admits the aws_subnet of the web circuit?", True),
+        ("Who reaches 192.0.2.53?", True),
+    ],
+)
+def test_a_shared_network_answers_only_a_question_about_networks(
+    monkeypatch: pytest.MonkeyPatch, query: str, kept: bool
+) -> None:
+    """Any hit holding an address has one; the other links stay either way."""
+    stage = Stage(monkeypatch)
+    network = {**link_row("s0.py", "firewall.yaml"), "relation_type": "in_network"}
+    stage.links = lambda near, per_node, *rest: [
+        network,
+        link_row("s1.py", "compose.yml"),
+    ]
+    packet = context.build_context(
+        query,
+        "alpha",
+        None,
+        3,
+        60000,
+        dict(DEFAULT_EXPAND),
+        True,
+        True,
+        "source",
+        Deadline(60),
+    )
+    linked = [
+        entry["id"] for entry in packet["entries"] if entry.get("project") == "beta"
+    ]
+    assert linked == (["firewall.yaml", "compose.yml"] if kept else ["compose.yml"])
