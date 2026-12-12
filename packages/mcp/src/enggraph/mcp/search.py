@@ -494,7 +494,12 @@ HYBRID = """WITH scope AS (
                     WHERE g.project = n.project AND g.target_id = n.id
                       AND g.relation_type <> 'contains'
                       AND NOT starts_with(src.type, 'external_')
-                  ) AS in_degree
+                  ) AS in_degree,
+                  EXISTS (
+                    SELECT 1 FROM edges AS c
+                     WHERE c.project = n.project AND c.source_id = n.id
+                       AND c.relation_type = 'contains'
+                  ) AS holds
              FROM ranked AS r
              JOIN nodes AS n
                ON n.project = r.project AND n.id = r.id

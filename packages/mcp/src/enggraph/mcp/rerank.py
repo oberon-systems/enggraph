@@ -33,6 +33,9 @@ PROSE_LIMIT = 1
 EXTERNAL_PENALTY = -0.5
 VENDOR_PENALTY = -0.5
 TEST_PENALTY = -0.15
+# A package marker that defines nothing repeats what its directory says.
+HOLLOW_PENALTY = -0.25
+PACKAGE_MARKERS = {"__init__.py"}
 
 VENDOR_DIRS = {
     "node_modules",
@@ -132,6 +135,16 @@ def is_prose(row: Row) -> bool:
     return row["type"] in PROSE_TYPES and row["project_type"] not in PROSE_PROJECTS
 
 
+def is_hollow(row: Row) -> bool:
+    """Say whether a row is a package marker file that defines nothing."""
+    path = row["file_path"] or ""
+    return (
+        row["type"] == "file"
+        and path.rsplit("/", 1)[-1] in PACKAGE_MARKERS
+        and row.get("holds") is False
+    )
+
+
 def is_weak(row: Row) -> bool:
     """Say whether a row is weak evidence that its file answers the query."""
     return row["type"].startswith("external_") or is_prose(row)
@@ -219,6 +232,8 @@ def bonus(
         units += EXTERNAL_PENALTY
     elif is_prose(row):
         units += PROSE_PENALTY
+    elif is_hollow(row):
+        units += HOLLOW_PENALTY
 
     units += min(links, POOL_LINK_CAP) * POOL_LINK_BONUS
     units += min(math.log1p(row["in_degree"]), DEGREE_CAP) * DEGREE_BONUS

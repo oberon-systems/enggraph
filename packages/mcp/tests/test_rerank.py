@@ -94,6 +94,29 @@ def test_prose_in_a_docs_project_is_not_penalised() -> None:
     assert ranked[0]["score"] - ranked[1]["score"] < 0.001
 
 
+def test_a_package_marker_that_defines_nothing_falls_below_code() -> None:
+    """Its words are its directory's; a marker holding code keeps its place."""
+    rows = [
+        row(
+            "pkg/__init__.py",
+            type="file",
+            file_path="pkg/__init__.py",
+            rrf=0.0102,
+            holds=False,
+        ),
+        row("pkg/main.py", type="file", file_path="pkg/main.py", holds=True),
+        row(
+            "lib/__init__.py",
+            type="file",
+            file_path="lib/__init__.py",
+            rrf=0.0101,
+            holds=True,
+        ),
+    ]
+    ranked = rerank(rows, "nothing relevant", 10, True)
+    assert ids(ranked) == ["lib/__init__.py", "pkg/main.py", "pkg/__init__.py"]
+
+
 def test_rows_sharing_a_file_with_other_candidates_are_rewarded() -> None:
     """Two hits in one file say more than one hit in each of two."""
     rows = [
