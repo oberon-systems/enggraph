@@ -94,6 +94,17 @@ def test_prose_in_a_docs_project_is_not_penalised() -> None:
     assert ranked[0]["score"] - ranked[1]["score"] < 0.001
 
 
+def test_the_heading_kept_is_the_one_search_ranked_best() -> None:
+    """A title repeating a word of the query does not outrank the body that matched."""
+    rows = [
+        row("runbook.md::Recovery", type="heading", rrf=0.0164),
+        row("README.md::Payments", type="heading", name="Payments", rrf=0.0154),
+        row("service.ts", type="file", file_path="src/payments/service.ts", rrf=0.0149),
+    ]
+    ranked = rerank(rows, "How do I restore the payments database?", 10, True)
+    assert ids(ranked) == ["service.ts", "runbook.md::Recovery"]
+
+
 def test_a_package_marker_that_defines_nothing_falls_below_code() -> None:
     """Its words are its directory's; a marker holding code keeps its place."""
     rows = [

@@ -249,17 +249,21 @@ def without_spare_prose(
 
     A section mentions the classes it documents, so its words match a question
     about the code itself; one heading is worth a place, more crowd the code out.
+    The ones kept are those the search ranked best, not those whose title
+    happens to repeat a word of the query.
     """
-    prose: dict[str, int] = {}
-    kept = []
+    best: dict[str, list[dict[str, Any]]] = {}
     for item in scored:
-        row = item["row"]
-        if is_prose(row):
-            prose[row["project"]] = prose.get(row["project"], 0) + 1
-            if prose[row["project"]] > limit:
-                continue
-        kept.append(item)
-    return kept
+        if is_prose(item["row"]):
+            best.setdefault(item["row"]["project"], []).append(item)
+    allowed = {
+        id(item)
+        for items in best.values()
+        for item in sorted(
+            items, key=lambda one: (-one["row"]["rrf"], one["row"]["id"])
+        )[:limit]
+    }
+    return [item for item in scored if not is_prose(item["row"]) or id(item) in allowed]
 
 
 def rerank(
