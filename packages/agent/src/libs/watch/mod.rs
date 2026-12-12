@@ -1,6 +1,6 @@
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::os::unix::fs::MetadataExt;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{mpsc as channel, Arc};
 use std::thread;
@@ -12,7 +12,8 @@ use tokio_tungstenite::tungstenite::Message;
 
 use crate::libs::confine::{is_denied, Refusal, Root};
 use crate::libs::exports::Export;
-use crate::libs::protocol::{changed, resync};
+use crate::libs::git;
+use crate::libs::protocol::{changed, moved, resync};
 use crate::libs::walk;
 
 const TICK: Duration = Duration::from_millis(200);
@@ -21,6 +22,7 @@ const DEBOUNCE: Duration = Duration::from_secs(1);
 const MAX_PATHS: usize = 1000;
 // Listings here hash nothing, so no file is read and no size limit applies.
 const NOT_READ: u64 = 0;
+const HEAD: &str = "HEAD";
 
 /// The watch over a set of exports, on a thread of its own, until it is dropped.
 pub struct Watch {
@@ -51,6 +53,7 @@ impl Drop for Watch {
 struct Owed {
     paths: HashMap<String, BTreeSet<String>>,
     resync: HashSet<String>,
+    heads: BTreeSet<String>,
 }
 
 impl Owed {
@@ -68,6 +71,9 @@ impl Owed {
         for export in self.resync.drain() {
             self.paths.remove(&export);
             open = open && out.blocking_send(Message::text(resync(&export))).is_ok();
+        }
+        for export in std::mem::take(&mut self.heads) {
+            open = open && out.blocking_send(Message::text(moved(&export))).is_ok();
         }
         for (export, paths) in self.paths.drain() {
             let paths: Vec<String> = paths.into_iter().collect();
@@ -139,22 +145,56 @@ fn adopt(
     });
 }
 
+/// The directories of each repository where git rewrites `HEAD` and appends to its log.
+type GitDirs = HashMap<PathBuf, Vec<String>>;
+
+// Watched on their own: they are outside the export, or under a directory the walk skips.
+fn watch_git_dirs(watcher: &mut RecommendedWatcher, roots: &[(String, Root)]) -> GitDirs {
+    let mut dirs = GitDirs::new();
+    for (name, root) in roots {
+        let Some(git_dir) = git::git_dir(root.path()) else {
+            continue;
+        };
+        for dir in [git_dir.join("logs"), git_dir] {
+            if dir.is_dir() && watcher.watch(&dir, RecursiveMode::NonRecursive).is_ok() {
+                dirs.entry(dir).or_default().push(name.clone());
+            }
+        }
+    }
+    dirs
+}
+
+// Whatever else git writes in its own directory is no change of the tree.
+fn in_git_dir(path: &Path, git_dirs: &GitDirs, owed: &mut Owed) -> bool {
+    let Some(exports) = path.parent().and_then(|dir| git_dirs.get(dir)) else {
+        return false;
+    };
+    if path.file_name().is_some_and(|name| name == HEAD) {
+        owed.heads.extend(exports.iter().cloned());
+    }
+    true
+}
+
 fn absorb(
     event: notify::Event,
     watcher: &mut RecommendedWatcher,
-    roots: &[(String, Root)],
+    (roots, git_dirs): (&[(String, Root)], &GitDirs),
     skip: &HashSet<String>,
     owed: &mut Owed,
 ) {
     if event.need_rescan() {
         owed.resync
             .extend(roots.iter().map(|(name, _)| name.clone()));
+        owed.heads.extend(git_dirs.values().flatten().cloned());
         return;
     }
     if matches!(event.kind, EventKind::Access(_)) {
         return;
     }
     for path in &event.paths {
+        if in_git_dir(path, git_dirs, owed) {
+            continue;
+        }
         let Some((export, root, rel)) = locate(roots, path) else {
             continue;
         };
@@ -200,13 +240,14 @@ fn run(
         // Whatever changed while there was no socket, or before this watch stood.
         owed.resync.insert(name.clone());
     }
+    let git_dirs = watch_git_dirs(&mut watcher, &roots);
     let mut flushed = Instant::now();
     if !owed.flush(out) {
         return;
     }
     while !stop.load(Ordering::Relaxed) && !out.is_closed() {
         match incoming.recv_timeout(TICK) {
-            Ok(Ok(event)) => absorb(event, &mut watcher, &roots, skip, &mut owed),
+            Ok(Ok(event)) => absorb(event, &mut watcher, (&roots, &git_dirs), skip, &mut owed),
             Ok(Err(err)) => tracing::warn!(error = %err, "the watch reported an error"),
             Err(channel::RecvTimeoutError::Timeout) => {}
             Err(channel::RecvTimeoutError::Disconnected) => return,

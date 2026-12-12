@@ -10,13 +10,16 @@ use serde_json::{json, Value};
 use tokio::sync::{mpsc, OwnedSemaphorePermit, Semaphore};
 use tokio_tungstenite::tungstenite::Message;
 
-use crate::libs::confine::{denied_path, Root, Unread};
+use crate::libs::confine::{denied_path, relative, Root, Unread};
 use crate::libs::exports::Export;
+use crate::libs::git::{self, GitError, Newest};
 use crate::libs::grep::{self, Hit, Query};
 use crate::libs::protocol::{data, failure, success, Limits, Request};
 use crate::libs::walk::{self, Entry, Listing, Skipped};
 
 const MAX_RUNNING: usize = 64;
+// Each one is a process on the host: fewer of them than of reads.
+const MAX_GIT_RUNNING: usize = 4;
 const MAX_PER_MINUTE: u32 = 120_000;
 const MINUTE: Duration = Duration::from_secs(60);
 const MAX_BATCH_ITEMS: usize = 500;
@@ -108,6 +111,20 @@ struct GrepArgs {
     fixed: bool,
 }
 
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct GitBlameArgs {
+    #[allow(
+        dead_code,
+        reason = "named so that deny_unknown_fields lets it through"
+    )]
+    export: String,
+    #[serde(default)]
+    path: Option<String>,
+    #[serde(default)]
+    ranges: Vec<(u64, u64)>,
+}
+
 #[derive(Serialize)]
 struct Stat {
     path: String,
@@ -138,6 +155,10 @@ impl Reply {
 
     fn refuse(&self, code: &str, message: &str) -> bool {
         self.text(failure(self.id, code, message))
+    }
+
+    fn failed(&self, err: &GitError) -> bool {
+        self.refuse(err.code(), &err.message())
     }
 
     fn unread(&self, why: Unread) -> bool {
@@ -399,6 +420,68 @@ fn fetch_op(root: &Root, args: &PathsArgs, limits: &Limits, reply: &Reply) {
     }
 }
 
+fn newest_value(newest: Option<&Newest>) -> Value {
+    match newest {
+        Some(Newest::Commit(hash)) => json!(hash),
+        Some(Newest::Uncommitted) => json!("uncommitted"),
+        None => Value::Null,
+    }
+}
+
+// Never the bytes of a line: a hash per range, and the HEAD they were read at.
+fn git_blame_op(root: &Root, args: &GitBlameArgs, limits: &Limits, reply: &Reply) {
+    if args.ranges.len() > git::MAX_RANGES {
+        reply.refuse(BAD_ARGS, "too many ranges");
+        return;
+    }
+    let (top, head) = match git::head(root.path()) {
+        Ok(found) => found,
+        Err(err) => {
+            reply.failed(&err);
+            return;
+        }
+    };
+    let Some(path) = &args.path else {
+        reply.done(&json!({"head": head}));
+        return;
+    };
+    let bytes = match root.read(path, limits.max_file_bytes) {
+        Ok(bytes) => bytes,
+        Err(why) => {
+            reply.unread(why);
+            return;
+        }
+    };
+    let Some(clean) = relative(path)
+        .ok()
+        .and_then(|clean| clean.to_str().map(str::to_owned))
+    else {
+        reply.unread(Unread::Outside);
+        return;
+    };
+    match git::tracked(root.path(), &clean) {
+        Ok(true) => {}
+        Ok(false) => {
+            reply.done(&json!({"head": head, "state": "untracked", "commits": []}));
+            return;
+        }
+        Err(err) => {
+            reply.failed(&err);
+            return;
+        }
+    }
+    let lines = git::line_count(&bytes);
+    match git::newest(root.path(), &top, &clean, lines, &args.ranges) {
+        Ok(found) => {
+            let commits: Vec<Value> = found.iter().map(|one| newest_value(one.as_ref())).collect();
+            reply.done(&json!({"head": head, "state": "tracked", "commits": commits}));
+        }
+        Err(err) => {
+            reply.failed(&err);
+        }
+    }
+}
+
 fn parsed<T: DeserializeOwned>(args: Value, reply: &Reply) -> Option<T> {
     match serde_json::from_value(args) {
         Ok(parsed) => Some(parsed),
@@ -441,6 +524,11 @@ fn run(op: &str, args: Value, root: &Root, limits: &Limits, reply: &Reply) {
                 fetch_op(root, &args, limits, reply);
             }
         }
+        "git_blame" => {
+            if let Some(args) = parsed(args, reply) {
+                git_blame_op(root, &args, limits, reply);
+            }
+        }
         _ => {
             reply.refuse(UNKNOWN_OP, "no such operation");
         }
@@ -448,7 +536,10 @@ fn run(op: &str, args: Value, root: &Root, limits: &Limits, reply: &Reply) {
 }
 
 fn is_known(op: &str) -> bool {
-    matches!(op, "walk" | "stat" | "read" | "head" | "grep" | "fetch")
+    matches!(
+        op,
+        "walk" | "stat" | "read" | "head" | "grep" | "fetch" | "git_blame"
+    )
 }
 
 fn roots_of(exports: &[Export]) -> HashMap<String, Root> {
@@ -464,6 +555,7 @@ pub struct Server {
     limits: Limits,
     out: mpsc::Sender<Message>,
     slots: Arc<Semaphore>,
+    git_slots: Arc<Semaphore>,
     window: Mutex<(Instant, u32)>,
 }
 
@@ -474,6 +566,7 @@ impl Server {
             limits,
             out,
             slots: Arc::new(Semaphore::new(MAX_RUNNING)),
+            git_slots: Arc::new(Semaphore::new(MAX_GIT_RUNNING)),
             window: Mutex::new((Instant::now(), 0)),
         }
     }
@@ -502,8 +595,13 @@ impl Server {
         });
     }
 
-    fn slot(&self) -> Option<OwnedSemaphorePermit> {
-        Arc::clone(&self.slots).try_acquire_owned().ok()
+    fn slot(&self, op: &str) -> Option<(OwnedSemaphorePermit, Option<OwnedSemaphorePermit>)> {
+        let git = if op.starts_with("git_") {
+            Some(Arc::clone(&self.git_slots).try_acquire_owned().ok()?)
+        } else {
+            None
+        };
+        Some((Arc::clone(&self.slots).try_acquire_owned().ok()?, git))
     }
 
     /// Never waits: what is past the cap answers `busy`, and the stack comes back later.
@@ -515,7 +613,7 @@ impl Server {
         if !self.spend() {
             return self.answer_now(id, BUSY, "over the request budget");
         }
-        let Some(permit) = self.slot() else {
+        let Some(permit) = self.slot(&op) else {
             return self.answer_now(id, BUSY, "too many requests running");
         };
         let export = args.get("export").and_then(Value::as_str);

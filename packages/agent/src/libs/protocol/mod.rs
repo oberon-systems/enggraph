@@ -82,5 +82,10 @@ pub fn resync(export: &str) -> String {
     json!({"type": "resync", "export": export}).to_string()
 }
 
+/// The repository holding an export moved its HEAD: a commit, a checkout, a reset.
+pub fn moved(export: &str) -> String {
+    json!({"type": "head", "export": export}).to_string()
+}
+
 #[cfg(test)]
 mod tests;

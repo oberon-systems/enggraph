@@ -10,6 +10,7 @@ use tokio_tungstenite::tungstenite::Message;
 
 use super::Watch;
 use crate::libs::exports::Export;
+use crate::libs::git::tests as git;
 
 const WAIT: Duration = Duration::from_secs(10);
 
@@ -157,4 +158,56 @@ async fn a_directory_that_is_a_link_out_is_neither_watched_nor_reported() {
             break;
         }
     }
+}
+
+fn repository_tree(export_dir: &str) -> (TempDir, std::path::PathBuf, Vec<Export>) {
+    let dir = TempDir::new().unwrap();
+    let repo = fs::canonicalize(dir.path()).unwrap().join("alpha");
+    fs::create_dir_all(repo.join("src")).unwrap();
+    git::git(&repo, &["init", "-q", "."]);
+    git::commit(&repo, "src/app.py", "one\n");
+    let export = Export {
+        name: "alpha".into(),
+        path: repo.join(export_dir).to_str().unwrap().to_owned(),
+    };
+    (dir, repo, vec![export])
+}
+
+async fn head_until(incoming: &mut mpsc::Receiver<Message>) -> Vec<Value> {
+    let mut seen = Vec::new();
+    loop {
+        let frame = next(incoming).await;
+        if frame["type"] == json!("head") {
+            assert_eq!(frame, json!({"type": "head", "export": "alpha"}));
+            return seen;
+        }
+        seen.push(frame);
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_commit_moves_the_head_and_reports_nothing_under_git() {
+    let (_dir, repo, exports) = repository_tree("");
+    let (_watch, mut incoming) = watching(&exports, &[]);
+    next(&mut incoming).await;
+
+    git::commit(&repo, "src/app.py", "two\n");
+
+    for frame in head_until(&mut incoming).await {
+        let paths = frame["paths"].as_array().cloned().unwrap_or_default();
+        assert!(paths
+            .iter()
+            .all(|path| !path.as_str().unwrap().starts_with(".git")));
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_repository_above_the_export_is_watched_for_its_head() {
+    let (_dir, repo, exports) = repository_tree("src");
+    let (_watch, mut incoming) = watching(&exports, &[".git"]);
+    next(&mut incoming).await;
+
+    git::git(&repo, &["checkout", "-q", "-b", "beta"]);
+
+    head_until(&mut incoming).await;
 }

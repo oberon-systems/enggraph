@@ -5,6 +5,7 @@ pub mod confine;
 pub mod enroll;
 pub mod error;
 pub mod exports;
+pub mod git;
 pub mod grep;
 pub mod import;
 pub mod protocol;

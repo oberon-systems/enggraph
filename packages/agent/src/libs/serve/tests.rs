@@ -10,6 +10,7 @@ use tokio_tungstenite::tungstenite::Message;
 
 use super::Server;
 use crate::libs::exports::Export;
+use crate::libs::git::tests as git;
 use crate::libs::protocol::{Limits, Request};
 use crate::libs::walk::text_md5;
 
@@ -17,8 +18,15 @@ const WAIT: Duration = Duration::from_secs(10);
 
 struct Stand {
     _dir: TempDir,
+    root: String,
     server: Server,
     incoming: mpsc::Receiver<Message>,
+}
+
+impl Stand {
+    fn root(&self) -> &str {
+        &self.root
+    }
 }
 
 fn stand_with(limits: Limits) -> Stand {
@@ -36,6 +44,7 @@ fn stand_with(limits: Limits) -> Stand {
     let (out, incoming) = mpsc::channel(1024);
     Stand {
         _dir: dir,
+        root: exports[0].path.clone(),
         server: Server::new(&exports, limits, out),
         incoming,
     }
@@ -399,4 +408,96 @@ async fn names_that_are_written_long_keep_a_frame_under_the_limit() {
             break;
         }
     }
+}
+
+fn repository(stand: &Stand) -> std::path::PathBuf {
+    let root = std::path::PathBuf::from(stand.root());
+    git::git(&root, &["init", "-q", "."]);
+    root
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_git_blame_without_a_path_answers_the_head() {
+    let mut stand = stand();
+    let root = repository(&stand);
+    let first = git::commit(&root, "src/app.py", "import os\nweb-01\n");
+    ask(&stand, 1, "git_blame", json!({"export": "alpha"}));
+    let frame = answer(&mut stand).await;
+    assert_eq!(frame["result"], json!({"head": first}));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_git_blame_answers_a_commit_per_range() {
+    let mut stand = stand();
+    let root = repository(&stand);
+    let first = git::commit(&root, "src/app.py", "import os\nweb-01\n");
+    fs::write(root.join("src/app.py"), "import os\nweb-02\n").unwrap();
+    ask(
+        &stand,
+        1,
+        "git_blame",
+        json!({"export": "alpha", "path": "src/app.py", "ranges": [[1, 1], [1, 2], [7, 9]]}),
+    );
+    let frame = answer(&mut stand).await;
+    assert_eq!(
+        frame["result"],
+        json!({"head": first, "state": "tracked", "commits": [first, "uncommitted", null]})
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_untracked_file_is_never_blamed() {
+    let mut stand = stand();
+    let root = repository(&stand);
+    let first = git::commit(&root, "README.md", "alpha\n");
+    ask(
+        &stand,
+        1,
+        "git_blame",
+        json!({"export": "alpha", "path": "src/app.py", "ranges": [[1, 1]]}),
+    );
+    let frame = answer(&mut stand).await;
+    assert_eq!(
+        frame["result"],
+        json!({"head": first, "state": "untracked", "commits": []})
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_git_blame_refuses_a_denied_name_and_a_path_outside() {
+    let mut stand = stand();
+    let root = repository(&stand);
+    git::commit(&root, "src/app.py", "import os\n");
+    for (id, path, code) in [(1, ".env", "denied"), (2, "../outside.txt", "outside")] {
+        ask(
+            &stand,
+            id,
+            "git_blame",
+            json!({"export": "alpha", "path": path, "ranges": [[1, 1]]}),
+        );
+        let frame = answer(&mut stand).await;
+        assert_eq!(frame["error"]["code"], json!(code));
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_tree_that_is_no_repository_says_so() {
+    let mut stand = stand();
+    ask(&stand, 1, "git_blame", json!({"export": "alpha"}));
+    let frame = answer(&mut stand).await;
+    assert_eq!(frame["error"]["code"], json!("not_a_repo"));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn too_many_ranges_are_refused() {
+    let mut stand = stand();
+    let ranges: Vec<[u64; 2]> = (0..5000).map(|line| [line, line]).collect();
+    ask(
+        &stand,
+        1,
+        "git_blame",
+        json!({"export": "alpha", "path": "src/app.py", "ranges": ranges}),
+    );
+    let frame = answer(&mut stand).await;
+    assert_eq!(frame["error"]["code"], json!("bad_args"));
 }
