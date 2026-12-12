@@ -7,6 +7,7 @@ from typing import Any
 
 import pytest
 
+from enggraph.core import gitlinks
 from enggraph.mcp import context, scope
 from enggraph.mcp.context import (
     DEFAULT_EXPAND,
@@ -1283,3 +1284,31 @@ def test_a_document_of_a_code_project_brings_no_heading_along(
     ids = {entry["id"] for entry in packet["entries"]}
     assert {"a.py", "README.md", "a.py::f@L1"} <= ids
     assert "README.md::Install" not in ids
+
+
+def test_a_packet_shows_the_commits_kept_and_owes_only_what_it_carries(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Set before the budget is spent; an entry the budget dropped asks nothing."""
+    Stage(monkeypatch)
+    owed: list[tuple[str, set[str], bool]] = []
+    shown = {"s0.py": "abc"}
+
+    def lookup(project: str, node_ids: Any) -> gitlinks.Found:  # noqa: ANN401
+        ids = list(node_ids)
+        missing = {one: one for one in ids if one not in shown}
+        return gitlinks.Found(
+            {k: v for k, v in shown.items() if k in ids}, missing, False
+        )
+
+    monkeypatch.setattr(gitlinks, "lookup", lookup)
+    monkeypatch.setattr(
+        gitlinks,
+        "owe",
+        lambda project, paths, head: owed.append((project, set(paths), head)),
+    )
+    packet = build(Deadline(60))
+    by_id = {entry["id"]: entry for entry in packet["entries"]}
+    assert by_id["s0.py"]["commit"] == "abc"
+    assert "commit" not in by_id["s1.py"]
+    assert owed == [("alpha", set(by_id) - {"s0.py"}, False)]

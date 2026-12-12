@@ -9,8 +9,9 @@ lose them: a lost one costs a later lookup asking again, never a wrong hash.
 from __future__ import annotations
 
 import logging
+import time
 from collections.abc import Iterable
-from typing import Any
+from typing import Any, NamedTuple
 
 import psycopg2
 import valkey
@@ -32,6 +33,7 @@ OFF_SECONDS = 3600
 # Past the last line of any file: the agent cuts a range to the file it reads.
 FILE_END = 2**31 - 1
 FILE_TYPE = "file"
+WARN_SECONDS = 60.0
 # Asked of the agent itself, not of a file: nothing can be said of the file.
 TREE_CODES = frozenset({"unknown_op", "not_a_repo", "git_unavailable"})
 
@@ -97,41 +99,77 @@ def shown(state: str | None, commit: str | None) -> str | None:
     return None
 
 
-def commits(project: str, node_ids: Iterable[str]) -> dict[str, str]:
-    """Return the commit each node shows now, and ask for the ones not known.
+_warned_at = 0.0
+
+
+def quiet_warning(text: str, *args: object) -> None:
+    """Warn once a minute at most: a stack without Valkey fails every lookup."""
+    global _warned_at  # noqa: PLW0603 - one clock per process, by design
+    if time.monotonic() - _warned_at >= WARN_SECONDS:
+        _warned_at = time.monotonic()
+        LOG.warning(text, *args)
+
+
+class Found(NamedTuple):
+    """What a lookup found: commits to show, files owed by node, the HEAD unknown."""
+
+    shown: dict[str, str]
+    owed: dict[str, str]
+    head_unknown: bool
+
+
+NOTHING = Found({}, {}, False)
+
+
+def lookup(project: str, node_ids: Iterable[str]) -> Found:
+    """Return the commit each node shows now and the file of each one that has none.
 
     Never raises and never waits: a database or Valkey that does not answer
     leaves the answer without commits.
     """
     wanted = sorted(set(node_ids))
     if not wanted:
-        return {}
+        return NOTHING
     try:
         client = queue.client()
         if client.exists(off_key(project)):
-            return {}
+            return NOTHING
         rows = db.query(LOOKUP_SQL, (project, wanted))
         head = client.get(head_key(project))
-        found: dict[str, str] = {}
-        owed: set[str] = set()
-        for row in rows:
-            valid = (
-                row["fresh"]
-                and row["state"] is not None
-                and head is not None
-                and (row["head"] or UNBORN) == head
-            )
-            if not valid:
-                owed.add(str(row["file_path"]))
-                continue
-            commit = shown(row["state"], row["hash"])
-            if commit is not None:
-                found[str(row["id"])] = commit
-        ask(client, project, owed, head is None)
-        return found
     except (psycopg2.Error, valkey.ValkeyError, OSError) as error:
-        LOG.warning("No commits for %s: %s", project, error)
-        return {}
+        quiet_warning("No commits for %s: %s", project, error)
+        return NOTHING
+    # Only a node of an indexed file can be blamed, so only one owes the HEAD.
+    found = Found({}, {}, head is None and bool(rows))
+    for row in rows:
+        valid = (
+            row["fresh"]
+            and row["state"] is not None
+            and head is not None
+            and (row["head"] or UNBORN) == head
+        )
+        if not valid:
+            found.owed[str(row["id"])] = str(row["file_path"])
+            continue
+        commit = shown(row["state"], row["hash"])
+        if commit is not None:
+            found.shown[str(row["id"])] = commit
+    return found
+
+
+def owe(project: str, paths: Iterable[str], head: bool) -> None:
+    """Owe a blame of each file, and a read of the HEAD; never raises."""
+    try:
+        ask(queue.client(), project, set(paths), head)
+    except (valkey.ValkeyError, OSError) as error:
+        quiet_warning("No commits owed for %s: %s", project, error)
+
+
+def commits(project: str, node_ids: Iterable[str]) -> dict[str, str]:
+    """Return the commit each node shows now, and ask for the ones not known."""
+    found = lookup(project, node_ids)
+    owe(project, found.owed.values(), found.head_unknown)
+    return found.shown
 
 
 def ask(client: valkey.Valkey, project: str, paths: set[str], head: bool) -> None:

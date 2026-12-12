@@ -10,7 +10,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 from enggraph.core import authn, db, jsjson, queue
-from enggraph.mcp import collate, paths, provenance
+from enggraph.mcp import collate, commits, paths, provenance
 from enggraph.mcp.context import (
     DEFAULT_SEEDS,
     DEFAULT_TOKEN_BUDGET,
@@ -119,6 +119,14 @@ LOG = logging.getLogger(__name__)
 
 # What a listing without a `limit` of its own answers with at most.
 MAX_LISTED = 1000
+IMPACT_BUCKETS = (
+    "direct",
+    "indirect",
+    "tests",
+    "public_api",
+    "configuration",
+    "cross_project",
+)
 # Characters of text one call may carry, all its arguments together.
 MAX_CALL_CHARS = 1_000_000
 MAX_PATH_NODES = 20_000
@@ -1600,6 +1608,7 @@ def search_code_nodes(args: Args, session_project: str | None) -> Result:
             'project: "*" or leave it out.'
         )
     rows = find_nodes(named, kind, query, limit)
+    commits.annotate(rows, named)
 
     if not rows and kind is not None:
         types = db.query("""SELECT DISTINCT type FROM projects ORDER BY type""")
@@ -2078,6 +2087,16 @@ def without_key(value: Any, dropped: str) -> Any:  # noqa: ANN401
     return value
 
 
+def symbol_rows(answer: dict[str, Any]) -> list[dict[str, Any]]:
+    """Return every node a symbol answer lists, in whichever bucket it sits."""
+    rows = [*answer.get("resolved", []), *answer.get("results", [])]
+    impact = answer.get("impact")
+    if isinstance(impact, dict):
+        for bucket in IMPACT_BUCKETS:
+            rows.extend(impact.get(bucket, []))
+    return [row for row in rows if isinstance(row, dict)]
+
+
 def symbol_tools(name: str, args: Args, scope: dict[str, Any]) -> Result:
     """Answer a question about one symbol."""
     targets: list[str] = scope["members"]
@@ -2091,6 +2110,7 @@ def symbol_tools(name: str, args: Args, scope: dict[str, Any]) -> Result:
     else:
         hops = read_bounded(args, "max_hops", DEFAULT_SYMBOL_HOPS, 1, MAX_SYMBOL_HOPS)
         answer = find_symbol(targets, name, symbol, file_path, hops)
+    commits.annotate(symbol_rows(answer), None)
     # The project is a column only across an organization, as elsewhere.
     if not scope["organization"]:
         answer = without_key(answer, "project")
@@ -2153,6 +2173,7 @@ def get_node_summary(args: Args, scope: dict[str, Any]) -> Result:
           ORDER BY project""",
         [scope["members"], node_id],
     )
+    commits.annotate(rows, None)
     return json_result(member_rows(rows, scope))
 
 

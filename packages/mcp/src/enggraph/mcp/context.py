@@ -8,6 +8,7 @@ import re
 from typing import Any
 
 from enggraph.core import db, jsjson
+from enggraph.mcp import commits
 from enggraph.mcp.deadline import (
     Deadline,
     DeadlineHit,
@@ -1181,6 +1182,17 @@ def build_context(
             expanded.append(one)
         watch.lap("links")
 
+    # Before the budget is spent, so a commit is paid for like the rest.
+    known = (
+        {}
+        if deadline.expired()
+        else commits.look(one["key"] for one in [*seed_list, *expanded])
+    )
+    for one in [*seed_list, *expanded]:
+        commit = commits.shown(known, one["key"])
+        if commit is not None:
+            one["entry"]["commit"] = commit
+
     # A slice of the budget is held back for the links: a packet of entries
     # that never says how they connect is half an answer.
     reserve = token_budget // 8
@@ -1194,6 +1206,7 @@ def build_context(
         gained,
     )
     entries: list[Entry] = packed["entries"]
+    commits.owe(known, [(entry["project"], entry["id"]) for entry in entries])
     watch.lap("assemble")
 
     # What was written about the hits is spent first from the held-back slice:
