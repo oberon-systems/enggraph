@@ -119,6 +119,11 @@ class Tree(Protocol):
     def local(self, rel_paths: list[str]) -> AbstractContextManager[str]:
         """Give a directory holding the named files at their relative paths."""
 
+    def git_blame(
+        self, rel_path: str | None = None, ranges: list[tuple[int, int]] | None = None
+    ) -> dict[str, Any]:
+        """Return the HEAD, and for a file its state and the commit of each range."""
+
 
 class TreeUnavailable(OSError):
     """A tree that cannot answer now, which says nothing about its files."""
@@ -398,6 +403,15 @@ class RemoteTree:
                 unpacking.extractall(directory, members=members, filter="data")
             yield directory
 
+    def git_blame(
+        self, rel_path: str | None = None, ranges: list[tuple[int, int]] | None = None
+    ) -> dict[str, Any]:
+        """Ask git on the agent's host; a refusal keeps the agent's code."""
+        args = self._args(ranges=[[first, last] for first, last in ranges or []])
+        if rel_path is not None:
+            args["path"] = rel_path
+        return _transport.call(self._asked(), "git_blame", args)
+
 
 class Unserved:
     """A project no agent is bound to: never available, and every read raises."""
@@ -463,6 +477,12 @@ class Unserved:
         """Refuse."""
         raise self._refused()
 
+    def git_blame(
+        self, rel_path: str | None = None, ranges: list[tuple[int, int]] | None = None
+    ) -> dict[str, Any]:
+        """Refuse."""
+        raise self._refused()
+
 
 _sources_lock = threading.Lock()
 _sources: dict[str, Source] = {}
@@ -502,6 +522,16 @@ def source(project: str) -> Source | None:
             if read is not None:
                 _sources = read
         return _sources.get(project)
+
+
+def bound_to(agent_id: str, export: str) -> list[str]:
+    """Name the projects an export of an agent serves."""
+    found = _read_sources() or {}
+    return sorted(
+        name
+        for name, one in found.items()
+        if one.agent_id == agent_id and one.export == export
+    )
 
 
 def of(project: str) -> Tree:

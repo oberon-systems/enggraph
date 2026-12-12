@@ -43,6 +43,7 @@ BUSY_PAUSE_SECONDS = 0.25
 RECONNECT_SECONDS = 15
 RECONNECT_POLL_SECONDS = 0.2
 DEFAULT_SECONDS = 60
+HeadListener = Callable[[str, str], None]
 OP_SECONDS = {"walk": 300, "grep": 70, "fetch": 300}
 
 
@@ -196,8 +197,13 @@ class Connection:
         export = frame.get("export")
         if not isinstance(export, str) or not self.hub.held(self.agent_id, export):
             return
+        if frame.get("type") == "head":
+            self.hub.moved(self.agent_id, export)
+            return
         paths = frame.get("paths")
         if frame.get("type") == "resync" or not isinstance(paths, list):
+            # A watch that starts again may have missed a HEAD that moved.
+            self.hub.moved(self.agent_id, export)
             self.hub.event(self.agent_id, export, None)
             return
         kept = [path for path in paths if isinstance(path, str)]
@@ -221,6 +227,7 @@ class Hub:
         self.lock = threading.Lock()
         self.connections: dict[str, Connection] = {}
         self.listeners: list[Listener] = []
+        self.head_listeners: list[HeadListener] = []
         # What was heard while nobody listened, owed as a full pass.
         self.owed: set[tuple[str, str]] = set()
         # The exports each connected agent announced, where that is known.
@@ -319,6 +326,25 @@ class Hub:
                 self.owed.add((agent_id, export))
         for listener in listeners:
             listener(agent_id, export, paths)
+
+    def moved(self, agent_id: str, export: str) -> None:
+        """Tell who listens that the repository of an export moved its HEAD."""
+        with self.lock:
+            listeners = list(self.head_listeners)
+        for listener in listeners:
+            listener(agent_id, export)
+
+    def on_moved(self, listener: HeadListener) -> Callable[[], None]:
+        """Hear every HEAD that moves from now on; one moved before is not owed."""
+        with self.lock:
+            self.head_listeners.append(listener)
+
+        def unsubscribe() -> None:
+            with self.lock:
+                if listener in self.head_listeners:
+                    self.head_listeners.remove(listener)
+
+        return unsubscribe
 
     def subscribe(self, listener: Listener) -> Callable[[], None]:
         """Hear events from now on, starting with the full passes that are owed."""

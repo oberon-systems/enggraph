@@ -1787,9 +1787,11 @@ def create_app() -> FastAPI:
         stats.StatsLoop().start()
     if SCHEDULER_ENABLED:
         # Imported here: only the service that holds the sockets schedules runs.
+        from enggraph.api.gitloop import GitLoop
         from enggraph.api.scheduler import Scheduler
 
         Scheduler().start()
+        GitLoop().start()
     return app
 
 

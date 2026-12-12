@@ -593,3 +593,25 @@ def test_an_agent_enrolls_is_approved_and_one_export_is_bound(
         assert socket.receive_json()["type"] == "hello"
     listed = agentauth.list_agents()[0]
     assert listed["version"] == "1.2.3" and listed["connected"] is True
+
+
+class Heard:
+    """A connection that notes the events and the answers it is handed."""
+
+    def __init__(self) -> None:
+        """Hear nothing yet."""
+        self.events: list[dict[str, object]] = []
+
+    def event(self, frame: dict[str, object]) -> None:
+        """Note an event."""
+        self.events.append(frame)
+
+
+def test_a_moved_head_is_the_hubs_like_a_change() -> None:
+    """A head frame is handed to the hub, never answered as a ping or dropped."""
+    heard = Heard()
+    for kind in ("changed", "resync", "head"):
+        frame = {"type": kind, "export": "alpha-export"}
+        message = {"type": "websocket.receive", "text": json.dumps(frame)}
+        assert agentapi.hand_over(heard, message) is None  # type: ignore[arg-type]
+    assert [frame["type"] for frame in heard.events] == ["changed", "resync", "head"]

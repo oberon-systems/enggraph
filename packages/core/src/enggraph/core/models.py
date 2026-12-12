@@ -264,6 +264,20 @@ class RoutePath(SQLModel, table=True):
     mounted: bool = Field(default=False)
 
 
+class NodeGitLink(SQLModel, table=True):
+    """The newest commit among a node's lines, valid for one file hash and HEAD."""
+
+    __tablename__ = "node_git_links"
+
+    project: str = Field(primary_key=True, max_length=64)
+    node_id: str = Field(primary_key=True, max_length=255)
+    state: str = Field(max_length=16)
+    hash: str | None = Field(default=None, max_length=40)
+    file_hash: str = Field(max_length=32)
+    head: str | None = Field(default=None, max_length=40)
+    checked_at: datetime = Field(sa_type=STAMP)
+
+
 class DeclaredLink(SQLModel, table=True):
     """A relation between two projects that somebody wrote down."""
 

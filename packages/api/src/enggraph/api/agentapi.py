@@ -390,7 +390,7 @@ def hand_over(
     if "id" in frame:
         connection.answer(frame, len(str(message.get("text", ""))))
         return None
-    if frame.get("type") in ("changed", "resync"):
+    if frame.get("type") in ("changed", "resync", "head"):
         connection.event(frame)
         return None
     return frame

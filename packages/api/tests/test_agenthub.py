@@ -386,6 +386,23 @@ def test_what_nobody_heard_is_owed_as_a_full_pass(stand: Stand) -> None:
     assert stand.hub.listeners == []
 
 
+def test_a_moved_head_reaches_who_listens_for_heads_alone(stand: Stand) -> None:
+    """A HEAD frame is no change of a path, and a resync may hide a moved HEAD."""
+    socket = stand.attach(ok({}))
+    assert socket.connection is not None
+    paths: list[tuple[str, str, list[str] | None]] = []
+    heads: list[tuple[str, str]] = []
+    stand.hub.subscribe(lambda *event: paths.append(event))
+    stop = stand.hub.on_moved(lambda *event: heads.append(event))
+    socket.connection.event({"type": "head", "export": "alpha-export"})
+    socket.connection.event({"type": "resync", "export": "alpha-export"})
+    socket.connection.event({"type": "head", "export": "not a name\n"})
+    assert heads == [("agent-1", "alpha-export"), ("agent-1", "alpha-export")]
+    assert paths == [("agent-1", "alpha-export", None)]
+    stop()
+    assert stand.hub.head_listeners == []
+
+
 def test_a_tree_reads_through_the_hub_end_to_end(stand: Stand) -> None:
     """Every `Tree` operation over a socket, with a fake agent on its far end."""
 

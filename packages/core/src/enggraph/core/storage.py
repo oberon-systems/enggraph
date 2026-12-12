@@ -74,6 +74,7 @@ PROJECT_COLUMNS = (
     ("summary_words_filled", "project"),
     ("code_references", "project"),
     ("project_sources", "project"),
+    ("node_git_links", "project"),
 )
 # route_paths.method and route_paths.full_path are VARCHAR(16) and (1024).
 MAX_METHOD_LENGTH = 16
@@ -842,8 +843,8 @@ def upsert_file_node(
 def drop_dependents(cursor: Cursor, project: str) -> int:
     """Delete what hangs on the nodes the last DELETE returned; count the nodes.
 
-    Edges, chunks and summary words. Run after the nodes are gone, so a chunk
-    written under a node's lock is seen.
+    Edges, chunks, summary words, route paths and commits. Run after the
+    nodes are gone, so a chunk written under a node's lock is seen.
     """
     ids = [str(row[0]) for row in cursor.fetchall()]
     if ids:
@@ -862,6 +863,10 @@ def drop_dependents(cursor: Cursor, project: str) -> int:
         )
         cursor.execute(
             "DELETE FROM route_paths WHERE project = %s AND node_id = ANY(%s);",
+            (project, ids),
+        )
+        cursor.execute(
+            "DELETE FROM node_git_links WHERE project = %s AND node_id = ANY(%s);",
             (project, ids),
         )
     return len(ids)

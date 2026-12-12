@@ -12,6 +12,7 @@ import os
 import re
 import uuid
 from collections.abc import Iterator
+from contextlib import contextmanager
 from pathlib import Path
 
 import psycopg2
@@ -19,7 +20,7 @@ import pytest
 from psycopg2.extensions import connection as Connection
 from psycopg2.extensions import cursor as Cursor
 
-from enggraph.core import db, embedjobs, jobs, queue, storage
+from enggraph.core import db, embedjobs, gitlinks, jobs, queue, storage
 from enggraph.core.config import EMBED_DIM
 
 DATABASE_URL = os.environ.get("EVAL_DATABASE_URL")
@@ -618,3 +619,65 @@ def test_a_prepared_statement_outlives_a_rollback() -> None:
     finally:
         conn.rollback()
         conn.close()
+
+
+class OnCursor:
+    """The pooled helpers of `db`, run on the test's own cursor instead."""
+
+    def __init__(self, cursor: Cursor) -> None:
+        """Run everything on this cursor, inside the test's transaction."""
+        self.cursor = cursor
+
+    def query(self, sql: str, params: tuple[object, ...] = ()) -> list[db.Row]:
+        """Run one statement and return its rows."""
+        return self.run(sql, params)[0]
+
+    def run(
+        self, sql: str, params: tuple[object, ...] = ()
+    ) -> tuple[list[db.Row], int]:
+        """Run one statement and return its rows and how many it touched."""
+        self.cursor.execute(db.translate(sql), db.named(params))
+        return db._rows(self.cursor), self.cursor.rowcount  # noqa: SLF001
+
+    @contextmanager
+    def transaction(self) -> Iterator[OnCursor]:
+        """Lend itself: the test's transaction is the one rolled back."""
+        yield self
+
+
+def test_a_commit_is_kept_per_node_and_shown_while_it_holds(
+    cursor: Cursor, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Shown under its file hash and HEAD, asked for again once either moves."""
+    project = f"alpha-{uuid.uuid4().hex[:8]}"
+    storage.ensure_project(cursor, project, f"/srv/{project}")
+    storage.upsert_file_node(cursor, project, "a.py", "a")
+    storage.upsert_file_hash(cursor, project, "a.py", "abc", "r1")
+    run = "a.py::run()@L2"
+    storage.upsert_extracted_node(
+        cursor, project, run, "run", "function", "a.py", "", {}
+    )
+    lent = OnCursor(cursor)
+    monkeypatch.setattr(gitlinks.db, "query", lent.query)
+    monkeypatch.setattr(gitlinks.db, "transaction", lent.transaction)
+    first = "a" * 40
+
+    file_hash, nodes = gitlinks.spans(project, "a.py")
+    assert (file_hash, sorted(nodes)) == (
+        "abc",
+        [("a.py", 1, gitlinks.FILE_END), (run, 2, gitlinks.FILE_END)],
+    )
+    states = [("a.py", "committed", first), (run, "uncommitted", None)]
+    gone = [("a.py::gone()@L9", "committed", first)]
+    assert gitlinks.write(project, "abc", first, states + gone) == 2
+    gitlinks.keep_head(project, first)
+    shown = {"a.py": first[:12], run: "uncommitted"}
+    assert gitlinks.commits(project, ["a.py", run]) == shown
+
+    storage.upsert_file_hash(cursor, project, "a.py", "def", "r1")
+    assert gitlinks.commits(project, ["a.py", run]) == {}
+    assert set(queue.client().smembers(gitlinks.files_key(project))) == {"a.py"}
+
+    storage.clear_file_artifacts(cursor, project, "a.py")
+    cursor.execute("SELECT node_id FROM node_git_links WHERE project = %s;", (project,))
+    assert cursor.fetchall() == [("a.py",)]

@@ -81,6 +81,8 @@ class FakeTransport:
                     }
                 ]
             }
+        if op == "git_blame":
+            return {"head": "a" * 40, "asked": args}
         assert op == "grep"
         return {"matches": [{"path": "a.py", "line": 3, "text": args["pattern"]}]}
 
@@ -469,3 +471,47 @@ def test_a_fetch_answered_with_more_than_was_asked_writes_nothing(
     with pytest.raises(trees.TreeUnavailable, match="with more"):
         with tree.local(["b/two.py"]):
             pass
+
+
+def test_git_blame_asks_the_head_alone_or_ranges_of_a_file(
+    served: tuple[FakeTransport, trees.RemoteTree],
+) -> None:
+    """Without a path the agent is asked nothing about a file."""
+    _, tree = served
+    assert tree.git_blame()["asked"] == {"export": "alpha-export", "ranges": []}
+    assert tree.git_blame("a.py", [(1, 2), (5, 5)])["asked"] == {
+        "export": "alpha-export",
+        "ranges": [[1, 2], [5, 5]],
+        "path": "a.py",
+    }
+
+
+def test_git_blame_keeps_the_code_the_agent_refused_with(
+    served: tuple[FakeTransport, trees.RemoteTree],
+) -> None:
+    """An old agent says unknown_op, and the caller turns git off by that."""
+    transport, tree = served
+    transport.refusal = trees.TreeRefused("unknown_op")
+    with pytest.raises(trees.TreeRefused) as refused:
+        tree.git_blame()
+    assert refused.value.code == "unknown_op"
+
+
+def test_git_blame_of_an_unserved_project_is_refused() -> None:
+    """Nothing serves it, so there is nothing to run git on."""
+    with pytest.raises(trees.TreeUnavailable):
+        trees.Unserved("alpha").git_blame("a.py", [(1, 1)])
+
+
+def test_an_export_names_the_projects_it_serves(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A HEAD that moved is the HEAD of every project bound to that export."""
+    _bind(
+        monkeypatch,
+        trees.Source("alpha", "agent-1", "shared", "/srv/a", True),
+        trees.Source("beta", "agent-1", "shared", "/srv/a", True),
+        trees.Source("gamma", "agent-2", "shared", "/srv/a", True),
+    )
+    assert trees.bound_to("agent-1", "shared") == ["alpha", "beta"]
+    assert trees.bound_to("agent-1", "other") == []
