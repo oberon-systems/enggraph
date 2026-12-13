@@ -150,11 +150,14 @@ def test_spans_follow_the_rule_a_summary_reads_an_entity_by(
         {"id": "a.py::stage", "type": "stage", "line": 10, "end_line": 12},
         {"id": "a.py::tail()@L20", "type": "function", "line": 20, "end_line": None},
         {"id": "a.py::loose", "type": "host", "line": None, "end_line": None},
+        {"id": "a.py::Usage", "type": "heading", "line": None, "end_line": None},
     ]
     for one in rows:
         one["file_hash"] = "f" * 32
+        one["first_line"] = one["last_line"] = None
+    rows[-1].update(first_line=6, last_line=8)
     monkeypatch.setattr(gitlinks.db, "query", lambda *_: rows)
-    file_hash, found = gitlinks.spans("alpha", "a.py")
+    file_hash, found, bare = gitlinks.spans("alpha", "a.py")
     assert file_hash == "f" * 32
     assert sorted(found) == sorted(
         [
@@ -164,8 +167,10 @@ def test_spans_follow_the_rule_a_summary_reads_an_entity_by(
             ("a.py::A.run()@L4", 4, 9),
             ("a.py::stage", 10, 12),
             ("a.py::tail()@L20", 20, gitlinks.FILE_END),
+            ("a.py::Usage", 6, 8),
         ]
     )
+    assert bare == ["a.py::loose"]
 
 
 def test_a_file_gone_from_the_graph_has_no_spans(
@@ -173,7 +178,7 @@ def test_a_file_gone_from_the_graph_has_no_spans(
 ) -> None:
     """Nothing to blame and no hash to keep a row under."""
     monkeypatch.setattr(gitlinks.db, "query", lambda *_: [])
-    assert gitlinks.spans("alpha", "a.py") == (None, [])
+    assert gitlinks.spans("alpha", "a.py") == (None, [], [])
 
 
 def test_an_answer_is_read_into_one_state_per_node() -> None:

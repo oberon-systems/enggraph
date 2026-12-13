@@ -37,7 +37,7 @@ class Agent:
 def written(monkeypatch: pytest.MonkeyPatch) -> list[tuple[Any, ...]]:
     """Keep what the loop writes, and give it the nodes of a.py."""
     kept: list[tuple[Any, ...]] = []
-    monkeypatch.setattr(gitlinks, "spans", lambda *_: ("f" * 32, NODES))
+    monkeypatch.setattr(gitlinks, "spans", lambda *_: ("f" * 32, NODES, []))
     monkeypatch.setattr(
         gitlinks, "write", lambda *args: kept.append(args) or len(args[3])
     )
@@ -126,6 +126,41 @@ def test_a_file_git_cannot_answer_for_is_kept_failed(
             [("a.py", "failed", None), ("a.py::run()@L2", "failed", None)],
         )
     ]
+
+
+def test_a_node_with_no_line_is_kept_failed_beside_the_blamed_ones(
+    monkeypatch: pytest.MonkeyPatch,
+    valkey: fakeredis.FakeValkey,
+    written: list[tuple[Any, ...]],
+) -> None:
+    """Kept, so a lookup of it does not owe the file again and again."""
+    monkeypatch.setattr(
+        gitlinks, "spans", lambda *_: ("f" * 32, NODES[:1], ["a.py::loose"])
+    )
+    agent = Agent({"head": SECOND, "state": "tracked", "commits": [SECOND]})
+    serve(monkeypatch, agent)
+    owe(valkey, "alpha", "a.py")
+    gitloop.GitLoop().tick()
+    assert written[0][3] == [
+        ("a.py", "committed", SECOND),
+        ("a.py::loose", "failed", None),
+    ]
+
+
+def test_a_file_of_nodes_with_no_line_is_never_blamed(
+    monkeypatch: pytest.MonkeyPatch,
+    valkey: fakeredis.FakeValkey,
+    written: list[tuple[Any, ...]],
+) -> None:
+    """There is nothing to ask git about, only something to keep."""
+    monkeypatch.setattr(gitlinks, "spans", lambda *_: ("f" * 32, [], ["a.py::loose"]))
+    gitlinks.keep_head("alpha", FIRST)
+    agent = Agent({"head": SECOND, "state": "tracked", "commits": []})
+    serve(monkeypatch, agent)
+    owe(valkey, "alpha", "a.py")
+    gitloop.GitLoop().tick()
+    assert agent.asked == []
+    assert written == [("alpha", "f" * 32, FIRST, [("a.py::loose", "failed", None)])]
 
 
 def test_a_busy_agent_or_a_gone_one_leaves_nothing_kept(

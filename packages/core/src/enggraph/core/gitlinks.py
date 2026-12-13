@@ -51,9 +51,15 @@ SELECT n.id, n.type,
        COALESCE(SUBSTRING(n.id FROM '@L([0-9]+)$')::int,
                 (n.metadata ->> 'line')::int) AS line,
        (n.metadata ->> 'end_line')::int AS end_line,
+       c.first_line, c.last_line,
        f.hash AS file_hash
   FROM nodes AS n
   JOIN indexed_files AS f ON f.project = n.project AND f.file_path = n.file_path
+  LEFT JOIN LATERAL (
+       SELECT MIN(start_line) AS first_line, MAX(end_line) AS last_line
+         FROM chunks
+        WHERE project = n.project AND node_id = n.id AND kind <> 'summary'
+  ) AS c ON TRUE
  WHERE n.project = $1 AND n.file_path = $2
 """
 
@@ -108,6 +114,14 @@ def quiet_warning(text: str, *args: object) -> None:
     if time.monotonic() - _warned_at >= WARN_SECONDS:
         _warned_at = time.monotonic()
         LOG.warning(text, *args)
+
+
+class Spans(NamedTuple):
+    """A file's hash, the lines each node spans, and the nodes with no line."""
+
+    file_hash: str | None
+    nodes: list[tuple[str, int, int]]
+    bare: list[str]
 
 
 class Found(NamedTuple):
@@ -211,17 +225,16 @@ def turn_off(project: str) -> None:
     pipe.execute()
 
 
-def spans(
-    project: str, file_path: str
-) -> tuple[str | None, list[tuple[str, int, int]]]:
-    """Return a file's hash and (node id, first line, last line) of its nodes.
+def spans(project: str, file_path: str) -> Spans:
+    """Return a file's hash, the lines of each of its nodes, and those without.
 
     An entity spans the lines its parser gave, else up to the next entity, as
-    a summary reads it; a constant or a field its own line; the file all.
+    a summary reads it; a constant or a field its own line; the file all. A
+    node with no line of its own, a heading or a key, spans its chunks.
     """
     rows = db.query(SPANS_SQL, (project, file_path))
     if not rows:
-        return None, []
+        return Spans(None, [], [])
     file_hash = str(rows[0]["file_hash"])
     found = [(str(row["id"]), 1, FILE_END) for row in rows if row["type"] == FILE_TYPE]
     placed = [row for row in rows if row["type"] != FILE_TYPE and row["line"]]
@@ -239,7 +252,16 @@ def spans(
         if row["type"] in VALUE_TYPES:
             line = int(row["line"])
             found.append((str(row["id"]), line, max(line, int(row["end_line"] or 0))))
-    return file_hash, found
+    bare: list[str] = []
+    for row in rows:
+        if row["type"] == FILE_TYPE or row["line"]:
+            continue
+        if row.get("first_line"):
+            first = int(row["first_line"])
+            found.append((str(row["id"]), first, max(first, int(row["last_line"]))))
+        else:
+            bare.append(str(row["id"]))
+    return Spans(file_hash, found, bare)
 
 
 def write(

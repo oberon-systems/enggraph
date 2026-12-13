@@ -662,10 +662,24 @@ def test_a_commit_is_kept_per_node_and_shown_while_it_holds(
     monkeypatch.setattr(gitlinks.db, "transaction", lent.transaction)
     first = "a" * 40
 
-    file_hash, nodes = gitlinks.spans(project, "a.py")
-    assert (file_hash, sorted(nodes)) == (
+    file_hash, nodes, bare = gitlinks.spans(project, "a.py")
+    assert (file_hash, sorted(nodes), bare) == (
         "abc",
         [("a.py", 1, gitlinks.FILE_END), (run, 2, gitlinks.FILE_END)],
+        [],
+    )
+    storage.upsert_file_node(cursor, project, "b.md", "b")
+    storage.upsert_file_hash(cursor, project, "b.md", "bcd", "r1")
+    for name in ("Usage", "loose"):
+        storage.upsert_entity_node(
+            cursor, project, "b.md", {"name": name, "type": "heading"}
+        )
+    pieces = ((4, 6, "alpha beta"), (8, 9, "gamma"))
+    storage.save_value_chunks(cursor, project, [("b.md::Usage", pieces)], "section")
+    assert gitlinks.spans(project, "b.md") == (
+        "bcd",
+        [("b.md", 1, gitlinks.FILE_END), ("b.md::Usage", 4, 9)],
+        ["b.md::loose"],
     )
     states = [("a.py", "committed", first), (run, "uncommitted", None)]
     gone = [("a.py::gone()@L9", "committed", first)]

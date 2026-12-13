@@ -122,17 +122,22 @@ class GitLoop:
 
     def fill(self, project: str, path: str) -> None:
         """Blame one file once and keep the newest commit of each of its nodes."""
-        file_hash, nodes = gitlinks.spans(project, path)
-        if file_hash is None or not nodes:
+        file_hash, nodes, bare = gitlinks.spans(project, path)
+        if file_hash is None:
+            return
+        # Kept failed, so a lookup does not ask again for what has no line to blame.
+        lineless = [(node_id, gitlinks.FAILED, None) for node_id in bare]
+        if not nodes:
+            gitlinks.write(project, file_hash, gitlinks.known_head(project), lineless)
             return
         ranges = [(first, last) for _, first, last in nodes]
         try:
             answer = trees.of(project).git_blame(path, ranges)
         except trees.TreeRefused as refusal:
-            # Kept failed under the HEAD known now, so a lookup does not ask again.
             if not self.refused(project, refusal) and refusal.code in FILE_CODES:
                 failed = [(node_id, gitlinks.FAILED, None) for node_id, _, _ in nodes]
-                gitlinks.write(project, file_hash, gitlinks.known_head(project), failed)
+                head = gitlinks.known_head(project)
+                gitlinks.write(project, file_hash, head, failed + lineless)
             return
         except trees.TreeUnavailable as gone:
             LOG.debug("No commits for %s of %s: %s", path, project, gone)
@@ -140,4 +145,5 @@ class GitLoop:
         head = answer.get("head")
         head = head if isinstance(head, str) else None
         gitlinks.keep_head(project, head)
-        gitlinks.write(project, file_hash, head, gitlinks.states_of(nodes, answer))
+        states = gitlinks.states_of(nodes, answer)
+        gitlinks.write(project, file_hash, head, states + lineless)
