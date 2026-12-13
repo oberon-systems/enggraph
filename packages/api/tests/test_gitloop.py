@@ -142,20 +142,23 @@ def test_a_busy_agent_or_a_gone_one_leaves_nothing_kept(
     assert not valkey.exists(gitlinks.off_key("alpha"))
 
 
-def test_a_moved_head_is_read_again_for_every_project_of_the_export(
+def test_a_moved_head_goes_stale_for_every_project_of_the_export(
     monkeypatch: pytest.MonkeyPatch, valkey: fakeredis.FakeValkey
 ) -> None:
-    """Heard on the event loop, worked on the loop's thread."""
+    """Heard on the event loop, worked on the loop's thread, read by no git."""
     agent = Agent({"head": SECOND})
     serve(monkeypatch, agent)
     monkeypatch.setattr(trees, "bound_to", lambda *_: ["alpha", "beta"])
     gitlinks.keep_head("alpha", FIRST)
+    gitlinks.keep_head("beta", FIRST)
+    gitlinks.turn_off("beta")
     loop = gitloop.GitLoop()
     loop.heard("agent-1", "shared")
     assert loop.tick()
-    assert agent.asked == [(None, None), (None, None)]
-    assert gitlinks.known_head("alpha") == SECOND
-    assert gitlinks.known_head("beta") == SECOND
+    assert agent.asked == []
+    assert gitlinks.known_head("alpha") is None
+    assert gitlinks.known_head("beta") is None
+    assert not valkey.exists(gitlinks.off_key("beta"))
 
 
 def test_a_start_forgets_every_head_another_process_kept(

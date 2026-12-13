@@ -186,11 +186,9 @@ def ask(client: valkey.Valkey, project: str, paths: set[str], head: bool) -> Non
 
 
 def moved(project: str) -> None:
-    """Forget a project's HEAD, which makes all its rows stale, and owe a read."""
-    pipe = queue.client().pipeline(transaction=False)
-    pipe.delete(head_key(project))
-    pipe.sadd(HEADS_KEY, project)
-    pipe.execute()
+    """Forget a project's HEAD and its turn off; the next lookup reads it again."""
+    # A reconnected agent may be a newer binary, or run on a host given git since.
+    queue.client().delete(head_key(project), off_key(project))
 
 
 def keep_head(project: str, head: str | None) -> None:

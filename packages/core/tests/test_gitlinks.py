@@ -116,13 +116,25 @@ def test_a_database_that_fails_costs_only_the_commits(
     assert gitlinks.commits("alpha", ["a.py"]) == {}
 
 
-def test_a_moved_head_drops_the_one_kept_and_owes_a_read(
+def test_a_moved_head_drops_the_one_kept_and_owes_nothing(
     valkey: fakeredis.FakeValkey,
 ) -> None:
-    """Every row of the project goes stale at once."""
+    """Every row of the project goes stale at once, and git waits for a lookup."""
     gitlinks.keep_head("alpha", FIRST)
     gitlinks.moved("alpha")
     assert gitlinks.known_head("alpha") is None
+    assert not valkey.exists(gitlinks.HEADS_KEY)
+
+
+def test_a_moved_head_turns_a_tree_back_on(
+    monkeypatch: pytest.MonkeyPatch, valkey: fakeredis.FakeValkey
+) -> None:
+    """An agent that reconnects may be one that runs git now."""
+    gitlinks.turn_off("alpha")
+    gitlinks.moved("alpha")
+    monkeypatch.setattr(gitlinks.db, "query", lookup([row("a.py")]))
+    assert gitlinks.commits("alpha", ["a.py"]) == {}
+    assert set(valkey.smembers(gitlinks.files_key("alpha"))) == {"a.py"}
     assert set(valkey.smembers(gitlinks.HEADS_KEY)) == {"alpha"}
 
 

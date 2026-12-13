@@ -204,7 +204,7 @@ A node in an answer carries the newest commit among its lines, read through the
 agent with the `git` on the agent's `PATH`. The agent needs nothing more: no
 config key, no access to a remote. A project outside a git work tree, or a
 host with no `git`, simply answers without commits, and the stack stops asking
-it for an hour.
+it for an hour or until the agent connects again, after an upgrade for one.
 
 Git refuses a repository owned by another user than the one it runs as. The
 nodes of such a project never carry a commit, and the `worker-api` log says
