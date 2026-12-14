@@ -30,6 +30,9 @@ FAILED = "failed"
 UNBORN = "-"
 # A tree whose agent or host cannot run git is not asked again for this long.
 OFF_SECONDS = 3600
+# A repository git refuses, one of dubious ownership, is asked again sooner:
+# trusting it on the host takes effect without a restart.
+REFUSED_SECONDS = 600
 # Past the last line of any file: the agent cuts a range to the file it reads.
 FILE_END = 2**31 - 1
 FILE_TYPE = "file"
@@ -216,10 +219,10 @@ def known_head(project: str) -> str | None:
     return None if head in (None, UNBORN) else str(head)
 
 
-def turn_off(project: str) -> None:
+def turn_off(project: str, seconds: int = OFF_SECONDS) -> None:
     """Stop asking a tree whose agent or host cannot run git, for a while."""
     pipe = queue.client().pipeline(transaction=False)
-    pipe.set(off_key(project), "1", ex=OFF_SECONDS)
+    pipe.set(off_key(project), "1", ex=seconds)
     pipe.delete(files_key(project))
     pipe.srem(PROJECTS_KEY, project)
     pipe.execute()

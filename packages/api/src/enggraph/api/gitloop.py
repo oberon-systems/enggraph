@@ -114,6 +114,8 @@ class GitLoop:
         except trees.TreeRefused as refusal:
             if not self.refused(project, refusal):
                 LOG.info("No HEAD for %s: %s", project, refusal.code)
+                if refusal.code in FILE_CODES:
+                    gitlinks.turn_off(project, gitlinks.REFUSED_SECONDS)
             return
         except trees.TreeUnavailable as gone:
             LOG.debug("No HEAD for %s: %s", project, gone)

@@ -177,6 +177,29 @@ def test_a_busy_agent_or_a_gone_one_leaves_nothing_kept(
     assert not valkey.exists(gitlinks.off_key("alpha"))
 
 
+def test_a_head_git_refuses_turns_the_tree_off_for_a_while(
+    monkeypatch: pytest.MonkeyPatch, valkey: fakeredis.FakeValkey
+) -> None:
+    """A repository of dubious ownership is not asked again with every lookup."""
+    agent = Agent(trees.TreeRefused("git_failed"))
+    serve(monkeypatch, agent)
+    gitlinks.ask(valkey, "alpha", set(), True)
+    gitloop.GitLoop().tick()
+    assert agent.asked == [(None, None)]
+    assert 0 < valkey.ttl(gitlinks.off_key("alpha")) <= gitlinks.REFUSED_SECONDS
+    assert gitlinks.lookup("alpha", ["a.py"]) == gitlinks.NOTHING
+
+
+def test_a_busy_agent_leaves_the_head_to_be_read_again(
+    monkeypatch: pytest.MonkeyPatch, valkey: fakeredis.FakeValkey
+) -> None:
+    """Busy says nothing of the repository."""
+    serve(monkeypatch, Agent(trees.TreeRefused("busy")))
+    gitlinks.ask(valkey, "alpha", set(), True)
+    gitloop.GitLoop().tick()
+    assert not valkey.exists(gitlinks.off_key("alpha"))
+
+
 def test_a_moved_head_goes_stale_for_every_project_of_the_export(
     monkeypatch: pytest.MonkeyPatch, valkey: fakeredis.FakeValkey
 ) -> None:

@@ -221,8 +221,9 @@ Check it as that user from the project's directory:
 git -C /srv/gamma rev-parse HEAD
 ```
 
-It prints a hash rather than `detected dubious ownership`. The stack reads the
-`HEAD` again with the next lookup, with no restart.
+It prints a hash rather than `detected dubious ownership`. The stack stops
+asking such a project for ten minutes, then reads the `HEAD` again with the
+next lookup, with no restart.
 
 ## Unbind a project
 
