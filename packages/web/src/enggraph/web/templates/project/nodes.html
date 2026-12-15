@@ -89,12 +89,17 @@
 
     <h3>Knowledge</h3>
     {% if not known %}
-      <div class="empty">No memory, plan or suggestion is about this node.</div>
+      <div class="empty">No record is about this node.</div>
     {% else %}
       <ul>
         {% for record in known %}
           <li>
-            <a href="{{ record_pages.get(record.record_project, '/memories') }}/{{ component(record.record_id) }}">{{ record.title }}</a>
+            {% set page = record_pages.get(record.record_project) %}
+            {% if page %}
+              <a href="{{ page }}/{{ component(record.record_id) }}">{{ record.title }}</a>
+            {% else %}
+              {{ record.title }}
+            {% endif %}
             <span class="muted">{{ record.type }}{{ ', ' ~ record.status if record.status is not none }}{{ ', via ' ~ record.attached_to if record.attached_to != selected }}</span>
           </li>
         {% endfor %}

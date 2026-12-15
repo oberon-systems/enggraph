@@ -27,7 +27,7 @@
           <li>{{ count(report.record_links) }} links from memories, plans, suggestions and issues to its nodes</li>
         </ul>
         <p class="muted">
-          {{ count(report.plans) }} plans, {{ count(report.suggestions) }} suggestions and {{ count(report.issues) }} issues tagged with this name are kept: the tag is not a foreign key, and all three outlive the codebase they were written about.
+          {{ count(report.plans) }} plans, {{ count(report.suggestions) }} suggestions, {{ count(report.issues) }} issues and {{ count(report.refs) }} external references tagged with this name are kept: the tag is not a foreign key, and all four outlive the codebase they were written about.
         </p>
         <div data-error></div>
         <label>

@@ -52,7 +52,7 @@ indexed_projects() {
 # there, plans survive the drop, and here they only survive in this file.
 report_project() {
     local row root indexed nodes edges hashes embeddings plans manual
-    local memories suggestions issues
+    local memories suggestions issues refs
     row="$(psql_query -v name="$1" <<< "
         SELECT p.root_path,
                coalesce(to_char(p.indexed_at, 'YYYY-MM-DD HH24:MI'), 'never'),
@@ -69,25 +69,27 @@ report_project() {
                   AND g.metadata ->> 'about' = p.name),
                (SELECT count(*) FROM nodes g WHERE g.type = 'issue'
                   AND g.metadata ->> 'about' = p.name),
+               (SELECT count(*) FROM nodes g WHERE g.type = 'ref'
+                  AND g.metadata ->> 'about' = p.name),
                (SELECT count(*) FROM nodes g WHERE g.project = p.name
                   AND g.metadata ->> 'summary_source' = 'manual')
           FROM projects p
          WHERE p.name = :'name'")"
     IFS='|' read -r root indexed nodes edges hashes embeddings plans \
-        memories suggestions issues manual <<< "$row"
+        memories suggestions issues refs manual <<< "$row"
     echo "project \"$1\" ($root, indexed $indexed)"
     echo "  rebuilt by one index run: $nodes nodes, $edges edges," \
         "$hashes file hashes, $embeddings embeddings"
     echo "  not rebuilt, gone for good: $plans plans, $manual manual summaries"
-    # Memories, suggestions and issues about this project live under the built-in
-    # projects that hold them, and a per-project file is one project. Saying
-    # so beats a file that looks complete and is not.
+    # Memories, suggestions, issues and references about this project live under
+    # the built-in projects that hold them, and a per-project file is one
+    # project. Saying so beats a file that looks complete and is not.
     if [ "$memories" != "0" ] || [ "$suggestions" != "0" ] \
-        || [ "$issues" != "0" ]; then
+        || [ "$issues" != "0" ] || [ "$refs" != "0" ]; then
         echo "  about it but not in this file: $memories memories," \
-            "$suggestions suggestions, $issues issues - they live in" \
-            "_memory, _suggestions and _issues, and travel in the" \
-            "whole-database archive"
+            "$suggestions suggestions, $issues issues, $refs external" \
+            "references - they live in _memory, _suggestions, _issues and" \
+            "_refs, and travel in the whole-database archive"
     fi
 }
 

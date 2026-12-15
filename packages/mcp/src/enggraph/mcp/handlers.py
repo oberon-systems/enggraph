@@ -56,6 +56,14 @@ from enggraph.mcp.overview import (
     MAX_OVERVIEW_DEPTH,
     build_overview,
 )
+from enggraph.mcp.refs import (
+    read_names,
+    read_system,
+    read_url,
+    replace_record_names,
+    stored_name,
+    with_names,
+)
 from enggraph.mcp.related import arrange
 from enggraph.mcp.scope import (
     CALLER,
@@ -110,6 +118,7 @@ from enggraph.mcp.tools import (
     ISSUES_PROJECT,
     MEMORY_PROJECT,
     PLANS_PROJECT,
+    REFS_PROJECT,
     SUGGESTIONS_PROJECT,
 )
 from enggraph.mcp.trace import DEFAULT_TRACE_STEPS, MAX_TRACE_STEPS, trace_node
@@ -1527,6 +1536,231 @@ def drop_issue(args: Args, session_project: str | None) -> Result:
     )
 
 
+def save_external_ref(args: Args, session_project: str | None) -> Result:
+    """Write where an outside system holds something, or change part of one."""
+    ref_id = require_string(args, "ref_id")
+    title = read_optional_string(args, "title")
+    raw_system = read_optional_string(args, "system")
+    raw_url = read_optional_string(args, "url")
+    relation = read_optional_string(args, "relation")
+    note = read_cleared(args, "note")
+    system = None if raw_system is None else read_system(raw_system)
+    url = None if raw_url is None else read_url(raw_url)
+    names = read_names(given(args, "names"))
+    explicit, about = read_record_scope(args, session_project)
+
+    if not explicit and about is None:
+        raise ToolError(
+            'Argument "about" is required: this session was opened on /mcp '
+            "without naming a project. Name the project this reference is about, "
+            'or "*" for one true of every project.'
+        )
+    if "/" in ref_id:
+        raise ToolError(
+            'Argument "ref_id" is a slug, not a path: the scope is taken from '
+            '"about" and prefixed automatically.'
+        )
+
+    node_id = scoped_record_id(about, ref_id)
+    refs = parse_node_refs(given(args, "nodes"), about or session_project)
+    if refs is not None:
+        require_nodes(refs)
+    patch: dict[str, Any] = {"checked_at": utc_now()}
+    for key, value in (("system", system), ("url", url), ("relation", relation)):
+        if value is not None:
+            patch[key] = value
+    with db.transaction() as client:
+        client.query(
+            """INSERT INTO projects (name, root_path, type)
+             VALUES ($1, 'refs://agent', 'refs')
+             ON CONFLICT (name) DO NOTHING""",
+            [REFS_PROJECT],
+        )
+        found = client.query(
+            """SELECT 1 FROM nodes
+                WHERE project = $1 AND id = $2 AND type = 'ref'
+                  FOR UPDATE""",
+            [REFS_PROJECT, node_id],
+        )
+        if found:
+            client.query(
+                """UPDATE nodes
+                    SET name = COALESCE($3::text, name),
+                        summary = COALESCE($3::text, summary),
+                        content = CASE WHEN $4::text IS NULL THEN content
+                                       ELSE NULLIF($4, '') END,
+                        metadata = metadata || $5::jsonb
+                  WHERE project = $1 AND id = $2""",
+                [REFS_PROJECT, node_id, title, note, jsjson.dumps(patch)],
+            )
+        else:
+            missing = [
+                key
+                for key, value in (("title", title), ("system", system), ("url", url))
+                if value is None
+            ]
+            if missing:
+                raise ToolError(
+                    f"No reference {node_id} yet, and saving one takes "
+                    f"{', '.join(missing)}"
+                )
+            patch.setdefault("relation", "about")
+            patch["about"] = about
+            client.query(
+                """INSERT INTO nodes (
+                   project, id, name, type, summary, content, metadata
+                 )
+                 VALUES ($1, $2, $3::text, 'ref', $3::text, $4, $5::jsonb)""",
+                [REFS_PROJECT, node_id, title, note or None, jsjson.dumps(patch)],
+            )
+        if refs is not None:
+            replace_record_nodes(client, REFS_PROJECT, node_id, refs)
+        if names is not None:
+            replace_record_names(client, REFS_PROJECT, node_id, names)
+        held = client.query(
+            """SELECT (SELECT count(*) FROM record_names
+                        WHERE record_project = $1 AND record_id = $2) AS names,
+                      (SELECT count(*) FROM record_links
+                        WHERE record_project = $1 AND record_id = $2) AS nodes""",
+            [REFS_PROJECT, node_id],
+        )[0]
+        # Raised inside the transaction, so a reference about nothing is never kept.
+        if int(held["names"]) == 0 and int(held["nodes"]) == 0:
+            raise ToolError(
+                "A reference names at least one node or one name: say what code "
+                "or what metric, host or package the address is about"
+            )
+
+    where = "no project in particular" if about is None else about
+    verb = "updated" if found else "saved"
+    lines = [
+        f"Reference {node_id} {verb} (about {where}): {held['names']} names, "
+        f"{held['nodes']} nodes."
+    ]
+    lines += unknown_scope_note(about, "reference", "read")
+    return text_result("\n".join(lines))
+
+
+def get_external_refs(args: Args, session_project: str | None) -> Result:
+    """List the external references of a scope, narrowed, or read one."""
+    _, scope = read_record_scope(args, session_project)
+    wanted = read_optional_string(args, "ref_id")
+    raw_system = read_optional_string(args, "system")
+    system = None if raw_system is None else raw_system.strip().lower()
+    kind = read_optional_string(args, "kind")
+    raw_name = read_optional_string(args, "name")
+    query = read_optional_string(args, "query")
+    if kind is not None and kind not in FOUND_KINDS:
+        raise ToolError(f"kind must be one of {', '.join(FOUND_KINDS)}")
+    name = None
+    if raw_name is not None:
+        name = stored_name(kind, raw_name) if kind is not None else raw_name.strip()
+
+    about = expand_record_scope(scope)
+    attached = attached_to(
+        REFS_PROJECT, read_node_filter(args, scope or session_project)
+    )
+    exact = record_ids(wanted, about)
+
+    def select(ids: list[str] | None) -> list[db.Row]:
+        return db.query(
+            """SELECT id, name AS title,
+                      metadata ->> 'system' AS system,
+                      metadata ->> 'url' AS url,
+                      metadata ->> 'relation' AS relation,
+                      content AS note,
+                      metadata ->> 'about' AS about,
+                      metadata ->> 'checked_at' AS checked_at
+                 FROM nodes AS n
+                WHERE project = $1
+                  AND type = 'ref'
+                  AND ($2::text[] IS NULL OR id = ANY ($2))
+                  AND ($3::text[] IS NULL
+                       OR metadata ->> 'about' = ANY ($3)
+                       OR metadata ->> 'about' IS NULL)
+                  AND ($4::text IS NULL OR metadata ->> 'system' = $4)
+                  AND ($5::text IS NULL AND $6::text IS NULL
+                       OR EXISTS (
+                            SELECT 1 FROM record_names AS r
+                             WHERE r.record_project = n.project
+                               AND r.record_id = n.id
+                               AND ($5::text IS NULL OR r.kind = $5)
+                               AND ($6::text IS NULL OR lower(r.name) = lower($6))
+                          ))
+                  AND ($7::text IS NULL
+                       OR name ILIKE $7 OR content ILIKE $7
+                       OR metadata ->> 'url' ILIKE $7)
+                ORDER BY (metadata ->> 'about' IS NULL), id
+                LIMIT $8""",
+            [
+                REFS_PROJECT,
+                ids,
+                about,
+                system,
+                kind,
+                name,
+                None if query is None else f"%{query}%",
+                read_limit(args),
+            ],
+        )
+
+    rows = select(narrow_ids(exact, attached))
+    if wanted is not None and not rows:
+        found = db.query(
+            """SELECT id FROM nodes
+                WHERE project = $1
+                  AND type = 'ref'
+                  AND ($2::text[] IS NULL
+                       OR metadata ->> 'about' = ANY ($2)
+                       OR metadata ->> 'about' IS NULL)
+                  AND (id = ANY ($3)
+                       OR right(id, length($4) + 1) = '-' || $4
+                       OR strpos(lower(name), lower($4)) > 0)
+                ORDER BY id
+                LIMIT $5""",
+            [REFS_PROJECT, about, exact, wanted, ALIASES_SHOWN + 1],
+        )
+        picked = resolve_alias(
+            "reference",
+            wanted,
+            exact or [],
+            [row["id"] for row in found],
+            "get_external_refs without ref_id lists them.",
+        )
+        if not isinstance(picked, str):
+            return picked
+        rows = resolved(select(narrow_ids([picked], attached)), wanted)
+    rows = with_names(REFS_PROJECT, rows)
+    if wanted is None:
+        return json_result(
+            [{key: one for key, one in row.items() if key != "note"} for row in rows]
+        )
+    return json_result(with_nodes(REFS_PROJECT, rows))
+
+
+def drop_external_ref(args: Args, session_project: str | None) -> Result:
+    """Delete an external reference, its links to code and its names."""
+    return drop_record(
+        args,
+        session_project,
+        "ref_id",
+        "reference",
+        REFS_PROJECT,
+        """WITH gone AS (
+             DELETE FROM nodes
+              WHERE project = $1 AND id = $2 AND type = 'ref'
+          RETURNING project, id, name
+           ), links AS (
+             DELETE FROM record_links AS r USING gone
+              WHERE r.record_project = gone.project AND r.record_id = gone.id
+           ), names AS (
+             DELETE FROM record_names AS r USING gone
+              WHERE r.record_project = gone.project AND r.record_id = gone.id
+           )
+           SELECT name FROM gone""",
+    )
+
+
 CALLING_HOST: ContextVar[str | None] = ContextVar("enggraph_host", default=None)
 
 
@@ -2315,6 +2549,9 @@ EARLY: dict[str, Handler] = {
     "save_issue": save_issue,
     "get_issues": get_issues,
     "drop_issue": drop_issue,
+    "save_external_ref": save_external_ref,
+    "get_external_refs": get_external_refs,
+    "drop_external_ref": drop_external_ref,
     "describe_project": describe_project_tool,
     "search_code_nodes": search_code_nodes,
     "search_code": search_code,

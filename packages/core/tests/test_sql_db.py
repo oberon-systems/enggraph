@@ -460,6 +460,37 @@ def test_a_record_follows_a_rename_and_outlives_a_drop(cursor: Cursor) -> None:
     assert cursor.fetchone() == (beta,)
 
 
+def test_a_reference_takes_its_names_along_a_rename(cursor: Cursor) -> None:
+    """The names of a reference are keyed by its id, which a rename re-scopes."""
+    alpha, beta = (f"{name}-{uuid.uuid4().hex[:8]}" for name in ("alpha", "beta"))
+    storage.ensure_project(cursor, alpha, f"/srv/{alpha}")
+    cursor.execute(
+        "INSERT INTO projects (name, root_path, type)"
+        " VALUES ('_refs', 'refs://agent', 'refs') ON CONFLICT (name) DO NOTHING;"
+    )
+    cursor.execute(
+        "INSERT INTO nodes (project, id, name, type, metadata)"
+        " VALUES ('_refs', %s, 'panel', 'ref', jsonb_build_object('about', %s::text));",
+        (f"{alpha}/panel", alpha),
+    )
+    cursor.execute(
+        "INSERT INTO record_names (record_project, record_id, kind, name)"
+        " VALUES ('_refs', %s, 'metric', 'alpha_requests_total');",
+        (f"{alpha}/panel",),
+    )
+
+    renamed = storage.rename_project(cursor, alpha, beta)
+    storage.drop_project(cursor, beta)
+
+    assert renamed["refs"] == 1
+    cursor.execute(
+        "SELECT record_id FROM record_names WHERE record_project = '_refs'"
+        " AND record_id IN (%s, %s);",
+        (f"{alpha}/panel", f"{beta}/panel"),
+    )
+    assert cursor.fetchall() == [(f"{beta}/panel",)]
+
+
 def test_a_chunk_for_a_node_that_is_gone_is_refused(cursor: Cursor) -> None:
     """What the key refused, the writer refuses: no chunk outlives its node."""
     project = f"alpha-{uuid.uuid4().hex[:8]}"

@@ -20,6 +20,7 @@ from enggraph.mcp.tools import (
     ISSUES_PROJECT,
     MEMORY_PROJECT,
     PLANS_PROJECT,
+    REFS_PROJECT,
     SUGGESTIONS_PROJECT,
 )
 
@@ -38,9 +39,17 @@ WRITE_TOOLS = ("clear_file_hash", "set_file_hash")
 PROJECT_KEYS = ("project", "about", "node_project")
 # Calls that answer about every project whatever they are given.
 EVERY_PROJECT_TOOLS = ("list_projects",)
-# Tools on memories, suggestions and issues, whose scope argument is `about`.
-RECORD_TOOL_ENDINGS = ("_memory", "_suggestion", "_suggestions", "_issue", "_issues")
-RECORD_ID_KEYS = ("memory_id", "suggestion_id", "issue_id")
+# Tools on memories, suggestions, issues and references, scoped by `about`.
+RECORD_TOOL_ENDINGS = (
+    "_memory",
+    "_suggestion",
+    "_suggestions",
+    "_issue",
+    "_issues",
+    "_external_ref",
+    "_external_refs",
+)
+RECORD_ID_KEYS = ("memory_id", "suggestion_id", "issue_id", "ref_id")
 LINK_TOOLS = ("save_project_link", "drop_project_link")
 # Where the scope of a record named by its id alone is stored.
 STORED_ABOUT = {
@@ -408,6 +417,10 @@ DROP_REPORT = """
            WHERE g.type = 'issue'
              AND (g.project = p.name
                   OR g.metadata ->> 'about' = p.name)) AS issues,
+         (SELECT count(*) FROM nodes AS g
+           WHERE g.type = 'ref'
+             AND (g.project = p.name
+                  OR g.metadata ->> 'about' = p.name)) AS refs,
          (SELECT count(*) FROM edges AS e
            WHERE e.project = p.name) AS edges,
          (SELECT count(*) FROM indexed_files AS f
@@ -441,7 +454,7 @@ def describe_drop(project: str, row: db.Row, dropped: bool) -> str:
         else f"indexed {jsjson.instant(row['indexed_at'])}"
     )
     # Nothing rebuilds a built-in project: there is no tree behind one.
-    builtin = row["type"] in ("memory", "suggestions", "issues")
+    builtin = row["type"] in ("memory", "suggestions", "issues", "refs")
     derived = (
         []
         if builtin
@@ -475,6 +488,8 @@ def describe_drop(project: str, row: db.Row, dropped: bool) -> str:
         )
     if row["issues"] != "0":
         kept.append(f"{row['issues']} issues about it, in {ISSUES_PROJECT}")
+    if row["refs"] != "0":
+        kept.append(f"{row['refs']} external references about it, in {REFS_PROJECT}")
     head = "dropped" if dropped else "project"
     lines = [
         f'{head} "{project}" ({row["root_path"]}, {when})',

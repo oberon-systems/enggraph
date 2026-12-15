@@ -77,6 +77,10 @@ DROP_REPORT = """
              AND (g.project = p.name
                   OR g.metadata ->> 'about' = p.name)) AS issues,
          (SELECT count(*) FROM nodes AS g
+           WHERE g.type = 'ref'
+             AND (g.project = p.name
+                  OR g.metadata ->> 'about' = p.name)) AS refs,
+         (SELECT count(*) FROM nodes AS g
            WHERE g.project = p.name
              AND g.metadata ->> 'summary_source' = 'manual') AS summaries,
          (SELECT count(*) FROM declared_links AS r

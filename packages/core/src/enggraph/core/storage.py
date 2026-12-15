@@ -44,8 +44,20 @@ MEMORY_PROJECT = "_memory"
 PLANS_PROJECT = "_plans"
 SUGGESTIONS_PROJECT = "_suggestions"
 ISSUES_PROJECT = "_issues"
-RECORD_PROJECTS = (MEMORY_PROJECT, PLANS_PROJECT, SUGGESTIONS_PROJECT, ISSUES_PROJECT)
-SCOPED_RECORD_PROJECTS = (MEMORY_PROJECT, SUGGESTIONS_PROJECT, ISSUES_PROJECT)
+REFS_PROJECT = "_refs"
+RECORD_PROJECTS = (
+    MEMORY_PROJECT,
+    PLANS_PROJECT,
+    SUGGESTIONS_PROJECT,
+    ISSUES_PROJECT,
+    REFS_PROJECT,
+)
+SCOPED_RECORD_PROJECTS = (
+    MEMORY_PROJECT,
+    SUGGESTIONS_PROJECT,
+    ISSUES_PROJECT,
+    REFS_PROJECT,
+)
 
 # Every column naming a project. No table holds a key, so a drop and a rename
 # walk this list; tests/test_sql_db.py fails when a table is missing from it.
@@ -370,6 +382,7 @@ def count_records(records: list[tuple[str, str]]) -> dict[str, int]:
         "plans": sum(1 for holder, _ in records if holder == PLANS_PROJECT),
         "suggestions": sum(1 for holder, _ in records if holder == SUGGESTIONS_PROJECT),
         "issues": sum(1 for holder, _ in records if holder == ISSUES_PROJECT),
+        "refs": sum(1 for holder, _ in records if holder == REFS_PROJECT),
     }
 
 
@@ -474,6 +487,17 @@ def rename_project(cursor: Cursor, project: str, wanted: str) -> dict[str, objec
     cursor.execute(
         """
         UPDATE record_links AS r
+           SET record_id = %s || substring(r.record_id
+                                           from position('/' in r.record_id) + 1)
+          FROM nodes AS n
+         WHERE n.project = r.record_project AND n.id = r.record_id
+           AND n.project = ANY(%s) AND n.metadata ->> 'about' = %s;
+        """,
+        (f"{new_name}/", list(SCOPED_RECORD_PROJECTS), project),
+    )
+    cursor.execute(
+        """
+        UPDATE record_names AS r
            SET record_id = %s || substring(r.record_id
                                            from position('/' in r.record_id) + 1)
           FROM nodes AS n

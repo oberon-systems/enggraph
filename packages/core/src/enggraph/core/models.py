@@ -306,6 +306,17 @@ class RecordLink(SQLModel, table=True):
     created_at: datetime | None = Field(default=None, sa_type=STAMP)
 
 
+class RecordName(SQLModel, table=True):
+    """A name of an outside thing, a metric or a host, that a record is about."""
+
+    __tablename__ = "record_names"
+
+    record_project: str = Field(primary_key=True, max_length=64)
+    record_id: str = Field(primary_key=True, max_length=255)
+    kind: str = Field(primary_key=True, max_length=32)
+    name: str = Field(primary_key=True, max_length=1024)
+
+
 class Prompt(SQLModel, table=True):
     """The execution prompt of one plan, named by that plan's id."""
 

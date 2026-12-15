@@ -35,6 +35,7 @@ KNOWN_PROJECT_TYPES = frozenset(
         "plans",
         "suggestions",
         "issues",
+        "refs",
         "settings",
     }
 )
@@ -47,11 +48,11 @@ ORGANIZATION_PROJECT_TYPE = "organization"
 # records written through the MCP tools, so an index run would prune every
 # one of them rather than refresh anything.
 BUILTIN_PROJECT_TYPES = frozenset(
-    {"memory", "plans", "suggestions", "issues", "settings"}
+    {"memory", "plans", "suggestions", "issues", "refs", "settings"}
 )
 # Reserved for built-in projects the indexer never writes: `_memory`,
-# `_plans`, `_suggestions`, `_issues` and `_settings` today, `_common` when shared
-# records land.
+# `_plans`, `_suggestions`, `_issues`, `_refs` and `_settings` today, `_common`
+# when shared records land.
 BUILTIN_NAME_PREFIX = "_"
 # The built-in project holding the global selection defaults, as the row
 # ('_settings', ''). Every project falls back to it.

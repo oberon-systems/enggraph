@@ -25,6 +25,7 @@ RECORD_PROJECTS = {
     "plan": "_plans",
     "suggestion": "_suggestions",
     "issue": "_issues",
+    "ref": "_refs",
 }
 GROUPS = ("kind", "lever", "about", "directory")
 ROOT_ID = "./"

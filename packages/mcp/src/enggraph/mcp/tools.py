@@ -1,6 +1,6 @@
 """The tool list: every tool, its description and the arguments it takes.
 
-The list is data in `tools.json`. Seven descriptions depend on the project a
+The list is data in `tools.json`. Eight descriptions depend on the project a
 session was opened on and are written here.
 """
 
@@ -14,6 +14,7 @@ from typing import Any
 MEMORY_PROJECT = "_memory"
 SUGGESTIONS_PROJECT = "_suggestions"
 ISSUES_PROJECT = "_issues"
+REFS_PROJECT = "_refs"
 PLANS_PROJECT = "_plans"
 # A record about no repository in particular needs a segment of its own in
 # its node id, and "*" is not one.
@@ -141,6 +142,8 @@ def list_tools(
         "suggestionScope": record_scope_description(session_project, "suggestion")
         + record_note,
         "issueScope": record_scope_description(session_project, "issue") + record_note,
+        "refScope": record_scope_description(session_project, "reference")
+        + record_note,
         "searchScope": search_scope_description(session_project),
     }
     return _filled(template(), pieces)

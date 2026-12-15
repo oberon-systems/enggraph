@@ -35,6 +35,7 @@ LINK_KINDS = [
     "tfmodule",
     "package",
     "bucket",
+    "metric",
 ]
 LINK_DIRECTIONS = ["both", "outgoing", "incoming"]
 NETWORK_KIND = "network"
@@ -72,7 +73,7 @@ def normalize_name(kind: str, raw: str) -> str:
         name = re.sub(r"\.+\Z", "", name).lower()
     elif kind == "tfmodule":
         name = module_source(name)
-    elif kind == "bucket":
+    elif kind in ("bucket", "metric"):
         name = name.lower()
     elif kind == "package" and "%" in name:
         return ""

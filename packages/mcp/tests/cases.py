@@ -108,6 +108,19 @@ CASES = [
     ),
     Case("get_issues", fixed()),
     Case("drop_issue", fixed(issue_id=SCRATCH)),
+    Case(
+        "save_external_ref",
+        fixed(
+            ref_id=SCRATCH,
+            title="e2e",
+            system="grafana",
+            url="https://grafana.example.com/d/alpha",
+            names=[{"kind": "metric", "name": "alpha_requests_total"}],
+            nodes=[FILE],
+        ),
+    ),
+    Case("get_external_refs", fixed(ref_id=SCRATCH)),
+    Case("drop_external_ref", fixed(ref_id=SCRATCH)),
     Case("get_file_hash", fixed(rel_path=HASHED), keep="hash"),
     Case("clear_file_hash", fixed(rel_path=HASHED)),
     Case(
@@ -172,6 +185,17 @@ EXTRA = [
     Case("drop_issue", fixed(issue_id="no-such-issue")),
     Case("save_issue", fixed(issue_id="no-such-issue", title="t")),
     Case("save_issue", fixed(issue_id=SCRATCH, title="t", detail="t", kind="chore")),
+    Case("drop_external_ref", fixed(ref_id="no-such-ref")),
+    Case(
+        "save_external_ref",
+        fixed(
+            ref_id=SCRATCH,
+            title="t",
+            system="grafana",
+            url="https://grafana.example.com/d/alpha?api_key=x",
+            nodes=[FILE],
+        ),
+    ),
     Case("drop_project_link", fixed(target_project=LINKED, relation="no_such")),
     Case("drop_project_export", fixed(kind="image", name="no-such-image")),
     Case("save_project_export", fixed(kind="nonsense", name="x")),

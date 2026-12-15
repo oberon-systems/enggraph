@@ -47,7 +47,7 @@ VENDOR_DIRS = {
 }
 TEST_WORDS = {"test", "tests", "spec", "specs"}
 PROSE_TYPES = {"heading", "image"}
-PROSE_PROJECTS = {"docs", "memory", "suggestions", "issues"}
+PROSE_PROJECTS = {"docs", "memory", "suggestions", "issues", "refs"}
 STOPWORDS = {
     "and",
     "are",

@@ -84,7 +84,7 @@ def test_every_listed_tool_has_a_handler_and_no_handler_is_unlisted() -> None:
         *handlers.SKILL_TOOLS,
     }
     assert listed == handled
-    assert len(listed) == 52
+    assert len(listed) == 55
 
 
 def clique(size: int) -> list[dict[str, str]]:

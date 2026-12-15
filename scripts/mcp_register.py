@@ -57,6 +57,7 @@ READ_TOOLS = (
     "find_tests",
     "get_code_graph_neighbors",
     "get_context",
+    "get_external_refs",
     "get_file_hash",
     "get_issues",
     "get_memory",

@@ -58,7 +58,16 @@ ASK_GROUPS: list[tuple[str, list[str]]] = [
             "list_indexed_files",
         ],
     ),
-    ("Records", ["get_plans", "get_memory", "get_suggestions", "get_issues"]),
+    (
+        "Records",
+        [
+            "get_plans",
+            "get_memory",
+            "get_suggestions",
+            "get_issues",
+            "get_external_refs",
+        ],
+    ),
 ]
 OFFERED = {name for _, names in ASK_GROUPS for name in names}
 

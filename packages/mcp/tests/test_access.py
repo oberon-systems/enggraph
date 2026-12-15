@@ -327,6 +327,8 @@ def test_a_full_record_id_is_weighed_by_its_scope_part(stored: None) -> None:
         ("drop_suggestion", "suggestion_id"),
         ("drop_issue", "issue_id"),
         ("get_issues", "issue_id"),
+        ("drop_external_ref", "ref_id"),
+        ("get_external_refs", "ref_id"),
     ):
         with pytest.raises(ToolError, match="may not read epsilon"):
             scope.check_access(token, name, {key: "epsilon/slug"}, "beta")

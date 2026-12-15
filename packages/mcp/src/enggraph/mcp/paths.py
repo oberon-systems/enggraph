@@ -29,7 +29,7 @@ CLASS = re.compile(r"\[([!^]?)(\]?[^\]]*)\]")
 # $1 is a project or an organization, $2 a type of projects.
 SCOPE = """SELECT p.name FROM projects AS p
             WHERE p.type NOT IN ('organization', 'memory', 'suggestions',
-                                 'issues', 'plans')
+                                 'issues', 'refs', 'plans')
               AND ($1::text IS NULL
                    OR p.name = $1
                    OR EXISTS (
