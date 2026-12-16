@@ -76,10 +76,12 @@ Core tables:
   row is opened at start rather than queued, so a run interrupted by a restart
   is closed as failed when the worker API comes back up. What stops a second
   run of a project is a lock in Valkey, not the table
-  Plans, memories, suggestions and issues have no table of their own: they
-  are `nodes` rows under the built-in projects `_plans`, `_memory`,
-  `_suggestions` and `_issues`, created by a migration rather than by an index
-  run. That is why they are searchable like any other node, and why a
+  Plans, memories, suggestions, issues and external references have no table
+  of their own: they are `nodes` rows under the built-in projects `_plans`,
+  `_memory`, `_suggestions`, `_issues` and `_refs`, created by a migration
+  rather than by an index run. The names a reference covers are rows of
+  `record_names`, keyed like `record_links`, so `find_linked_name` joins on
+  them. That is why they are searchable like any other node, and why a
   suggestion's status and hit count, an issue's kind, status and commit - or a
   plan's status and the project it is about - live in the node's `metadata`
   rather than in columns.

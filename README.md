@@ -62,7 +62,8 @@ sources.
 
 - **postgres** stores the graphs (`nodes`, `edges`) and the vector
   embeddings (`chunks`) that `search_code` searches by meaning with.
-  Plans, memories, suggestions and issues are nodes of built-in projects rather than
+  Plans, memories, suggestions, issues and external references are nodes of
+  built-in projects rather than
   tables of their own. Everything derived from a tree is scoped to a row of
   `projects`, and `nodes` is keyed on `(project, id)`, since `README.md`
   is a node id in every codebase there is. Plans are the exception: they are written by an agent and rebuilt
@@ -633,7 +634,7 @@ make db help
 | `impact_analysis`          | `symbol` or a file path, optional `project`, `file_path`, `depth`                                                              | What a change could reach: direct, indirect, tests, public API, configuration                                              |
 | `get_project_links`        | optional `project`, `direction`, `depth`, `relation`, `node_id`                                                                | Which projects use which and by what, what one provides, and the names left unlinked                                       |
 | `trace`                    | `node_id`, optional `project`, `max_steps`                                                                                     | Follows a node across projects: what provides it, who takes it, what applies them there, what they deploy to               |
-| `find_linked_name`         | `name`, optional `kind`, `project`, `project_type`                                                                             | Who defines and who uses a host, image or package, by any spelling of its name                                             |
+| `find_linked_name`         | `name`, optional `kind`, `project`, `project_type`                                                                             | Who defines and who uses a host, image or package, by any spelling of its name, and the references to it                   |
 | `save_project_link`        | `target_project`, `relation`, optional `project`, `source_id`, `target_id`, `note`                                             | Declares a relation between two projects that no manifest states                                                           |
 | `drop_project_link`        | `target_project`, `relation`, optional `project`, `source_id`, `target_id`                                                     | Removes a relation declared with `save_project_link`                                                                       |
 | `save_project_export`      | `kind`, `name`, optional `project`, `node_id`                                                                                  | Says a project provides a name no file of it states, such as an image CI builds                                            |
@@ -661,6 +662,9 @@ make db help
 | `save_issue`               | `issue_id`, optional `about`, `title`, `detail`, `kind`, `summary`, `status`, `commit`, `plan_id`, `resolution`, `nodes`       | Opens an issue in `_issues`, or changes only what is given; closing names the commit or the plan                           |
 | `get_issues`               | optional `issue_id`, `about`, `status`, `kind`, `severity`, `priority`, `plan_id`, `query`, `node_id`, `node_project`, `limit` | Open issues of one scope plus the global ones, newest first; one read by `issue_id` comes with its nodes, plan and prompts |
 | `drop_issue`               | `issue_id`, optional `about`                                                                                                   | Deletes one issue written by mistake; one that will not be done is declined instead                                        |
+| `save_external_ref`        | `ref_id`, optional `about`, `title`, `system`, `url`, `relation`, `names`, `nodes`, `note`                                     | Writes a pointer in `_refs` to where an outside system holds a node or a name; a url with a credential is refused          |
+| `get_external_refs`        | optional `ref_id`, `about`, `system`, `kind`, `name`, `node_id`, `node_project`, `query`, `limit`                              | References of one scope plus the global ones, with their names; one read by `ref_id` adds its note and nodes               |
+| `drop_external_ref`        | `ref_id`, optional `about`                                                                                                     | Deletes one reference whose target is gone or that was written by mistake                                                  |
 | `list_indexed_files`       | optional `project`                                                                                                             | The files tracked in `indexed_files`, which is the parser half of the tree                                                 |
 | `get_file_hash`            | `file_path`, optional `project`                                                                                                | The stored content hash of one file, or nothing when never indexed                                                         |
 | `set_file_hash`            | `file_path`, `hash`, optional `project`                                                                                        | Writes a file's hash, marking it indexed                                                                                   |
@@ -737,6 +741,17 @@ name the git commit that fixed it, the plan that carried it out with that
 plan's prompts, or both, and the dashboard shows them on the `issues` tab of
 every project.
 
+### External references
+
+The graph says where to look, never what is there. `save_external_ref`,
+`get_external_refs` and `drop_external_ref` keep pointers in `_refs`: the
+Grafana panel showing a metric the code writes, the inventory page of a host,
+a library's upstream repository, each with a system, a url and the names and
+nodes it is about. Agents write them through MCP and follow them with the
+outside system's own MCP server; the stack holds no connector and no token.
+A reference comes back under `knowledge` for the nodes it names or whose
+names it covers, and in `find_linked_name` for the name.
+
 ## Web interface
 
 `make up` serves a dashboard at <http://localhost:3000>: an Ask page that
@@ -773,9 +788,9 @@ before anything else touches the database. Core tables:
 search narrows on - `org_members`, which says which organization holds
 which project, plus `nodes`, `edges` and `chunks`. No table holds a
 foreign key: the code deletes and re-keys the rows a project owns itself.
-Plans, memories, suggestions and issues are `nodes` rows under the built-in
-projects `_plans`, `_memory`, `_suggestions` and `_issues`, which no tree is indexed
-into, so they survive a project drop and `make clean`. Full internals,
+Plans, memories, suggestions, issues and external references are `nodes` rows
+under the built-in projects `_plans`, `_memory`, `_suggestions`, `_issues` and
+`_refs`, which no tree is indexed into, so they survive a project drop and `make clean`. Full internals,
 including how
 `make db <target>` drives Alembic and what a restore needs:
 [nuances](https://oberon-systems.github.io/enggraph/nuances.html).

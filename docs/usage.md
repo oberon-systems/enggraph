@@ -51,7 +51,7 @@ problem from the stack being down.
 | `impact_analysis`          | `symbol` or a file path, optional `project`, `file_path`, `depth`                                                              | What a change could reach: direct, indirect, tests, public API, configuration                                              |
 | `get_project_links`        | optional `project`, `direction`, `depth`, `relation`, `node_id`                                                                | Which projects use which and by what, what one provides, and the names left unlinked                                       |
 | `trace`                    | `node_id`, optional `project`, `max_steps`                                                                                     | Follows a node across projects: what provides it, who takes it, what applies them there, what they deploy to               |
-| `find_linked_name`         | `name`, optional `kind`, `project`, `project_type`                                                                             | Who defines and who uses a host, image or package, by any spelling of its name                                             |
+| `find_linked_name`         | `name`, optional `kind`, `project`, `project_type`                                                                             | Who defines and who uses a host, image or package, by any spelling of its name, and the references to it                   |
 | `save_project_link`        | `target_project`, `relation`, optional `project`, `source_id`, `target_id`, `note`                                             | Declares a relation between two projects that no manifest states                                                           |
 | `drop_project_link`        | `target_project`, `relation`, optional `project`, `source_id`, `target_id`                                                     | Removes a relation declared with `save_project_link`                                                                       |
 | `save_project_export`      | `kind`, `name`, optional `project`, `node_id`                                                                                  | Says a project provides a name no file of it states, such as an image CI builds                                            |
@@ -80,6 +80,9 @@ problem from the stack being down.
 | `save_issue`               | `issue_id`, optional `about`, `title`, `detail`, `kind`, `summary`, `status`, `commit`, `plan_id`, `resolution`, `nodes`       | Opens an issue in `_issues`, or changes only what is given; closing names the commit or the plan                           |
 | `get_issues`               | optional `issue_id`, `about`, `status`, `kind`, `severity`, `priority`, `plan_id`, `query`, `node_id`, `node_project`, `limit` | Open issues of one scope plus the global ones, newest first; one read by `issue_id` comes with its nodes, plan and prompts |
 | `drop_issue`               | `issue_id`, optional `about`                                                                                                   | Deletes one issue written by mistake; one that will not be done is declined instead                                        |
+| `save_external_ref`        | `ref_id`, optional `about`, `title`, `system`, `url`, `relation`, `names`, `nodes`, `note`                                     | Writes a pointer in `_refs` to where an outside system holds a node or a name; a url with a credential is refused          |
+| `get_external_refs`        | optional `ref_id`, `about`, `system`, `kind`, `name`, `node_id`, `node_project`, `query`, `limit`                              | References of one scope plus the global ones, with their names; one read by `ref_id` adds its note and nodes               |
+| `drop_external_ref`        | `ref_id`, optional `about`                                                                                                     | Deletes one reference whose target is gone or that was written by mistake                                                  |
 | `list_indexed_files`       | optional `project`                                                                                                             | The files tracked in `indexed_files`, which is the parser half of the tree                                                 |
 | `get_file_hash`            | `file_path`, optional `project`                                                                                                | The stored hash of one file, or nothing when it was never indexed                                                          |
 | `set_file_hash`            | `file_path`, `hash`, optional `project`                                                                                        | Writes a file's hash, marking it indexed                                                                                   |
@@ -787,6 +790,8 @@ taking it, whatever the case and separators: `web_01_example_com`,
 `web-01.example.com`, and an image is found by its last path segment too.
 Both sides empty means no indexed project defines or uses the name in a form
 the indexer reads; it may still be mentioned in text.
+The external references naming it come under `references`, present only when
+there are any: see [External references](#external-references).
 
 ## One project, one tree
 
@@ -936,6 +941,59 @@ kind, status and what settled them, and opens new ones. An issue's page edits
 it, closes it with a commit, a plan and a resolution, and lists the code it
 is about.
 
+## External references
+
+A reference is a pointer to where an outside system holds what is known about
+code or a name: a Grafana panel showing a metric the code writes, the
+inventory page with a host's facts, a page of an internal knowledge base, a
+library's upstream repository. The stack stores the address and never reads
+it; the agent follows it with that system's own MCP server. References are
+written by agents through MCP, not by the indexer, into `_refs`, a built-in
+project of type `refs`, under `<about>/<slug>`:
+
+```text
+save_external_ref(ref_id: "requests-panel", about: "alpha",
+                  title: "Request rate of the API", system: "grafana",
+                  url: "https://grafana.example.com/d/alpha/api",
+                  relation: "shown_in",
+                  names: [{kind: "metric", name: "alpha_requests_total"}],
+                  nodes: ["src/metrics.py"])
+get_external_refs(kind: "metric", name: "alpha_requests_total")
+find_linked_name(name: "alpha_requests_total", kind: "metric")
+```
+
+Saving a new reference takes `title`, `system` and `url`; on an existing one
+only the arguments given change, and every save moves `checked_at`. The rules
+the tool checks:
+
+- `url` - http or https with a host, at most 2048 characters. User info, or
+  a query or fragment parameter whose name holds `token`, `key`, `secret`,
+  `password`, `passwd`, `auth` or `sig`, is refused with the reason.
+- `system` - one lower-case word, free text: `grafana`, `foreman`, `rag`,
+  `github`, `docs`.
+- `relation` - a free verb, `about` by default: `shown_in`, `facts_at`,
+  `documented_at`, `upstream`, `alerts_in`.
+- `names` - at most 20 `{kind, name}` pairs, each kind one that
+  `find_linked_name` takes, `metric` included, normalized as the indexer
+  normalizes that kind.
+- At least one of `names` and `nodes`: a reference about nothing is refused.
+
+The name is the stable key and the nodes are the hint. A reference comes back
+three ways: under `knowledge` for a node it names or a directory above it;
+under `knowledge` for a node that itself provides or takes one of its names,
+ten at most and marked with `through`; and in `find_linked_name`, whose answer
+gains `references` for a name matched as loosely as its providers and
+takers, and for an address by the network around or inside it. A lock-file
+pin of a package thus shows the reference to its upstream, though nobody
+named the pin. `find_linked_name` leaves the key out when no reference
+matches.
+
+A node that writes a metric but has no reference yet is said with
+`save_project_export(kind: "metric", name: ..., node_id: ...)`.
+`drop_external_ref` deletes a reference whose target is gone or that was
+written by mistake, with its names and links. References follow a project
+rename and survive its drop, as issues do.
+
 ## Plans
 
 A plan is not derived from a tree, so it is not owned by a project: every
@@ -1012,8 +1070,10 @@ what its members hold as well.
 
 ## Records about code
 
-A memory, a plan, a suggestion or an issue can name the code it is about.
-`nodes` on `save_memory`, `save_plan`, `save_suggestion` and `save_issue`
+A memory, a plan, a suggestion, an issue or an external reference can name
+the code it is about.
+`nodes` on `save_memory`, `save_plan`, `save_suggestion`, `save_issue` and
+`save_external_ref`
 takes node ids in the project
 the record is about, or `{ project, node_id }` for another one; each must
 exist, a list given replaces the one stored, and a list left out keeps it:
