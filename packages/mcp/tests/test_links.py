@@ -181,13 +181,24 @@ def test_knowledge_is_held_to_the_projects_the_caller_may_read(
     """A record about another project attached to a node of this one stays out."""
     knowledge.knowledge_for([{"project": "alpha", "node_id": "src/app.py"}])
     sql, params = next(one for one in held_to_alpha if "record_links" in one[0])
-    assert params[-1] == ["alpha"]
-    assert "n.metadata ->> 'about' = ANY ($5::text[])" in sql
+    assert params[4] == ["alpha"]
+    assert sql.count("n.metadata ->> 'about' = ANY ($5::text[])") == 2
     held_to_alpha.clear()
     everything = caller.CALLER.set(authn.Principal("mcp", "token:b", "reader"))
     knowledge.knowledge_for([{"project": "alpha", "node_id": "src/app.py"}])
     caller.CALLER.reset(everything)
-    assert held_to_alpha[-1][1][-1] is None
+    assert held_to_alpha[-1][1][4] is None
+
+
+def test_references_to_a_name_are_held_and_absent_when_there_are_none(
+    held_to_alpha: list[tuple[str, list[Any]]],
+) -> None:
+    """An answer naming no reference keeps the two keys it always had."""
+    found = links.find_name("Alpha_Requests_Total", None, None, "metric")
+    assert set(found) == {"provides", "takes"}
+    sql, params = next(one for one in held_to_alpha if "record_names" in one[0])
+    assert params[:4] == ["alpharequeststotal", None, "metric", ["alpha"]]
+    assert "n.metadata ->> 'about' = ANY ($4::text[])" in sql
 
 
 def test_links_around_a_hit_are_held_to_the_projects_the_caller_may_read(

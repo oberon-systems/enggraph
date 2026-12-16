@@ -6,6 +6,7 @@ Everything is written in a transaction that is rolled back.
 
 from __future__ import annotations
 
+import json
 import os
 import uuid
 from collections.abc import Iterator
@@ -16,7 +17,7 @@ import pytest
 from psycopg2.extras import execute_values
 
 from enggraph.core import db
-from enggraph.mcp import links
+from enggraph.mcp import knowledge, links
 
 DATABASE_URL = os.environ.get("EVAL_DATABASE_URL")
 
@@ -62,6 +63,24 @@ NETWORKS = [
     (BETA, "198.51.100.128/25", "data/node.yaml", "mentions"),
     (DELTA, "198.51.100.128/25", "vendor/net.yaml", "declares"),
     (GAMMA, "203.0.0.0/8", "acl.yaml", "lists"),
+]
+REFS = "_refs"
+PANEL, PINNED, UPSTREAM, ELSEWHERE, RANGE = (
+    f"{about}/{slug}-{SUFFIX}"
+    for about, slug in (
+        (ALPHA, "panel"),
+        (ALPHA, "pinned"),
+        ("_global", "upstream"),
+        (DELTA, "panel"),
+        ("_global", "range"),
+    )
+)
+REF_ROWS = [
+    (PANEL, ALPHA, "metric", "alpha_requests_total"),
+    (PINNED, ALPHA, "metric", "alpha_requests_total"),
+    (UPSTREAM, None, "pypi", "lib"),
+    (ELSEWHERE, DELTA, "metric", "alpha_requests_total"),
+    (RANGE, None, "network", "203.0.113.0/24"),
 ]
 FROM_VIEW = """SELECT source_project, source_id, target_project, target_id,
        relation_type
@@ -109,6 +128,38 @@ def session() -> Iterator[db.Session]:
                 " VALUES (%s, 'compose.yml::service.job', 'job', 'service',"
                 " 'compose.yml', 'Runs the nightly job')",
                 (BETA,),
+            )
+            cursor.execute(
+                "INSERT INTO provided_names (project, kind, name, node_id)"
+                " VALUES (%s, 'metric', 'alpha_requests_total', 'src/metrics.py')",
+                (ALPHA,),
+            )
+            cursor.execute(
+                "INSERT INTO projects (name, root_path, type)"
+                " VALUES (%s, 'refs://agent', 'refs') ON CONFLICT (name) DO NOTHING",
+                (REFS,),
+            )
+            for ref_id, about, kind, name in REF_ROWS:
+                metadata = {
+                    "about": about,
+                    "system": "grafana",
+                    "url": f"https://grafana.example.com/{ref_id}",
+                    "relation": "shown_in",
+                }
+                cursor.execute(
+                    "INSERT INTO nodes (project, id, name, type, summary, metadata)"
+                    " VALUES (%s, %s, %s, 'ref', %s, %s::jsonb)",
+                    (REFS, ref_id, ref_id, ref_id, json.dumps(metadata)),
+                )
+                cursor.execute(
+                    "INSERT INTO record_names (record_project, record_id, kind, name)"
+                    " VALUES (%s, %s, %s, %s)",
+                    (REFS, ref_id, kind, name),
+                )
+            cursor.execute(
+                "INSERT INTO record_links (record_project, record_id, project, node_id)"
+                " VALUES (%s, %s, %s, 'src/metrics.py')",
+                (REFS, PINNED, ALPHA),
             )
         yield db.Session(conn)
     finally:
@@ -282,3 +333,50 @@ def test_a_network_is_found_with_what_holds_it_and_what_it_holds(
     assert (BETA, "203.0.113.10", "inside") in takes
     assert (DELTA, "203.0.0.0/16", "contains") in takes
     assert (GAMMA, "203.0.0.0/8", "contains") in takes
+
+
+def test_a_reference_is_reached_through_a_name_the_node_itself_holds(
+    session: db.Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Attached comes first and once; a directory above a pin reaches nothing."""
+    monkeypatch.setattr(links.db, "query", session.query)
+    found = knowledge.knowledge_for([{"project": ALPHA, "node_id": "src/metrics.py"}])
+    ours = {row["record_id"]: row for row in found if row["record_id"].endswith(SUFFIX)}
+    assert set(ours) == {PANEL, PINNED, ELSEWHERE}
+    assert "through" not in ours[PINNED]
+    assert ours[PANEL]["through"] == {"kind": "metric", "name": "alpha_requests_total"}
+    assert ours[PANEL]["url"] == f"https://grafana.example.com/{PANEL}"
+    assert [row["record_id"] for row in found].index(PINNED) < [
+        row["record_id"] for row in found
+    ].index(PANEL)
+    taken = knowledge.knowledge_for([{"project": BETA, "node_id": "pyproject.toml"}])
+    assert UPSTREAM in {row["record_id"] for row in taken}
+    below = knowledge.knowledge_for([{"project": ALPHA, "node_id": "lib/core.py"}])
+    assert UPSTREAM not in {row["record_id"] for row in below}
+
+
+def test_a_name_finds_its_references_loosely_within_the_scope(
+    session: db.Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A reference about another project stays out; a global one is everywhere."""
+    monkeypatch.setattr(links.db, "query", session.query)
+    found = links.find_name("Alpha-Requests-Total", ALPHA, None, None)
+    assert {row["id"] for row in found["references"]} == {PANEL, PINNED}
+    assert found["references"][0]["system"] == "grafana"
+    everywhere = links.find_name("alpha_requests_total", None, None, "metric")
+    assert ELSEWHERE in {row["id"] for row in everywhere["references"]}
+    upstream = links.find_name("lib", BETA, None, "pypi")
+    assert [row["id"] for row in upstream["references"]] == [UPSTREAM]
+
+
+def test_an_address_finds_the_reference_to_a_network_around_it(
+    session: db.Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A network name is matched by containment, either way."""
+    monkeypatch.setattr(links.db, "query", session.query)
+    inside = links.find_name("203.0.113.10", None, None, None)
+    assert RANGE in {row["id"] for row in inside["references"]}
+    around = links.find_name("203.0.0.0/16", None, None, None)
+    assert RANGE in {row["id"] for row in around["references"]}
+    apart = links.find_name("198.51.100.7", None, None, None)
+    assert RANGE not in {row["id"] for row in apart.get("references", [])}

@@ -12,7 +12,9 @@ from enggraph.mcp.links import ancestor_ids
 DEFAULT_RELATION = "about"
 MAX_NODES = 50
 MAX_KNOWLEDGE = 30
+MAX_NAMED_REFS = 10
 MAX_TOP = 5
+REF_TYPE = "ref"
 
 SUGGESTION_GROUPS = ["kind", "lever", "about", "directory"]
 
@@ -148,30 +150,120 @@ def around(refs: list[NodeRef]) -> dict[str, list[str]]:
 def knowledge_for(refs: list[NodeRef], limit: int = MAX_KNOWLEDGE) -> list[db.Row]:
     """Return what the records say about nodes or the directories above them.
 
-    A record about a project the caller may not read is left out, as it is
-    when it is asked for by its id.
+    A reference is also reached through a name the node itself provides or
+    takes, never through a directory above it: the root provides every name
+    of its project. A record about a project the caller may not read is left
+    out, as it is when it is asked for by its id.
     """
     if not refs:
         return []
     wanted = around(refs)
-    return db.query(
-        """SELECT DISTINCT ON (r.record_project, r.record_id)
-            r.record_project, r.record_id, n.type AS record_type,
-            n.name AS title, n.summary,
-            n.metadata ->> 'status' AS status,
-            n.metadata ->> 'about' AS about,
-            r.project, r.node_id, w.via, r.relation
-       FROM unnest($1::text[], $2::text[], $3::text[]) AS w (project, id, via)
-       JOIN record_links AS r ON r.project = w.project AND r.node_id = w.id
-       JOIN nodes AS n
-         ON n.project = r.record_project AND n.id = r.record_id
-      WHERE $5::text[] IS NULL
-         OR n.metadata ->> 'about' IS NULL
-         OR n.metadata ->> 'about' = ANY ($5::text[])
-      ORDER BY r.record_project, r.record_id, (r.node_id = w.via) DESC
-      LIMIT $4""",
-        [wanted["project"], wanted["id"], wanted["via"], limit, held_list()],
+    rows = db.query(
+        """WITH w AS (
+           SELECT * FROM unnest($1::text[], $2::text[], $3::text[])
+                      AS w (project, id, via)
+         ),
+         attached AS (
+           SELECT DISTINCT ON (r.record_project, r.record_id)
+                  r.record_project, r.record_id, n.type AS record_type,
+                  n.name AS title, n.summary,
+                  n.metadata ->> 'status' AS status,
+                  n.metadata ->> 'about' AS about,
+                  r.project, r.node_id, w.via, r.relation,
+                  n.metadata ->> 'system' AS system,
+                  n.metadata ->> 'url' AS url,
+                  n.metadata ->> 'relation' AS ref_relation,
+                  NULL::text AS through_kind, NULL::text AS through_name
+             FROM w
+             JOIN record_links AS r ON r.project = w.project AND r.node_id = w.id
+             JOIN nodes AS n
+               ON n.project = r.record_project AND n.id = r.record_id
+            WHERE $5::text[] IS NULL
+               OR n.metadata ->> 'about' IS NULL
+               OR n.metadata ->> 'about' = ANY ($5::text[])
+            ORDER BY r.record_project, r.record_id, (r.node_id = w.via) DESC
+            LIMIT $4
+         ),
+         hit_names AS (
+           SELECT h.project, h.id, p.kind, p.name
+             FROM (SELECT DISTINCT project, via AS id FROM w) AS h
+             JOIN provided_names AS p
+               ON p.project = h.project AND p.node_id = h.id
+           UNION
+           SELECT h.project, h.id, t.kind, t.name
+             FROM (SELECT DISTINCT project, via AS id FROM w) AS h
+             JOIN taken_names AS t
+               ON t.project = h.project AND t.source_id = h.id
+         ),
+         named AS (
+           SELECT DISTINCT ON (m.record_project, m.record_id)
+                  m.record_project, m.record_id, n.type AS record_type,
+                  n.name AS title, n.summary,
+                  n.metadata ->> 'status' AS status,
+                  n.metadata ->> 'about' AS about,
+                  h.project, h.id AS node_id, h.id AS via, 'about' AS relation,
+                  n.metadata ->> 'system' AS system,
+                  n.metadata ->> 'url' AS url,
+                  n.metadata ->> 'relation' AS ref_relation,
+                  h.kind AS through_kind, h.name AS through_name
+             FROM hit_names AS h
+             JOIN record_names AS m ON m.kind = h.kind AND m.name = h.name
+             JOIN nodes AS n
+               ON n.project = m.record_project AND n.id = m.record_id
+            WHERE ($5::text[] IS NULL
+                   OR n.metadata ->> 'about' IS NULL
+                   OR n.metadata ->> 'about' = ANY ($5::text[]))
+              AND NOT EXISTS (
+                    SELECT 1 FROM attached AS a
+                     WHERE a.record_project = m.record_project
+                       AND a.record_id = m.record_id
+                  )
+            ORDER BY m.record_project, m.record_id, h.project, h.id, h.kind,
+                     h.name
+            LIMIT $6
+         )
+         SELECT * FROM (
+           SELECT 0 AS part, * FROM attached
+           UNION ALL
+           SELECT 1 AS part, * FROM named
+         ) AS found
+         ORDER BY part, record_project, record_id""",
+        [
+            wanted["project"],
+            wanted["id"],
+            wanted["via"],
+            limit,
+            held_list(),
+            MAX_NAMED_REFS,
+        ],
     )
+    return [shaped(row) for row in rows]
+
+
+def shaped(row: db.Row) -> db.Row:
+    """Keep the fields of a reference on one, and `through` when a name led there."""
+    row.pop("part", None)
+    through = (row.pop("through_kind"), row.pop("through_name"))
+    if row["record_type"] != REF_TYPE:
+        for key in ("system", "url", "ref_relation"):
+            row.pop(key)
+    elif through[0] is not None:
+        row["through"] = {"kind": through[0], "name": through[1]}
+    return row
+
+
+def ref_fields(record: db.Row) -> dict[str, Any]:
+    """Return where a reference points, for a `knowledge` entry; nothing for others."""
+    if record["record_type"] != REF_TYPE:
+        return {}
+    fields = {
+        "system": record["system"],
+        "url": record["url"],
+        "relation": record["ref_relation"],
+    }
+    if "through" in record:
+        fields["through"] = record["through"]
+    return fields
 
 
 def records_about(record_project: str, ref: NodeRef) -> list[str]:

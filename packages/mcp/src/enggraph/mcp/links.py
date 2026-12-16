@@ -10,6 +10,7 @@ from typing import Any
 
 from enggraph.core import db
 from enggraph.mcp.caller import held_list, held_projects
+from enggraph.mcp.tools import REFS_PROJECT
 
 DEFAULT_LINK_DEPTH = 1
 MAX_LINK_DEPTH = 3
@@ -420,7 +421,7 @@ def find_network(
     found: dict[str, list[db.Row]] = {"provides": [], "takes": []}
     for row in rows:
         found["provides" if row["role"] == "declares" else "takes"].append(row)
-    return found
+    return with_references(found, NETWORK_MATCHES, network, named, kind)
 
 
 def find_name(
@@ -429,7 +430,8 @@ def find_name(
     """Return who provides and who takes a name, across the projects in scope.
 
     A host, an image or a package is no node of any graph; it is a name the
-    link tables hold on both sides, and this is the way in from it.
+    link tables hold on both sides, and this is the way in from it. The
+    external references naming it come under `references`, when there are any.
     """
     network = as_network(raw)
     if network is not None:
@@ -455,7 +457,59 @@ def find_name(
       LIMIT $5""",
         args,
     )
-    return {"provides": provides, "takes": takes}
+    found = {"provides": provides, "takes": takes}
+    return with_references(found, NAME_MATCHES, key, named, kind)
+
+
+# A record name of kind network is a cidr; CASE keeps the cast off the others.
+NETWORK_MATCHES = f"""CASE WHEN kind = '{NETWORK_KIND}'
+  THEN name::cidr >>= $1::cidr OR name::cidr << $1::cidr
+  ELSE false END"""
+
+
+def with_references(
+    found: dict[str, list[db.Row]],
+    matches: str,
+    key: str,
+    named: str | None,
+    kind: str | None,
+) -> dict[str, list[db.Row]]:
+    """Add the external references naming the name, when there are any.
+
+    A reference about no project is in every scope; `project_type` does not
+    narrow them, as they belong to no tree.
+    """
+    rows = db.query(
+        f"""WITH matched AS (
+           SELECT record_id, kind, name FROM record_names
+            WHERE record_project = $5
+              AND ($3::text IS NULL OR kind = $3)
+              AND {matches}
+         )
+         SELECT n.id, n.name AS title,
+                n.metadata ->> 'system' AS system,
+                n.metadata ->> 'url' AS url,
+                n.metadata ->> 'relation' AS relation,
+                n.metadata ->> 'about' AS about,
+                m.kind, m.name
+           FROM matched AS m
+           JOIN nodes AS n ON n.project = $5 AND n.id = m.record_id
+          WHERE (n.metadata ->> 'about' IS NULL
+                 OR $2::text IS NULL
+                 OR n.metadata ->> 'about' = $2
+                 OR n.metadata ->> 'about' IN (
+                      SELECT project FROM org_members WHERE organization = $2
+                    ))
+            AND ($4::text[] IS NULL
+                 OR n.metadata ->> 'about' IS NULL
+                 OR n.metadata ->> 'about' = ANY ($4::text[]))
+          ORDER BY m.kind, m.name, n.id
+          LIMIT $6""",
+        [key, named, kind, held_list(), REFS_PROJECT, MAX_ROWS],
+    )
+    if rows:
+        found["references"] = rows
+    return found
 
 
 def node_links(projects: list[str], node_id: str) -> list[db.Row]:

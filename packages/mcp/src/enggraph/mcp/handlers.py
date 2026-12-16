@@ -28,6 +28,7 @@ from enggraph.mcp.knowledge import (
     knowledge_for,
     narrow_ids,
     parse_node_refs,
+    ref_fields,
     replace_record_nodes,
     require_nodes,
     with_nodes,
@@ -2103,6 +2104,7 @@ def get_code_graph_neighbors(args: Args, scope: dict[str, Any]) -> Result:
                 "title": record["title"],
                 "status": record["status"],
                 "attached_to": record["node_id"],
+                **ref_fields(record),
             },
         }
         for record in records

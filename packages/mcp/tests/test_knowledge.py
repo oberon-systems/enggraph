@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 import pytest
 
 from enggraph.mcp.errors import ToolError
-from enggraph.mcp.knowledge import narrow_ids, parse_node_refs
+from enggraph.mcp.knowledge import narrow_ids, parse_node_refs, ref_fields, shaped
 
 
 def test_nodes_not_given_keep_the_stored_links() -> None:
@@ -60,3 +62,46 @@ def test_an_id_filter_stays_open_without_a_node_and_intersects_with_one() -> Non
     assert narrow_ids(["a", "b"], None) == ["a", "b"]
     assert narrow_ids(None, ["b"]) == ["b"]
     assert narrow_ids(["a", "b"], ["b", "c"]) == ["b"]
+
+
+def knowledge_row(record_type: str, **extra: str | None) -> dict[str, Any]:
+    """Return a row as the knowledge statement gives it."""
+    return {
+        "part": 1,
+        "record_project": "_refs",
+        "record_id": "alpha/panel",
+        "record_type": record_type,
+        "system": "grafana",
+        "url": "https://grafana.example.com/d/alpha",
+        "ref_relation": "shown_in",
+        "through_kind": None,
+        "through_name": None,
+        **extra,
+    }
+
+
+def test_a_record_other_than_a_reference_keeps_the_shape_it_had() -> None:
+    """impact_analysis answers with the rows as they are."""
+    row = shaped(knowledge_row("memory"))
+    assert row == {
+        "record_project": "_refs",
+        "record_id": "alpha/panel",
+        "record_type": "memory",
+    }
+    assert ref_fields(row) == {}
+
+
+def test_a_reference_says_where_it_points_and_the_name_that_led_to_it() -> None:
+    """`through` appears only when a name, not a node, brought it."""
+    named = shaped(
+        knowledge_row("ref", through_kind="metric", through_name="alpha_requests_total")
+    )
+    assert ref_fields(named) == {
+        "system": "grafana",
+        "url": "https://grafana.example.com/d/alpha",
+        "relation": "shown_in",
+        "through": {"kind": "metric", "name": "alpha_requests_total"},
+    }
+    attached = shaped(knowledge_row("ref"))
+    assert "through" not in attached
+    assert ref_fields(attached)["relation"] == "shown_in"

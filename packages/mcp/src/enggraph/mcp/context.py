@@ -17,7 +17,7 @@ from enggraph.mcp.deadline import (
     bounded_queries,
     bounded_query,
 )
-from enggraph.mcp.knowledge import knowledge_for
+from enggraph.mcp.knowledge import knowledge_for, ref_fields
 from enggraph.mcp.links import (
     IN_NETWORK,
     LINKS_AROUND,
@@ -1254,6 +1254,7 @@ def build_context(
             "project": record["project"],
             "attached_to": record["node_id"],
             "for": record["via"],
+            **ref_fields(record),
         }
         price = estimate_tokens(jsjson.dumps(item))
         if spent + price > token_budget:

@@ -45,7 +45,7 @@
     },
     {
       "name": "get_code_graph_neighbors",
-      "description": "Get the related nodes and dependencies of a file or code entity, and the memories, plans and suggestions written about it or a directory above it. Every relation gets its share of the answer; one listed only in part is named in a truncated row with its total",
+      "description": "Get the related nodes and dependencies of a file or code entity, and the memories, plans, suggestions and external references written about it or a directory above it, with a reference's system and url. Every relation gets its share of the answer; one listed only in part is named in a truncated row with its total",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -157,7 +157,7 @@
     },
     {
       "name": "find_linked_name",
-      "description": "Who provides and who takes a name across projects: a host, an image, a package, a role, a bucket, or an address or network (192.0.2.10, 192.0.2.0/24), which answers with the networks around it and the addresses and subnets inside it, each declared (a Terraform subnet, a cidr_block key), mentioned, or listed (a whole private range or one wider than a /12, which links nothing). Answers with every project and node that defines it (a machine resource, a VM file, a build) and every one that uses it (a node deploying to the host, an inventory, a document naming it, a class installing the package), so a question about a host or an artifact starts here and continues with trace from a node it names. Case and separators do not matter (alpha_web_01 finds alpha-web-01.example.com), a host is also found by its first label and an image by its last path segment. Empty on both sides means no indexed project defines, uses or mentions the name in a form the indexer reads; it may still appear in a file that is no document. Built from the graph alone; no embedding is needed",
+      "description": "Who provides and who takes a name across projects: a host, an image, a package, a role, a bucket, or an address or network (192.0.2.10, 192.0.2.0/24), which answers with the networks around it and the addresses and subnets inside it, each declared (a Terraform subnet, a cidr_block key), mentioned, or listed (a whole private range or one wider than a /12, which links nothing). Answers with every project and node that defines it (a machine resource, a VM file, a build) and every one that uses it (a node deploying to the host, an inventory, a document naming it, a class installing the package), so a question about a host or an artifact starts here and continues with trace from a node it names. Case and separators do not matter (alpha_web_01 finds alpha-web-01.example.com), a host is also found by its first label and an image by its last path segment. `references` lists the external references naming it (where a dashboard, an inventory or an upstream holds it: system, url, relation), present only when there are any. Empty on both sides means no indexed project defines, uses or mentions the name in a form the indexer reads; it may still appear in a file that is no document. Built from the graph alone; no embedding is needed",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -406,7 +406,7 @@
     },
     {
       "name": "get_context",
-      "description": "Assemble the engineering context for a question in one call: the hybrid search and the reranker pick the seeds, the graph is expanded around them into what depends on them, the tests near them, what they define, call and import, and the nodes of other projects linked to them, the result is deduplicated and cut to a token budget. Unless the question is about tests or callers, the function, method or class two of the tests among the hits call joins the hits. Every entry says why it is there and whether it was found by the search or reached through the graph, and `knowledge` carries what memories, plans and suggestions say about the hits. Reach for this first on a broad question (\"how does X work\"); search_code and the graph tools stay for precise navigation. Source text is read from the trees for the chunks a project has, so a project without embeddings answers with references and summaries alone. It answers within a server-side deadline: a stage that runs out is cut, and the packet says so with `partial`, `cut_at` and a note. `follow_up` names up to three calls to make next - the callers and the impact of the best symbol hit, the directory of a summary packet's best hit, a larger budget, or the same question again after a cut",
+      "description": "Assemble the engineering context for a question in one call: the hybrid search and the reranker pick the seeds, the graph is expanded around them into what depends on them, the tests near them, what they define, call and import, and the nodes of other projects linked to them, the result is deduplicated and cut to a token budget. Unless the question is about tests or callers, the function, method or class two of the tests among the hits call joins the hits. Every entry says why it is there and whether it was found by the search or reached through the graph, and `knowledge` carries what memories, plans and suggestions say about the hits, and the external references to where an outside system holds them (system, url), also those naming a name a hit provides or takes (`through`). Reach for this first on a broad question (\"how does X work\"); search_code and the graph tools stay for precise navigation. Source text is read from the trees for the chunks a project has, so a project without embeddings answers with references and summaries alone. It answers within a server-side deadline: a stage that runs out is cut, and the packet says so with `partial`, `cut_at` and a note. `follow_up` names up to three calls to make next - the callers and the impact of the best symbol hit, the directory of a summary packet's best hit, a larger budget, or the same question again after a cut",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -651,7 +651,7 @@
     },
     {
       "name": "impact_analysis",
-      "description": "What a change to a symbol or a file could reach: what depends on it directly and indirectly, the tests, the public API (routes, controllers, handlers, servers) and the configuration among them, with counts and the files. Every entry says whether a graph edge or a text match (NAME_MATCH) put it there. `knowledge` lists the memories, plans and suggestions about what the change reaches",
+      "description": "What a change to a symbol or a file could reach: what depends on it directly and indirectly, the tests, the public API (routes, controllers, handlers, servers) and the configuration among them, with counts and the files. Every entry says whether a graph edge or a text match (NAME_MATCH) put it there. `knowledge` lists the memories, plans, suggestions and external references about what the change reaches",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -1762,7 +1762,7 @@
     },
     {
       "name": "get_code_graph_neighbors",
-      "description": "Get the related nodes and dependencies of a file or code entity, and the memories, plans and suggestions written about it or a directory above it. Every relation gets its share of the answer; one listed only in part is named in a truncated row with its total",
+      "description": "Get the related nodes and dependencies of a file or code entity, and the memories, plans, suggestions and external references written about it or a directory above it, with a reference's system and url. Every relation gets its share of the answer; one listed only in part is named in a truncated row with its total",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -1874,7 +1874,7 @@
     },
     {
       "name": "find_linked_name",
-      "description": "Who provides and who takes a name across projects: a host, an image, a package, a role, a bucket, or an address or network (192.0.2.10, 192.0.2.0/24), which answers with the networks around it and the addresses and subnets inside it, each declared (a Terraform subnet, a cidr_block key), mentioned, or listed (a whole private range or one wider than a /12, which links nothing). Answers with every project and node that defines it (a machine resource, a VM file, a build) and every one that uses it (a node deploying to the host, an inventory, a document naming it, a class installing the package), so a question about a host or an artifact starts here and continues with trace from a node it names. Case and separators do not matter (alpha_web_01 finds alpha-web-01.example.com), a host is also found by its first label and an image by its last path segment. Empty on both sides means no indexed project defines, uses or mentions the name in a form the indexer reads; it may still appear in a file that is no document. Built from the graph alone; no embedding is needed",
+      "description": "Who provides and who takes a name across projects: a host, an image, a package, a role, a bucket, or an address or network (192.0.2.10, 192.0.2.0/24), which answers with the networks around it and the addresses and subnets inside it, each declared (a Terraform subnet, a cidr_block key), mentioned, or listed (a whole private range or one wider than a /12, which links nothing). Answers with every project and node that defines it (a machine resource, a VM file, a build) and every one that uses it (a node deploying to the host, an inventory, a document naming it, a class installing the package), so a question about a host or an artifact starts here and continues with trace from a node it names. Case and separators do not matter (alpha_web_01 finds alpha-web-01.example.com), a host is also found by its first label and an image by its last path segment. `references` lists the external references naming it (where a dashboard, an inventory or an upstream holds it: system, url, relation), present only when there are any. Empty on both sides means no indexed project defines, uses or mentions the name in a form the indexer reads; it may still appear in a file that is no document. Built from the graph alone; no embedding is needed",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -2123,7 +2123,7 @@
     },
     {
       "name": "get_context",
-      "description": "Assemble the engineering context for a question in one call: the hybrid search and the reranker pick the seeds, the graph is expanded around them into what depends on them, the tests near them, what they define, call and import, and the nodes of other projects linked to them, the result is deduplicated and cut to a token budget. Unless the question is about tests or callers, the function, method or class two of the tests among the hits call joins the hits. Every entry says why it is there and whether it was found by the search or reached through the graph, and `knowledge` carries what memories, plans and suggestions say about the hits. Reach for this first on a broad question (\"how does X work\"); search_code and the graph tools stay for precise navigation. Source text is read from the trees for the chunks a project has, so a project without embeddings answers with references and summaries alone. It answers within a server-side deadline: a stage that runs out is cut, and the packet says so with `partial`, `cut_at` and a note. `follow_up` names up to three calls to make next - the callers and the impact of the best symbol hit, the directory of a summary packet's best hit, a larger budget, or the same question again after a cut",
+      "description": "Assemble the engineering context for a question in one call: the hybrid search and the reranker pick the seeds, the graph is expanded around them into what depends on them, the tests near them, what they define, call and import, and the nodes of other projects linked to them, the result is deduplicated and cut to a token budget. Unless the question is about tests or callers, the function, method or class two of the tests among the hits call joins the hits. Every entry says why it is there and whether it was found by the search or reached through the graph, and `knowledge` carries what memories, plans and suggestions say about the hits, and the external references to where an outside system holds them (system, url), also those naming a name a hit provides or takes (`through`). Reach for this first on a broad question (\"how does X work\"); search_code and the graph tools stay for precise navigation. Source text is read from the trees for the chunks a project has, so a project without embeddings answers with references and summaries alone. It answers within a server-side deadline: a stage that runs out is cut, and the packet says so with `partial`, `cut_at` and a note. `follow_up` names up to three calls to make next - the callers and the impact of the best symbol hit, the directory of a summary packet's best hit, a larger budget, or the same question again after a cut",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -2368,7 +2368,7 @@
     },
     {
       "name": "impact_analysis",
-      "description": "What a change to a symbol or a file could reach: what depends on it directly and indirectly, the tests, the public API (routes, controllers, handlers, servers) and the configuration among them, with counts and the files. Every entry says whether a graph edge or a text match (NAME_MATCH) put it there. `knowledge` lists the memories, plans and suggestions about what the change reaches",
+      "description": "What a change to a symbol or a file could reach: what depends on it directly and indirectly, the tests, the public API (routes, controllers, handlers, servers) and the configuration among them, with counts and the files. Every entry says whether a graph edge or a text match (NAME_MATCH) put it there. `knowledge` lists the memories, plans, suggestions and external references about what the change reaches",
       "inputSchema": {
         "type": "object",
         "properties": {
