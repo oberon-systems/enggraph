@@ -158,7 +158,9 @@ def knowledge_for(refs: list[NodeRef], limit: int = MAX_KNOWLEDGE) -> list[db.Ro
     if not refs:
         return []
     wanted = around(refs)
-    rows = db.query(
+    # Prepared: planning this statement costs more than running it.
+    rows = db.prepared(
+        "knowledge_for",
         """WITH w AS (
            SELECT * FROM unnest($1::text[], $2::text[], $3::text[])
                       AS w (project, id, via)

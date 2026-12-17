@@ -146,6 +146,9 @@ def held_to_alpha(monkeypatch: pytest.MonkeyPatch) -> list[tuple[str, list[Any]]
         return []
 
     monkeypatch.setattr(caller.db, "query", query)
+    monkeypatch.setattr(
+        caller.db, "prepared", lambda _, sql, params: query(sql, params)
+    )
     token = authn.Principal("mcp", "token:a", "reader", projects=("alpha",))
     reset = caller.CALLER.set(token)
     yield asked

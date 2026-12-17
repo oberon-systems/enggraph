@@ -208,6 +208,12 @@ def query(sql: str, params: Sequence[Any] = ()) -> list[Row]:
         return lent.query(sql, params)
 
 
+def prepared(name: str, sql: str, params: Sequence[Any]) -> list[Row]:
+    """Run a read statement prepared once per pooled connection under `name`."""
+    with session() as lent:
+        return lent.prepared(name, sql, params)
+
+
 def run(sql: str, params: Sequence[Any] = ()) -> tuple[list[Row], int]:
     """Run one statement and return its rows and how many it touched."""
     with session() as lent:

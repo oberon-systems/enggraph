@@ -340,6 +340,7 @@ def test_a_reference_is_reached_through_a_name_the_node_itself_holds(
 ) -> None:
     """Attached comes first and once; a directory above a pin reaches nothing."""
     monkeypatch.setattr(links.db, "query", session.query)
+    monkeypatch.setattr(links.db, "prepared", session.prepared)
     found = knowledge.knowledge_for([{"project": ALPHA, "node_id": "src/metrics.py"}])
     ours = {row["record_id"]: row for row in found if row["record_id"].endswith(SUFFIX)}
     assert set(ours) == {PANEL, PINNED, ELSEWHERE}
