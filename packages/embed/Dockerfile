@@ -1,5 +1,5 @@
 # Built from the repository root: docker build -f packages/embed/Dockerfile .
-FROM python:3.11-slim@sha256:07d4824036af339fa1b6ef769cc99d9c10a141769538b52b3b597c84f7a7b535
+FROM python:3.11-slim@sha256:7032841967d07aa3353905945dc186901c89b6b319c61425f4439f677a4a8a34
 
 # Unbuffered so `docker compose logs` shows progress while a job is running.
 ENV PYTHONUNBUFFERED=1 \
