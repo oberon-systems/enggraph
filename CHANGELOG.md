@@ -1,3 +1,43 @@
+## v3.3.0 (2026-12-19)
+
+### Features
+
+- **refs**: a reference is read from the node it names, the names that node holds, and find_linked_name
+- **refs**: external references: a record pointing at an outside system, found by the names it covers
+- **mcp**: a node in an answer carries its newest commit as a short hash, or uncommitted
+- **api**: a node's newest commit is kept in node_git_links, filled one file at a time through its host agent
+- **agent**: git_blame answers the newest commit of each line range, and a moved HEAD is reported
+
+### Bug Fixes
+
+- **refs**: the name branch of knowledge reads the name tables by node, prepared once per connection
+- **gitloop**: a HEAD git refuses turns its project off for ten minutes
+- **gitlinks**: a heading or a key takes the commit of its chunks, and a node with no line is blamed once
+- **gitlinks**: a reconnected agent turns its trees back on, and a moved HEAD waits for a lookup
+- **rerank**: the one heading a code project keeps is the one search ranked best
+- **context**: a network another project shares enters a packet only for a question about networks
+- **rerank**: a package's __init__.py that defines nothing ranks below the code it sits beside
+
+### Build
+
+- **deps**: Bump python from `07d4824` to `7032841` in /packages/web
+- **deps**: Bump python in /packages/viewer
+- **deps**: Bump python in /packages/summarize
+- **deps**: Bump python from `07d4824` to `7032841` in /packages/mcp
+- **deps**: Bump python in /packages/embed
+- **deps**: Bump python from `07d4824` to `7032841` in /packages/api
+- **deps**: Bump sha2 in /packages/agent in the agent group
+- **deps**: Bump sebadob/rauthy
+- **deps**: Bump ruby/setup-ruby
+- **deps**: Bump https://github.com/djlint/djLint
+- **deps**: Bump https://github.com/koalaman/shellcheck-precommit
+- **eval**: the baseline and the parity answers are recorded again over 86 queries
+
+### Documentation
+
+- **refs**: external references in the enggraph skill, the usage guide and the README
+- **agent**: the commit a node carries, the git_blame operation and the head frame
+
 ## v3.2.0 (2026-12-11)
 
 ### Features
