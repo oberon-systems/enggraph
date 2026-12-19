@@ -1,3 +1,17 @@
+## enggraph-agent-0.2.0 (2026-12-19)
+
+### Features
+
+- **agent**: git_blame answers the newest commit of each line range, and a moved HEAD is reported
+
+### Build
+
+- **deps**: Bump sha2 in /packages/agent in the agent group
+
+### Documentation
+
+- **agent**: the commit a node carries, the git_blame operation and the head frame
+
 ## enggraph-agent-0.1.2 (2026-12-11)
 
 ### Build
