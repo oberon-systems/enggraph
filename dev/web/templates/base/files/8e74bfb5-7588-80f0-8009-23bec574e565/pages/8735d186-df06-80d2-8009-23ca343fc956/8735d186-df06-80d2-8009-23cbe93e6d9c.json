@@ -1,0 +1,147 @@
+{
+  "id": "8735d186-df06-80d2-8009-23cbe93e6d9c",
+  "name": "debt",
+  "type": "text",
+  "x": 2274,
+  "y": 3710,
+  "width": 45,
+  "height": 17,
+  "rotation": 0,
+  "selrect": {
+    "x": 2274,
+    "y": 3710,
+    "width": 45,
+    "height": 17,
+    "x1": 2274,
+    "y1": 3710,
+    "x2": 2319,
+    "y2": 3727
+  },
+  "points": [
+    {
+      "x": 2274,
+      "y": 3710
+    },
+    {
+      "x": 2319,
+      "y": 3710
+    },
+    {
+      "x": 2319,
+      "y": 3727
+    },
+    {
+      "x": 2274,
+      "y": 3727
+    }
+  ],
+  "transform": {
+    "a": 1.0,
+    "b": 0.0,
+    "c": 0.0,
+    "d": 1.0,
+    "e": 0.0,
+    "f": 0.0
+  },
+  "transformInverse": {
+    "a": 1.0,
+    "b": 0.0,
+    "c": 0.0,
+    "d": 1.0,
+    "e": 0.0,
+    "f": 0.0
+  },
+  "parentId": "8735d186-df06-80d2-8009-23cbe93e0391",
+  "frameId": "8735d186-df06-80d2-8009-23cbe93e0391",
+  "flipX": null,
+  "flipY": null,
+  "growType": "fixed",
+  "content": {
+    "type": "root",
+    "children": [
+      {
+        "type": "paragraph-set",
+        "children": [
+          {
+            "lineHeight": "1.4",
+            "fontStyle": "normal",
+            "children": [
+              {
+                "lineHeight": "1.4",
+                "fontStyle": "normal",
+                "typographyRefId": null,
+                "textTransform": "none",
+                "textAlign": "left",
+                "fontId": "gfont-roboto",
+                "fontSize": "12",
+                "fontWeight": "500",
+                "typographyRefFile": null,
+                "textDirection": "ltr",
+                "fontVariantId": "500",
+                "textDecoration": "none",
+                "letterSpacing": "0",
+                "fills": [
+                  {
+                    "fillColor": "#3f4946",
+                    "fillOpacity": 1
+                  }
+                ],
+                "fontFamily": "Roboto",
+                "text": "debt"
+              }
+            ],
+            "typographyRefId": null,
+            "textTransform": "none",
+            "textAlign": "center",
+            "fontId": "gfont-roboto",
+            "fontSize": "12",
+            "fontWeight": "500",
+            "typographyRefFile": null,
+            "textDirection": "ltr",
+            "type": "paragraph",
+            "fontVariantId": "500",
+            "textDecoration": "none",
+            "letterSpacing": "0",
+            "fills": [
+              {
+                "fillColor": "#3f4946",
+                "fillOpacity": 1
+              }
+            ],
+            "fontFamily": "Roboto"
+          }
+        ]
+      }
+    ]
+  },
+  "constraintsV": "top",
+  "constraintsH": "left",
+  "positionData": [
+    {
+      "x": 2284.5250005722046,
+      "y": 3725.199999630451,
+      "width": 23.9375,
+      "height": 14.399999618530273,
+      "x1": 10.52500057220459,
+      "y1": 0.800000011920929,
+      "x2": 34.46250057220459,
+      "y2": 15.199999630451202,
+      "fontStyle": "normal",
+      "textTransform": "none",
+      "fontSize": "12px",
+      "fontWeight": "500",
+      "textDecoration": "none",
+      "letterSpacing": "normal",
+      "fills": [
+        {
+          "fillColor": "#3f4946",
+          "fillOpacity": 1
+        }
+      ],
+      "direction": "ltr",
+      "fontFamily": "Roboto",
+      "text": "debt"
+    }
+  ],
+  "pageId": "8735d186-df06-80d2-8009-23ca343fc956"
+}

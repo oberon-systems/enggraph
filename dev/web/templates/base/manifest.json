@@ -1,0 +1,21 @@
+{
+  "type": "penpot/export-files",
+  "version": 1,
+  "generatedBy": "penpot/2.17.2",
+  "refer": "penpot",
+  "files": [
+    {
+      "id": "8e74bfb5-7588-80f0-8009-23bec574e565",
+      "name": "New File 1",
+      "features": [
+        "fdata/path-data",
+        "design-tokens/v1",
+        "variants/v1",
+        "layout/grid",
+        "components/v2",
+        "fdata/shape-data-type"
+      ]
+    }
+  ],
+  "relations": []
+}

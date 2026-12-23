@@ -1,0 +1,147 @@
+{
+  "id": "8735d186-df06-80d2-8009-23cc172afe74",
+  "name": "Delete write-docs?",
+  "type": "text",
+  "x": 2004,
+  "y": 387,
+  "width": 512,
+  "height": 31,
+  "rotation": 0,
+  "selrect": {
+    "x": 2004,
+    "y": 387,
+    "width": 512,
+    "height": 31,
+    "x1": 2004,
+    "y1": 387,
+    "x2": 2516,
+    "y2": 418
+  },
+  "points": [
+    {
+      "x": 2004,
+      "y": 387
+    },
+    {
+      "x": 2516,
+      "y": 387
+    },
+    {
+      "x": 2516,
+      "y": 418
+    },
+    {
+      "x": 2004,
+      "y": 418
+    }
+  ],
+  "transform": {
+    "a": 1.0,
+    "b": 0.0,
+    "c": 0.0,
+    "d": 1.0,
+    "e": 0.0,
+    "f": 0.0
+  },
+  "transformInverse": {
+    "a": 1.0,
+    "b": 0.0,
+    "c": 0.0,
+    "d": 1.0,
+    "e": 0.0,
+    "f": 0.0
+  },
+  "parentId": "8735d186-df06-80d2-8009-23cc17179ac2",
+  "frameId": "8735d186-df06-80d2-8009-23cc17179ac2",
+  "flipX": null,
+  "flipY": null,
+  "growType": "fixed",
+  "content": {
+    "type": "root",
+    "children": [
+      {
+        "type": "paragraph-set",
+        "children": [
+          {
+            "lineHeight": "1.4",
+            "fontStyle": "normal",
+            "children": [
+              {
+                "lineHeight": "1.4",
+                "fontStyle": "normal",
+                "typographyRefId": null,
+                "textTransform": "none",
+                "textAlign": "left",
+                "fontId": "gfont-roboto",
+                "fontSize": "22",
+                "fontWeight": "400",
+                "typographyRefFile": null,
+                "textDirection": "ltr",
+                "fontVariantId": "regular",
+                "textDecoration": "none",
+                "letterSpacing": "0",
+                "fills": [
+                  {
+                    "fillColor": "#191c1b",
+                    "fillOpacity": 1
+                  }
+                ],
+                "fontFamily": "Roboto",
+                "text": "Delete write-docs?"
+              }
+            ],
+            "typographyRefId": null,
+            "textTransform": "none",
+            "textAlign": "left",
+            "fontId": "gfont-roboto",
+            "fontSize": "22",
+            "fontWeight": "400",
+            "typographyRefFile": null,
+            "textDirection": "ltr",
+            "type": "paragraph",
+            "fontVariantId": "regular",
+            "textDecoration": "none",
+            "letterSpacing": "0",
+            "fills": [
+              {
+                "fillColor": "#191c1b",
+                "fillOpacity": 1
+              }
+            ],
+            "fontFamily": "Roboto"
+          }
+        ]
+      }
+    ]
+  },
+  "constraintsV": "top",
+  "constraintsH": "left",
+  "positionData": [
+    {
+      "x": 2004,
+      "y": 414.99999964237213,
+      "width": 179.9499969482422,
+      "height": 26.399999618530273,
+      "x1": 0,
+      "y1": 1.600000023841858,
+      "x2": 179.9499969482422,
+      "y2": 27.99999964237213,
+      "fontStyle": "normal",
+      "textTransform": "none",
+      "fontSize": "22px",
+      "fontWeight": "400",
+      "textDecoration": "none",
+      "letterSpacing": "normal",
+      "fills": [
+        {
+          "fillColor": "#191c1b",
+          "fillOpacity": 1
+        }
+      ],
+      "direction": "ltr",
+      "fontFamily": "Roboto",
+      "text": "Delete write-docs?"
+    }
+  ],
+  "pageId": "8735d186-df06-80d2-8009-23ca3a7c614c"
+}

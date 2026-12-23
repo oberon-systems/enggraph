@@ -1,0 +1,220 @@
+{
+  "id": "8735d186-df06-80d2-8009-23cbdcb4a67f",
+  "name": "It stops inheriting what platform sets,",
+  "type": "text",
+  "x": 3568,
+  "y": 2471,
+  "width": 512,
+  "height": 40,
+  "rotation": 0,
+  "selrect": {
+    "x": 3568,
+    "y": 2471,
+    "width": 512,
+    "height": 40,
+    "x1": 3568,
+    "y1": 2471,
+    "x2": 4080,
+    "y2": 2511
+  },
+  "points": [
+    {
+      "x": 3568,
+      "y": 2471
+    },
+    {
+      "x": 4080,
+      "y": 2471
+    },
+    {
+      "x": 4080,
+      "y": 2511
+    },
+    {
+      "x": 3568,
+      "y": 2511
+    }
+  ],
+  "transform": {
+    "a": 1.0,
+    "b": 0.0,
+    "c": 0.0,
+    "d": 1.0,
+    "e": 0.0,
+    "f": 0.0
+  },
+  "transformInverse": {
+    "a": 1.0,
+    "b": 0.0,
+    "c": 0.0,
+    "d": 1.0,
+    "e": 0.0,
+    "f": 0.0
+  },
+  "parentId": "8735d186-df06-80d2-8009-23cbdc46e7f2",
+  "frameId": "8735d186-df06-80d2-8009-23cbdc46e7f2",
+  "flipX": null,
+  "flipY": null,
+  "growType": "fixed",
+  "content": {
+    "type": "root",
+    "children": [
+      {
+        "type": "paragraph-set",
+        "children": [
+          {
+            "lineHeight": "1.4",
+            "fontStyle": "normal",
+            "children": [
+              {
+                "lineHeight": "1.4",
+                "fontStyle": "normal",
+                "typographyRefId": null,
+                "textTransform": "none",
+                "textAlign": "left",
+                "fontId": "gfont-roboto",
+                "fontSize": "14",
+                "fontWeight": "400",
+                "typographyRefFile": null,
+                "textDirection": "ltr",
+                "fontVariantId": "regular",
+                "textDecoration": "none",
+                "letterSpacing": "0",
+                "fills": [
+                  {
+                    "fillColor": "#3f4946",
+                    "fillOpacity": 1
+                  }
+                ],
+                "fontFamily": "Roboto",
+                "text": "It stops inheriting what platform sets, and falls back to the global default for"
+              }
+            ],
+            "typographyRefId": null,
+            "textTransform": "none",
+            "textAlign": "left",
+            "fontId": "gfont-roboto",
+            "fontSize": "14",
+            "fontWeight": "400",
+            "typographyRefFile": null,
+            "textDirection": "ltr",
+            "type": "paragraph",
+            "fontVariantId": "regular",
+            "textDecoration": "none",
+            "letterSpacing": "0",
+            "fills": [
+              {
+                "fillColor": "#3f4946",
+                "fillOpacity": 1
+              }
+            ],
+            "fontFamily": "Roboto"
+          },
+          {
+            "lineHeight": "1.4",
+            "fontStyle": "normal",
+            "children": [
+              {
+                "lineHeight": "1.4",
+                "fontStyle": "normal",
+                "typographyRefId": null,
+                "textTransform": "none",
+                "textAlign": "left",
+                "fontId": "gfont-roboto",
+                "fontSize": "14",
+                "fontWeight": "400",
+                "typographyRefFile": null,
+                "textDirection": "ltr",
+                "fontVariantId": "regular",
+                "textDecoration": "none",
+                "letterSpacing": "0",
+                "fills": [
+                  {
+                    "fillColor": "#3f4946",
+                    "fillOpacity": 1
+                  }
+                ],
+                "fontFamily": "Roboto",
+                "text": "anything it has not settled itself."
+              }
+            ],
+            "typographyRefId": null,
+            "textTransform": "none",
+            "textAlign": "left",
+            "fontId": "gfont-roboto",
+            "fontSize": "14",
+            "fontWeight": "400",
+            "typographyRefFile": null,
+            "textDirection": "ltr",
+            "type": "paragraph",
+            "fontVariantId": "regular",
+            "textDecoration": "none",
+            "letterSpacing": "0",
+            "fills": [
+              {
+                "fillColor": "#3f4946",
+                "fillOpacity": 1
+              }
+            ],
+            "fontFamily": "Roboto"
+          }
+        ]
+      }
+    ]
+  },
+  "constraintsV": "top",
+  "constraintsH": "left",
+  "positionData": [
+    {
+      "x": 3568,
+      "y": 2488.600000023842,
+      "width": 470.2749938964844,
+      "height": 16,
+      "x1": 0,
+      "y1": 1.600000023841858,
+      "x2": 470.2749938964844,
+      "y2": 17.600000023841858,
+      "fontStyle": "normal",
+      "textTransform": "none",
+      "fontSize": "14px",
+      "fontWeight": "400",
+      "textDecoration": "none",
+      "letterSpacing": "normal",
+      "fills": [
+        {
+          "fillColor": "#3f4946",
+          "fillOpacity": 1
+        }
+      ],
+      "direction": "ltr",
+      "fontFamily": "Roboto",
+      "text": "It stops inheriting what platform sets, and falls back to the global default for"
+    },
+    {
+      "x": 3568,
+      "y": 2508.2000007629395,
+      "width": 198.58750915527344,
+      "height": 16,
+      "x1": 0,
+      "y1": 21.200000762939453,
+      "x2": 198.58750915527344,
+      "y2": 37.20000076293945,
+      "fontStyle": "normal",
+      "textTransform": "none",
+      "fontSize": "14px",
+      "fontWeight": "400",
+      "textDecoration": "none",
+      "letterSpacing": "normal",
+      "fills": [
+        {
+          "fillColor": "#3f4946",
+          "fillOpacity": 1
+        }
+      ],
+      "direction": "ltr",
+      "fontFamily": "Roboto",
+      "text": "anything it has not settled itself."
+    }
+  ],
+  "pageId": "8735d186-df06-80d2-8009-23ca343fc956"
+}

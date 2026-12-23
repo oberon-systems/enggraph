@@ -1,0 +1,74 @@
+{
+  "id": "8735d186-df06-80d2-8009-23bf4e4455a5",
+  "name": "chip periodic",
+  "type": "rect",
+  "x": 1160,
+  "y": 550,
+  "width": 73,
+  "height": 24,
+  "rotation": 0,
+  "selrect": {
+    "x": 1160,
+    "y": 550,
+    "width": 73,
+    "height": 24,
+    "x1": 1160,
+    "y1": 550,
+    "x2": 1233,
+    "y2": 574
+  },
+  "points": [
+    {
+      "x": 1160,
+      "y": 550
+    },
+    {
+      "x": 1233,
+      "y": 550
+    },
+    {
+      "x": 1233,
+      "y": 574
+    },
+    {
+      "x": 1160,
+      "y": 574
+    }
+  ],
+  "transform": {
+    "a": 1.0,
+    "b": 0.0,
+    "c": 0.0,
+    "d": 1.0,
+    "e": 0.0,
+    "f": 0.0
+  },
+  "transformInverse": {
+    "a": 1.0,
+    "b": 0.0,
+    "c": 0.0,
+    "d": 1.0,
+    "e": 0.0,
+    "f": 0.0
+  },
+  "parentId": "8735d186-df06-80d2-8009-23bf4c67d53c",
+  "frameId": "8735d186-df06-80d2-8009-23bf4c67d53c",
+  "flipX": null,
+  "flipY": null,
+  "r2": 12,
+  "proportionLock": false,
+  "pageId": "8735d186-df06-80d2-8009-23bf2b07291e",
+  "r3": 12,
+  "constraintsV": "top",
+  "constraintsH": "left",
+  "r1": 12,
+  "strokes": [],
+  "proportion": 1,
+  "r4": 12,
+  "fills": [
+    {
+      "fillColor": "#e9eeeb",
+      "fillOpacity": 1
+    }
+  ]
+}

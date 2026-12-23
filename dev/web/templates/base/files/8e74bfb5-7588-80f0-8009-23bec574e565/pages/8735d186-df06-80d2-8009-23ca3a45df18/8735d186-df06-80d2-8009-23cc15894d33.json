@@ -1,0 +1,70 @@
+{
+  "id": "8735d186-df06-80d2-8009-23cc15894d33",
+  "name": "lamp agents",
+  "type": "circle",
+  "x": 2774,
+  "y": 28,
+  "width": 8,
+  "height": 8,
+  "rotation": 0,
+  "selrect": {
+    "x": 2774,
+    "y": 28,
+    "width": 8,
+    "height": 8,
+    "x1": 2774,
+    "y1": 28,
+    "x2": 2782,
+    "y2": 36
+  },
+  "points": [
+    {
+      "x": 2774,
+      "y": 28
+    },
+    {
+      "x": 2782,
+      "y": 28
+    },
+    {
+      "x": 2782,
+      "y": 36
+    },
+    {
+      "x": 2774,
+      "y": 36
+    }
+  ],
+  "transform": {
+    "a": 1.0,
+    "b": 0.0,
+    "c": 0.0,
+    "d": 1.0,
+    "e": 0.0,
+    "f": 0.0
+  },
+  "transformInverse": {
+    "a": 1.0,
+    "b": 0.0,
+    "c": 0.0,
+    "d": 1.0,
+    "e": 0.0,
+    "f": 0.0
+  },
+  "parentId": "8735d186-df06-80d2-8009-23cc15894d2a",
+  "frameId": "8735d186-df06-80d2-8009-23cc15894d2a",
+  "flipX": null,
+  "flipY": null,
+  "proportionLock": false,
+  "constraintsV": "top",
+  "constraintsH": "left",
+  "strokes": [],
+  "proportion": 1,
+  "fills": [
+    {
+      "fillColor": "#8a5100",
+      "fillOpacity": 1
+    }
+  ],
+  "pageId": "8735d186-df06-80d2-8009-23ca3a45df18"
+}

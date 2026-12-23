@@ -1,0 +1,91 @@
+{
+  "id": "8735d186-df06-80d2-8009-23cc14e8c8f6",
+  "name": "Delete button",
+  "type": "rect",
+  "x": 1326,
+  "y": 116,
+  "width": 82,
+  "height": 40,
+  "rotation": 0,
+  "selrect": {
+    "x": 1326,
+    "y": 116,
+    "width": 82,
+    "height": 40,
+    "x1": 1326,
+    "y1": 116,
+    "x2": 1408,
+    "y2": 156
+  },
+  "points": [
+    {
+      "x": 1326,
+      "y": 116
+    },
+    {
+      "x": 1408,
+      "y": 116
+    },
+    {
+      "x": 1408,
+      "y": 156
+    },
+    {
+      "x": 1326,
+      "y": 156
+    }
+  ],
+  "transform": {
+    "a": 1.0,
+    "b": 0.0,
+    "c": 0.0,
+    "d": 1.0,
+    "e": 0.0,
+    "f": 0.0
+  },
+  "transformInverse": {
+    "a": 1.0,
+    "b": 0.0,
+    "c": 0.0,
+    "d": 1.0,
+    "e": 0.0,
+    "f": 0.0
+  },
+  "parentId": "8735d186-df06-80d2-8009-23cc14579a1e",
+  "frameId": "8735d186-df06-80d2-8009-23cc14579a1e",
+  "flipX": null,
+  "flipY": null,
+  "r2": 20,
+  "proportionLock": false,
+  "pageId": "8735d186-df06-80d2-8009-23ca3a45df18",
+  "r3": 20,
+  "constraintsV": "top",
+  "interactions": [
+    {
+      "eventType": "click",
+      "actionType": "navigate",
+      "destination": "8735d186-df06-80d2-8009-23cc15894d2a",
+      "positionRelativeTo": null,
+      "preserveScroll": false
+    }
+  ],
+  "constraintsH": "left",
+  "r1": 20,
+  "strokes": [
+    {
+      "strokeStyle": "solid",
+      "strokeColor": "#ba1a1a",
+      "strokeOpacity": 1,
+      "strokeAlignment": "inner",
+      "strokeWidth": 1
+    }
+  ],
+  "proportion": 1,
+  "r4": 20,
+  "fills": [
+    {
+      "fillColor": "#ffffff",
+      "fillOpacity": 1
+    }
+  ]
+}

@@ -1,0 +1,147 @@
+{
+  "id": "8735d186-df06-80d2-8009-23cc09f141ec",
+  "name": "New item of alpha roadmap",
+  "type": "text",
+  "x": 3544,
+  "y": 5218,
+  "width": 512,
+  "height": 31,
+  "rotation": 0,
+  "selrect": {
+    "x": 3544,
+    "y": 5218,
+    "width": 512,
+    "height": 31,
+    "x1": 3544,
+    "y1": 5218,
+    "x2": 4056,
+    "y2": 5249
+  },
+  "points": [
+    {
+      "x": 3544,
+      "y": 5218
+    },
+    {
+      "x": 4056,
+      "y": 5218
+    },
+    {
+      "x": 4056,
+      "y": 5249
+    },
+    {
+      "x": 3544,
+      "y": 5249
+    }
+  ],
+  "transform": {
+    "a": 1.0,
+    "b": 0.0,
+    "c": 0.0,
+    "d": 1.0,
+    "e": 0.0,
+    "f": 0.0
+  },
+  "transformInverse": {
+    "a": 1.0,
+    "b": 0.0,
+    "c": 0.0,
+    "d": 1.0,
+    "e": 0.0,
+    "f": 0.0
+  },
+  "parentId": "8735d186-df06-80d2-8009-23cc09a2f06b",
+  "frameId": "8735d186-df06-80d2-8009-23cc09a2f06b",
+  "flipX": null,
+  "flipY": null,
+  "growType": "fixed",
+  "content": {
+    "type": "root",
+    "children": [
+      {
+        "type": "paragraph-set",
+        "children": [
+          {
+            "lineHeight": "1.4",
+            "fontStyle": "normal",
+            "children": [
+              {
+                "lineHeight": "1.4",
+                "fontStyle": "normal",
+                "typographyRefId": null,
+                "textTransform": "none",
+                "textAlign": "left",
+                "fontId": "gfont-roboto",
+                "fontSize": "22",
+                "fontWeight": "400",
+                "typographyRefFile": null,
+                "textDirection": "ltr",
+                "fontVariantId": "regular",
+                "textDecoration": "none",
+                "letterSpacing": "0",
+                "fills": [
+                  {
+                    "fillColor": "#191c1b",
+                    "fillOpacity": 1
+                  }
+                ],
+                "fontFamily": "Roboto",
+                "text": "New item of alpha roadmap"
+              }
+            ],
+            "typographyRefId": null,
+            "textTransform": "none",
+            "textAlign": "left",
+            "fontId": "gfont-roboto",
+            "fontSize": "22",
+            "fontWeight": "400",
+            "typographyRefFile": null,
+            "textDirection": "ltr",
+            "type": "paragraph",
+            "fontVariantId": "regular",
+            "textDecoration": "none",
+            "letterSpacing": "0",
+            "fills": [
+              {
+                "fillColor": "#191c1b",
+                "fillOpacity": 1
+              }
+            ],
+            "fontFamily": "Roboto"
+          }
+        ]
+      }
+    ]
+  },
+  "constraintsV": "top",
+  "constraintsH": "left",
+  "positionData": [
+    {
+      "x": 3544,
+      "y": 5245.999999642372,
+      "width": 270.9624938964844,
+      "height": 26.399999618530273,
+      "x1": 0,
+      "y1": 1.600000023841858,
+      "x2": 270.9624938964844,
+      "y2": 27.99999964237213,
+      "fontStyle": "normal",
+      "textTransform": "none",
+      "fontSize": "22px",
+      "fontWeight": "400",
+      "textDecoration": "none",
+      "letterSpacing": "normal",
+      "fills": [
+        {
+          "fillColor": "#191c1b",
+          "fillOpacity": 1
+        }
+      ],
+      "direction": "ltr",
+      "fontFamily": "Roboto",
+      "text": "New item of alpha roadmap"
+    }
+  ],
+  "pageId": "8735d186-df06-80d2-8009-23ca343fc956"
+}

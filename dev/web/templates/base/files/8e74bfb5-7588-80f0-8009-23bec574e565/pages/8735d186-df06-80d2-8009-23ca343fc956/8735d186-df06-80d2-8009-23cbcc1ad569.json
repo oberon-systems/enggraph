@@ -1,0 +1,147 @@
+{
+  "id": "8735d186-df06-80d2-8009-23cbcc1ad569",
+  "name": "Take out",
+  "type": "text",
+  "x": 6557.440625,
+  "y": 294,
+  "width": 97,
+  "height": 20,
+  "rotation": 0,
+  "selrect": {
+    "x": 6557.440625,
+    "y": 294,
+    "width": 97,
+    "height": 20,
+    "x1": 6557.440625,
+    "y1": 294,
+    "x2": 6654.440625,
+    "y2": 314
+  },
+  "points": [
+    {
+      "x": 6557.440625,
+      "y": 294
+    },
+    {
+      "x": 6654.440625,
+      "y": 294
+    },
+    {
+      "x": 6654.440625,
+      "y": 314
+    },
+    {
+      "x": 6557.440625,
+      "y": 314
+    }
+  ],
+  "transform": {
+    "a": 1.0,
+    "b": 0.0,
+    "c": 0.0,
+    "d": 1.0,
+    "e": 0.0,
+    "f": 0.0
+  },
+  "transformInverse": {
+    "a": 1.0,
+    "b": 0.0,
+    "c": 0.0,
+    "d": 1.0,
+    "e": 0.0,
+    "f": 0.0
+  },
+  "parentId": "8735d186-df06-80d2-8009-23cbcc1ad52b",
+  "frameId": "8735d186-df06-80d2-8009-23cbcc1ad52b",
+  "flipX": null,
+  "flipY": null,
+  "growType": "fixed",
+  "content": {
+    "type": "root",
+    "children": [
+      {
+        "type": "paragraph-set",
+        "children": [
+          {
+            "lineHeight": "1.4",
+            "fontStyle": "normal",
+            "children": [
+              {
+                "lineHeight": "1.4",
+                "fontStyle": "normal",
+                "typographyRefId": null,
+                "textTransform": "none",
+                "textAlign": "left",
+                "fontId": "gfont-roboto",
+                "fontSize": "14",
+                "fontWeight": "500",
+                "typographyRefFile": null,
+                "textDirection": "ltr",
+                "fontVariantId": "500",
+                "textDecoration": "none",
+                "letterSpacing": "0",
+                "fills": [
+                  {
+                    "fillColor": "#006b5b",
+                    "fillOpacity": 1
+                  }
+                ],
+                "fontFamily": "Roboto",
+                "text": "Take out"
+              }
+            ],
+            "typographyRefId": null,
+            "textTransform": "none",
+            "textAlign": "center",
+            "fontId": "gfont-roboto",
+            "fontSize": "14",
+            "fontWeight": "500",
+            "typographyRefFile": null,
+            "textDirection": "ltr",
+            "type": "paragraph",
+            "fontVariantId": "500",
+            "textDecoration": "none",
+            "letterSpacing": "0",
+            "fills": [
+              {
+                "fillColor": "#006b5b",
+                "fillOpacity": 1
+              }
+            ],
+            "fontFamily": "Roboto"
+          }
+        ]
+      }
+    ]
+  },
+  "constraintsV": "top",
+  "constraintsH": "left",
+  "positionData": [
+    {
+      "x": 6579.07812576294,
+      "y": 311.60000002384186,
+      "width": 53.71249771118164,
+      "height": 16,
+      "x1": 21.637500762939453,
+      "y1": 1.600000023841858,
+      "x2": 75.3499984741211,
+      "y2": 17.600000023841858,
+      "fontStyle": "normal",
+      "textTransform": "none",
+      "fontSize": "14px",
+      "fontWeight": "500",
+      "textDecoration": "none",
+      "letterSpacing": "normal",
+      "fills": [
+        {
+          "fillColor": "#006b5b",
+          "fillOpacity": 1
+        }
+      ],
+      "direction": "ltr",
+      "fontFamily": "Roboto",
+      "text": "Take out"
+    }
+  ],
+  "pageId": "8735d186-df06-80d2-8009-23ca343fc956"
+}

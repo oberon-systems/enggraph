@@ -1,0 +1,220 @@
+{
+  "id": "8735d186-df06-80d2-8009-23cbb0f1d3bf",
+  "name": "This writes the row and reads nothing ye",
+  "type": "text",
+  "x": 2004,
+  "y": 560,
+  "width": 512,
+  "height": 40,
+  "rotation": 0,
+  "selrect": {
+    "x": 2004,
+    "y": 560,
+    "width": 512,
+    "height": 40,
+    "x1": 2004,
+    "y1": 560,
+    "x2": 2516,
+    "y2": 600
+  },
+  "points": [
+    {
+      "x": 2004,
+      "y": 560
+    },
+    {
+      "x": 2516,
+      "y": 560
+    },
+    {
+      "x": 2516,
+      "y": 600
+    },
+    {
+      "x": 2004,
+      "y": 600
+    }
+  ],
+  "transform": {
+    "a": 1.0,
+    "b": 0.0,
+    "c": 0.0,
+    "d": 1.0,
+    "e": 0.0,
+    "f": 0.0
+  },
+  "transformInverse": {
+    "a": 1.0,
+    "b": 0.0,
+    "c": 0.0,
+    "d": 1.0,
+    "e": 0.0,
+    "f": 0.0
+  },
+  "parentId": "8735d186-df06-80d2-8009-23cbb06c3bf4",
+  "frameId": "8735d186-df06-80d2-8009-23cbb06c3bf4",
+  "flipX": null,
+  "flipY": null,
+  "growType": "fixed",
+  "content": {
+    "type": "root",
+    "children": [
+      {
+        "type": "paragraph-set",
+        "children": [
+          {
+            "lineHeight": "1.4",
+            "fontStyle": "normal",
+            "children": [
+              {
+                "lineHeight": "1.4",
+                "fontStyle": "normal",
+                "typographyRefId": null,
+                "textTransform": "none",
+                "textAlign": "left",
+                "fontId": "gfont-roboto",
+                "fontSize": "14",
+                "fontWeight": "400",
+                "typographyRefFile": null,
+                "textDirection": "ltr",
+                "fontVariantId": "regular",
+                "textDecoration": "none",
+                "letterSpacing": "0",
+                "fills": [
+                  {
+                    "fillColor": "#6f7976",
+                    "fillOpacity": 1
+                  }
+                ],
+                "fontFamily": "Roboto",
+                "text": "This writes the row and reads nothing yet. On the host holding the directory, run"
+              }
+            ],
+            "typographyRefId": null,
+            "textTransform": "none",
+            "textAlign": "left",
+            "fontId": "gfont-roboto",
+            "fontSize": "14",
+            "fontWeight": "400",
+            "typographyRefFile": null,
+            "textDirection": "ltr",
+            "type": "paragraph",
+            "fontVariantId": "regular",
+            "textDecoration": "none",
+            "letterSpacing": "0",
+            "fills": [
+              {
+                "fillColor": "#6f7976",
+                "fillOpacity": 1
+              }
+            ],
+            "fontFamily": "Roboto"
+          },
+          {
+            "lineHeight": "1.4",
+            "fontStyle": "normal",
+            "children": [
+              {
+                "lineHeight": "1.4",
+                "fontStyle": "normal",
+                "typographyRefId": null,
+                "textTransform": "none",
+                "textAlign": "left",
+                "fontId": "gfont-roboto",
+                "fontSize": "14",
+                "fontWeight": "400",
+                "typographyRefFile": null,
+                "textDirection": "ltr",
+                "fontVariantId": "regular",
+                "textDecoration": "none",
+                "letterSpacing": "0",
+                "fills": [
+                  {
+                    "fillColor": "#6f7976",
+                    "fillOpacity": 1
+                  }
+                ],
+                "fontFamily": "Roboto",
+                "text": "enggraph-agent project add; bind it on the Agents page, then index it from here."
+              }
+            ],
+            "typographyRefId": null,
+            "textTransform": "none",
+            "textAlign": "left",
+            "fontId": "gfont-roboto",
+            "fontSize": "14",
+            "fontWeight": "400",
+            "typographyRefFile": null,
+            "textDirection": "ltr",
+            "type": "paragraph",
+            "fontVariantId": "regular",
+            "textDecoration": "none",
+            "letterSpacing": "0",
+            "fills": [
+              {
+                "fillColor": "#6f7976",
+                "fillOpacity": 1
+              }
+            ],
+            "fontFamily": "Roboto"
+          }
+        ]
+      }
+    ]
+  },
+  "constraintsV": "top",
+  "constraintsH": "left",
+  "positionData": [
+    {
+      "x": 2004,
+      "y": 577.6000000238419,
+      "width": 490.38751220703125,
+      "height": 16,
+      "x1": 0,
+      "y1": 1.600000023841858,
+      "x2": 490.38751220703125,
+      "y2": 17.600000023841858,
+      "fontStyle": "normal",
+      "textTransform": "none",
+      "fontSize": "14px",
+      "fontWeight": "400",
+      "textDecoration": "none",
+      "letterSpacing": "normal",
+      "fills": [
+        {
+          "fillColor": "#6f7976",
+          "fillOpacity": 1
+        }
+      ],
+      "direction": "ltr",
+      "fontFamily": "Roboto",
+      "text": "This writes the row and reads nothing yet. On the host holding the directory, run"
+    },
+    {
+      "x": 2004,
+      "y": 597.2000007629395,
+      "width": 489.4750061035156,
+      "height": 16,
+      "x1": 0,
+      "y1": 21.200000762939453,
+      "x2": 489.4750061035156,
+      "y2": 37.20000076293945,
+      "fontStyle": "normal",
+      "textTransform": "none",
+      "fontSize": "14px",
+      "fontWeight": "400",
+      "textDecoration": "none",
+      "letterSpacing": "normal",
+      "fills": [
+        {
+          "fillColor": "#6f7976",
+          "fillOpacity": 1
+        }
+      ],
+      "direction": "ltr",
+      "fontFamily": "Roboto",
+      "text": "enggraph-agent project add; bind it on the Agents page, then index it from here."
+    }
+  ],
+  "pageId": "8735d186-df06-80d2-8009-23bf2b07291e"
+}

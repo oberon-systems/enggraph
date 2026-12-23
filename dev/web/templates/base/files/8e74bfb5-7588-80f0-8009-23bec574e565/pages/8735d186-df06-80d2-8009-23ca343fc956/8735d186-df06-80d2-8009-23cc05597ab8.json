@@ -1,0 +1,82 @@
+{
+  "id": "8735d186-df06-80d2-8009-23cc05597ab8",
+  "name": "Delete button",
+  "type": "rect",
+  "x": 1264,
+  "y": 5582,
+  "width": 82,
+  "height": 32,
+  "rotation": 0,
+  "selrect": {
+    "x": 1264,
+    "y": 5582,
+    "width": 82,
+    "height": 32,
+    "x1": 1264,
+    "y1": 5582,
+    "x2": 1346,
+    "y2": 5614
+  },
+  "points": [
+    {
+      "x": 1264,
+      "y": 5582
+    },
+    {
+      "x": 1346,
+      "y": 5582
+    },
+    {
+      "x": 1346,
+      "y": 5614
+    },
+    {
+      "x": 1264,
+      "y": 5614
+    }
+  ],
+  "transform": {
+    "a": 1.0,
+    "b": 0.0,
+    "c": 0.0,
+    "d": 1.0,
+    "e": 0.0,
+    "f": 0.0
+  },
+  "transformInverse": {
+    "a": 1.0,
+    "b": 0.0,
+    "c": 0.0,
+    "d": 1.0,
+    "e": 0.0,
+    "f": 0.0
+  },
+  "parentId": "8735d186-df06-80d2-8009-23cbfb41d9cd",
+  "frameId": "8735d186-df06-80d2-8009-23cbfb41d9cd",
+  "flipX": null,
+  "flipY": null,
+  "r2": 16,
+  "proportionLock": false,
+  "pageId": "8735d186-df06-80d2-8009-23ca343fc956",
+  "r3": 16,
+  "constraintsV": "top",
+  "constraintsH": "left",
+  "r1": 16,
+  "strokes": [
+    {
+      "strokeStyle": "solid",
+      "strokeColor": "#ba1a1a",
+      "strokeOpacity": 1,
+      "strokeAlignment": "inner",
+      "strokeWidth": 1
+    }
+  ],
+  "proportion": 1,
+  "r4": 16,
+  "fills": [
+    {
+      "fillColor": "#ffffff",
+      "fillOpacity": 1
+    }
+  ]
+}

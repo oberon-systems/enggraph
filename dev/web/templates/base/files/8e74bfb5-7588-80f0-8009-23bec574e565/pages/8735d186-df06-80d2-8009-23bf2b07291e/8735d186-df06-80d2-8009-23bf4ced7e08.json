@@ -1,0 +1,83 @@
+{
+  "id": "8735d186-df06-80d2-8009-23bf4ced7e08",
+  "name": "New project button",
+  "type": "rect",
+  "x": 1260,
+  "y": 92,
+  "width": 148,
+  "height": 40,
+  "rotation": 0,
+  "selrect": {
+    "x": 1260,
+    "y": 92,
+    "width": 148,
+    "height": 40,
+    "x1": 1260,
+    "y1": 92,
+    "x2": 1408,
+    "y2": 132
+  },
+  "points": [
+    {
+      "x": 1260,
+      "y": 92
+    },
+    {
+      "x": 1408,
+      "y": 92
+    },
+    {
+      "x": 1408,
+      "y": 132
+    },
+    {
+      "x": 1260,
+      "y": 132
+    }
+  ],
+  "transform": {
+    "a": 1.0,
+    "b": 0.0,
+    "c": 0.0,
+    "d": 1.0,
+    "e": 0.0,
+    "f": 0.0
+  },
+  "transformInverse": {
+    "a": 1.0,
+    "b": 0.0,
+    "c": 0.0,
+    "d": 1.0,
+    "e": 0.0,
+    "f": 0.0
+  },
+  "parentId": "8735d186-df06-80d2-8009-23bf4c67d53c",
+  "frameId": "8735d186-df06-80d2-8009-23bf4c67d53c",
+  "flipX": null,
+  "flipY": null,
+  "r2": 20,
+  "proportionLock": false,
+  "pageId": "8735d186-df06-80d2-8009-23bf2b07291e",
+  "r3": 20,
+  "constraintsV": "top",
+  "interactions": [
+    {
+      "eventType": "click",
+      "actionType": "navigate",
+      "destination": "8735d186-df06-80d2-8009-23cbb06c3bf4",
+      "positionRelativeTo": null,
+      "preserveScroll": false
+    }
+  ],
+  "constraintsH": "left",
+  "r1": 20,
+  "strokes": [],
+  "proportion": 1,
+  "r4": 20,
+  "fills": [
+    {
+      "fillColor": "#006b5b",
+      "fillOpacity": 1
+    }
+  ]
+}

@@ -1,0 +1,74 @@
+{
+  "id": "8735d186-df06-80d2-8009-23cbb06c3c17",
+  "name": "New project button",
+  "type": "rect",
+  "x": 2800,
+  "y": 92,
+  "width": 148,
+  "height": 40,
+  "rotation": 0,
+  "selrect": {
+    "x": 2800,
+    "y": 92,
+    "width": 148,
+    "height": 40,
+    "x1": 2800,
+    "y1": 92,
+    "x2": 2948,
+    "y2": 132
+  },
+  "points": [
+    {
+      "x": 2800,
+      "y": 92
+    },
+    {
+      "x": 2948,
+      "y": 92
+    },
+    {
+      "x": 2948,
+      "y": 132
+    },
+    {
+      "x": 2800,
+      "y": 132
+    }
+  ],
+  "transform": {
+    "a": 1.0,
+    "b": 0.0,
+    "c": 0.0,
+    "d": 1.0,
+    "e": 0.0,
+    "f": 0.0
+  },
+  "transformInverse": {
+    "a": 1.0,
+    "b": 0.0,
+    "c": 0.0,
+    "d": 1.0,
+    "e": 0.0,
+    "f": 0.0
+  },
+  "parentId": "8735d186-df06-80d2-8009-23cbb06c3bf4",
+  "frameId": "8735d186-df06-80d2-8009-23cbb06c3bf4",
+  "flipX": null,
+  "flipY": null,
+  "r2": 20,
+  "proportionLock": false,
+  "pageId": "8735d186-df06-80d2-8009-23bf2b07291e",
+  "r3": 20,
+  "constraintsV": "top",
+  "constraintsH": "left",
+  "r1": 20,
+  "strokes": [],
+  "proportion": 1,
+  "r4": 20,
+  "fills": [
+    {
+      "fillColor": "#006b5b",
+      "fillOpacity": 1
+    }
+  ]
+}

@@ -1,0 +1,70 @@
+{
+  "id": "8735d186-df06-80d2-8009-23cc12c24140",
+  "name": "bullet",
+  "type": "circle",
+  "x": 2010,
+  "y": 480,
+  "width": 5,
+  "height": 5,
+  "rotation": 0,
+  "selrect": {
+    "x": 2010,
+    "y": 480,
+    "width": 5,
+    "height": 5,
+    "x1": 2010,
+    "y1": 480,
+    "x2": 2015,
+    "y2": 485
+  },
+  "points": [
+    {
+      "x": 2010,
+      "y": 480
+    },
+    {
+      "x": 2015,
+      "y": 480
+    },
+    {
+      "x": 2015,
+      "y": 485
+    },
+    {
+      "x": 2010,
+      "y": 485
+    }
+  ],
+  "transform": {
+    "a": 1.0,
+    "b": 0.0,
+    "c": 0.0,
+    "d": 1.0,
+    "e": 0.0,
+    "f": 0.0
+  },
+  "transformInverse": {
+    "a": 1.0,
+    "b": 0.0,
+    "c": 0.0,
+    "d": 1.0,
+    "e": 0.0,
+    "f": 0.0
+  },
+  "parentId": "8735d186-df06-80d2-8009-23cc12965315",
+  "frameId": "8735d186-df06-80d2-8009-23cc12965315",
+  "flipX": null,
+  "flipY": null,
+  "proportionLock": false,
+  "constraintsV": "top",
+  "constraintsH": "left",
+  "strokes": [],
+  "proportion": 1,
+  "fills": [
+    {
+      "fillColor": "#3f4946",
+      "fillOpacity": 1
+    }
+  ],
+  "pageId": "8735d186-df06-80d2-8009-23ca399f873c"
+}

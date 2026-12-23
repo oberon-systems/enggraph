@@ -1,0 +1,74 @@
+{
+  "id": "8735d186-df06-80d2-8009-23cbe7041161",
+  "name": "chip bug",
+  "type": "rect",
+  "x": 734,
+  "y": 3586,
+  "width": 42,
+  "height": 24,
+  "rotation": 0,
+  "selrect": {
+    "x": 734,
+    "y": 3586,
+    "width": 42,
+    "height": 24,
+    "x1": 734,
+    "y1": 3586,
+    "x2": 776,
+    "y2": 3610
+  },
+  "points": [
+    {
+      "x": 734,
+      "y": 3586
+    },
+    {
+      "x": 776,
+      "y": 3586
+    },
+    {
+      "x": 776,
+      "y": 3610
+    },
+    {
+      "x": 734,
+      "y": 3610
+    }
+  ],
+  "transform": {
+    "a": 1.0,
+    "b": 0.0,
+    "c": 0.0,
+    "d": 1.0,
+    "e": 0.0,
+    "f": 0.0
+  },
+  "transformInverse": {
+    "a": 1.0,
+    "b": 0.0,
+    "c": 0.0,
+    "d": 1.0,
+    "e": 0.0,
+    "f": 0.0
+  },
+  "parentId": "8735d186-df06-80d2-8009-23cbdfc63d25",
+  "frameId": "8735d186-df06-80d2-8009-23cbdfc63d25",
+  "flipX": null,
+  "flipY": null,
+  "r2": 12,
+  "proportionLock": false,
+  "pageId": "8735d186-df06-80d2-8009-23ca343fc956",
+  "r3": 12,
+  "constraintsV": "top",
+  "constraintsH": "left",
+  "r1": 12,
+  "strokes": [],
+  "proportion": 1,
+  "r4": 12,
+  "fills": [
+    {
+      "fillColor": "#ffdad6",
+      "fillOpacity": 1
+    }
+  ]
+}

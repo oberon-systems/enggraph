@@ -1,0 +1,147 @@
+{
+  "id": "8735d186-df06-80d2-8009-23cc15894d5e",
+  "name": "The parser returns no node for a file wi",
+  "type": "text",
+  "x": 1824,
+  "y": 309,
+  "width": 1104,
+  "height": 20,
+  "rotation": 0,
+  "selrect": {
+    "x": 1824,
+    "y": 309,
+    "width": 1104,
+    "height": 20,
+    "x1": 1824,
+    "y1": 309,
+    "x2": 2928,
+    "y2": 329
+  },
+  "points": [
+    {
+      "x": 1824,
+      "y": 309
+    },
+    {
+      "x": 2928,
+      "y": 309
+    },
+    {
+      "x": 2928,
+      "y": 329
+    },
+    {
+      "x": 1824,
+      "y": 329
+    }
+  ],
+  "transform": {
+    "a": 1.0,
+    "b": 0.0,
+    "c": 0.0,
+    "d": 1.0,
+    "e": 0.0,
+    "f": 0.0
+  },
+  "transformInverse": {
+    "a": 1.0,
+    "b": 0.0,
+    "c": 0.0,
+    "d": 1.0,
+    "e": 0.0,
+    "f": 0.0
+  },
+  "parentId": "8735d186-df06-80d2-8009-23cc15894d2a",
+  "frameId": "8735d186-df06-80d2-8009-23cc15894d2a",
+  "flipX": null,
+  "flipY": null,
+  "growType": "fixed",
+  "content": {
+    "type": "root",
+    "children": [
+      {
+        "type": "paragraph-set",
+        "children": [
+          {
+            "lineHeight": "1.4",
+            "fontStyle": "normal",
+            "children": [
+              {
+                "lineHeight": "1.4",
+                "fontStyle": "normal",
+                "typographyRefId": null,
+                "textTransform": "none",
+                "textAlign": "left",
+                "fontId": "gfont-roboto",
+                "fontSize": "14",
+                "fontWeight": "400",
+                "typographyRefFile": null,
+                "textDirection": "ltr",
+                "fontVariantId": "regular",
+                "textDecoration": "none",
+                "letterSpacing": "0",
+                "fills": [
+                  {
+                    "fillColor": "#191c1b",
+                    "fillOpacity": 1
+                  }
+                ],
+                "fontFamily": "Roboto",
+                "text": "The parser returns no node for a file without text, and the walk drops what has no node."
+              }
+            ],
+            "typographyRefId": null,
+            "textTransform": "none",
+            "textAlign": "left",
+            "fontId": "gfont-roboto",
+            "fontSize": "14",
+            "fontWeight": "400",
+            "typographyRefFile": null,
+            "textDirection": "ltr",
+            "type": "paragraph",
+            "fontVariantId": "regular",
+            "textDecoration": "none",
+            "letterSpacing": "0",
+            "fills": [
+              {
+                "fillColor": "#191c1b",
+                "fillOpacity": 1
+              }
+            ],
+            "fontFamily": "Roboto"
+          }
+        ]
+      }
+    ]
+  },
+  "constraintsV": "top",
+  "constraintsH": "left",
+  "positionData": [
+    {
+      "x": 1824,
+      "y": 326.60000002384186,
+      "width": 540.1000366210938,
+      "height": 16,
+      "x1": 0,
+      "y1": 1.600000023841858,
+      "x2": 540.1000366210938,
+      "y2": 17.600000023841858,
+      "fontStyle": "normal",
+      "textTransform": "none",
+      "fontSize": "14px",
+      "fontWeight": "400",
+      "textDecoration": "none",
+      "letterSpacing": "normal",
+      "fills": [
+        {
+          "fillColor": "#191c1b",
+          "fillOpacity": 1
+        }
+      ],
+      "direction": "ltr",
+      "fontFamily": "Roboto",
+      "text": "The parser returns no node for a file without text, and the walk drops what has no node."
+    }
+  ],
+  "pageId": "8735d186-df06-80d2-8009-23ca3a45df18"
+}

@@ -1,0 +1,75 @@
+{
+  "id": "8735d186-df06-80d2-8009-23cbf6bca5c0",
+  "name": "icon drop",
+  "type": "group",
+  "x": 1052,
+  "y": 4646,
+  "width": 24,
+  "height": 24,
+  "rotation": 0,
+  "selrect": {
+    "x": 1052,
+    "y": 4646,
+    "width": 24,
+    "height": 24,
+    "x1": 1052,
+    "y1": 4646,
+    "x2": 1076,
+    "y2": 4670
+  },
+  "points": [
+    {
+      "x": 1052,
+      "y": 4646
+    },
+    {
+      "x": 1076,
+      "y": 4646
+    },
+    {
+      "x": 1076,
+      "y": 4670
+    },
+    {
+      "x": 1052,
+      "y": 4670
+    }
+  ],
+  "transform": {
+    "a": 1.0,
+    "b": 0.0,
+    "c": 0.0,
+    "d": 1.0,
+    "e": 0.0,
+    "f": 0.0
+  },
+  "transformInverse": {
+    "a": 1.0,
+    "b": 0.0,
+    "c": 0.0,
+    "d": 1.0,
+    "e": 0.0,
+    "f": 0.0
+  },
+  "parentId": "8735d186-df06-80d2-8009-23cbed6b92ac",
+  "frameId": "8735d186-df06-80d2-8009-23cbed6b92ac",
+  "flipX": false,
+  "flipY": false,
+  "svgAttrs": {
+    "width": "24",
+    "height": "24"
+  },
+  "proportionLock": false,
+  "pageId": "8735d186-df06-80d2-8009-23ca343fc956",
+  "constraintsV": "top",
+  "constraintsH": "left",
+  "svgDefs": {},
+  "strokes": [],
+  "proportion": 1,
+  "fills": [],
+  "shapes": [
+    "8735d186-df06-80d2-8009-23cbf6bd5051",
+    "8735d186-df06-80d2-8009-23cbf6bd5052",
+    "8735d186-df06-80d2-8009-23cbf6bd5053"
+  ]
+}

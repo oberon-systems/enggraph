@@ -1,0 +1,74 @@
+{
+  "id": "8735d186-df06-80d2-8009-23cc09a304ab",
+  "name": "New roadmap button",
+  "type": "rect",
+  "x": 4356,
+  "y": 5412,
+  "width": 132,
+  "height": 40,
+  "rotation": 0,
+  "selrect": {
+    "x": 4356,
+    "y": 5412,
+    "width": 132,
+    "height": 40,
+    "x1": 4356,
+    "y1": 5412,
+    "x2": 4488,
+    "y2": 5452
+  },
+  "points": [
+    {
+      "x": 4356,
+      "y": 5412
+    },
+    {
+      "x": 4488,
+      "y": 5412
+    },
+    {
+      "x": 4488,
+      "y": 5452
+    },
+    {
+      "x": 4356,
+      "y": 5452
+    }
+  ],
+  "transform": {
+    "a": 1.0,
+    "b": 0.0,
+    "c": 0.0,
+    "d": 1.0,
+    "e": 0.0,
+    "f": 0.0
+  },
+  "transformInverse": {
+    "a": 1.0,
+    "b": 0.0,
+    "c": 0.0,
+    "d": 1.0,
+    "e": 0.0,
+    "f": 0.0
+  },
+  "parentId": "8735d186-df06-80d2-8009-23cc09a2f06b",
+  "frameId": "8735d186-df06-80d2-8009-23cc09a2f06b",
+  "flipX": null,
+  "flipY": null,
+  "r2": 20,
+  "proportionLock": false,
+  "pageId": "8735d186-df06-80d2-8009-23ca343fc956",
+  "r3": 20,
+  "constraintsV": "top",
+  "constraintsH": "left",
+  "r1": 20,
+  "strokes": [],
+  "proportion": 1,
+  "r4": 20,
+  "fills": [
+    {
+      "fillColor": "#006b5b",
+      "fillOpacity": 1
+    }
+  ]
+}

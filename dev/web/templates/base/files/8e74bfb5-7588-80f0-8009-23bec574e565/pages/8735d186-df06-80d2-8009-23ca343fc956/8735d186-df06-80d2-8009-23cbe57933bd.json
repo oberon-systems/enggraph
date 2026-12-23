@@ -1,0 +1,83 @@
+{
+  "id": "8735d186-df06-80d2-8009-23cbe57933bd",
+  "name": "New issue button",
+  "type": "rect",
+  "x": 1300,
+  "y": 3412,
+  "width": 108,
+  "height": 40,
+  "rotation": 0,
+  "selrect": {
+    "x": 1300,
+    "y": 3412,
+    "width": 108,
+    "height": 40,
+    "x1": 1300,
+    "y1": 3412,
+    "x2": 1408,
+    "y2": 3452
+  },
+  "points": [
+    {
+      "x": 1300,
+      "y": 3412
+    },
+    {
+      "x": 1408,
+      "y": 3412
+    },
+    {
+      "x": 1408,
+      "y": 3452
+    },
+    {
+      "x": 1300,
+      "y": 3452
+    }
+  ],
+  "transform": {
+    "a": 1.0,
+    "b": 0.0,
+    "c": 0.0,
+    "d": 1.0,
+    "e": 0.0,
+    "f": 0.0
+  },
+  "transformInverse": {
+    "a": 1.0,
+    "b": 0.0,
+    "c": 0.0,
+    "d": 1.0,
+    "e": 0.0,
+    "f": 0.0
+  },
+  "parentId": "8735d186-df06-80d2-8009-23cbdfc63d25",
+  "frameId": "8735d186-df06-80d2-8009-23cbdfc63d25",
+  "flipX": null,
+  "flipY": null,
+  "r2": 20,
+  "proportionLock": false,
+  "pageId": "8735d186-df06-80d2-8009-23ca343fc956",
+  "r3": 20,
+  "constraintsV": "top",
+  "interactions": [
+    {
+      "eventType": "click",
+      "actionType": "navigate",
+      "destination": "8735d186-df06-80d2-8009-23cbe93e0391",
+      "positionRelativeTo": null,
+      "preserveScroll": false
+    }
+  ],
+  "constraintsH": "left",
+  "r1": 20,
+  "strokes": [],
+  "proportion": 1,
+  "r4": 20,
+  "fills": [
+    {
+      "fillColor": "#006b5b",
+      "fillOpacity": 1
+    }
+  ]
+}

@@ -1,0 +1,82 @@
+{
+  "id": "8735d186-df06-80d2-8009-23cc1296533f",
+  "name": "Project field",
+  "type": "rect",
+  "x": 1804,
+  "y": 208,
+  "width": 200,
+  "height": 40,
+  "rotation": 0,
+  "selrect": {
+    "x": 1804,
+    "y": 208,
+    "width": 200,
+    "height": 40,
+    "x1": 1804,
+    "y1": 208,
+    "x2": 2004,
+    "y2": 248
+  },
+  "points": [
+    {
+      "x": 1804,
+      "y": 208
+    },
+    {
+      "x": 2004,
+      "y": 208
+    },
+    {
+      "x": 2004,
+      "y": 248
+    },
+    {
+      "x": 1804,
+      "y": 248
+    }
+  ],
+  "transform": {
+    "a": 1.0,
+    "b": 0.0,
+    "c": 0.0,
+    "d": 1.0,
+    "e": 0.0,
+    "f": 0.0
+  },
+  "transformInverse": {
+    "a": 1.0,
+    "b": 0.0,
+    "c": 0.0,
+    "d": 1.0,
+    "e": 0.0,
+    "f": 0.0
+  },
+  "parentId": "8735d186-df06-80d2-8009-23cc12965315",
+  "frameId": "8735d186-df06-80d2-8009-23cc12965315",
+  "flipX": null,
+  "flipY": null,
+  "r2": 4,
+  "proportionLock": false,
+  "pageId": "8735d186-df06-80d2-8009-23ca399f873c",
+  "r3": 4,
+  "constraintsV": "top",
+  "constraintsH": "left",
+  "r1": 4,
+  "strokes": [
+    {
+      "strokeStyle": "solid",
+      "strokeColor": "#6f7976",
+      "strokeOpacity": 1,
+      "strokeAlignment": "inner",
+      "strokeWidth": 1
+    }
+  ],
+  "proportion": 1,
+  "r4": 4,
+  "fills": [
+    {
+      "fillColor": "#ffffff",
+      "fillOpacity": 1
+    }
+  ]
+}

@@ -1,0 +1,147 @@
+{
+  "id": "8735d186-df06-80d2-8009-23cc0ebeb4c3",
+  "name": "Log out",
+  "type": "text",
+  "x": 1350,
+  "y": 22,
+  "width": 64,
+  "height": 20,
+  "rotation": 0,
+  "selrect": {
+    "x": 1350,
+    "y": 22,
+    "width": 64,
+    "height": 20,
+    "x1": 1350,
+    "y1": 22,
+    "x2": 1414,
+    "y2": 42
+  },
+  "points": [
+    {
+      "x": 1350,
+      "y": 22
+    },
+    {
+      "x": 1414,
+      "y": 22
+    },
+    {
+      "x": 1414,
+      "y": 42
+    },
+    {
+      "x": 1350,
+      "y": 42
+    }
+  ],
+  "transform": {
+    "a": 1.0,
+    "b": 0.0,
+    "c": 0.0,
+    "d": 1.0,
+    "e": 0.0,
+    "f": 0.0
+  },
+  "transformInverse": {
+    "a": 1.0,
+    "b": 0.0,
+    "c": 0.0,
+    "d": 1.0,
+    "e": 0.0,
+    "f": 0.0
+  },
+  "parentId": "8735d186-df06-80d2-8009-23cc0e901417",
+  "frameId": "8735d186-df06-80d2-8009-23cc0e901417",
+  "flipX": null,
+  "flipY": null,
+  "growType": "fixed",
+  "content": {
+    "type": "root",
+    "children": [
+      {
+        "type": "paragraph-set",
+        "children": [
+          {
+            "lineHeight": "1.4",
+            "fontStyle": "normal",
+            "children": [
+              {
+                "lineHeight": "1.4",
+                "fontStyle": "normal",
+                "typographyRefId": null,
+                "textTransform": "none",
+                "textAlign": "left",
+                "fontId": "gfont-roboto",
+                "fontSize": "14",
+                "fontWeight": "500",
+                "typographyRefFile": null,
+                "textDirection": "ltr",
+                "fontVariantId": "500",
+                "textDecoration": "none",
+                "letterSpacing": "0",
+                "fills": [
+                  {
+                    "fillColor": "#3f4946",
+                    "fillOpacity": 1
+                  }
+                ],
+                "fontFamily": "Roboto",
+                "text": "Log out"
+              }
+            ],
+            "typographyRefId": null,
+            "textTransform": "none",
+            "textAlign": "left",
+            "fontId": "gfont-roboto",
+            "fontSize": "14",
+            "fontWeight": "500",
+            "typographyRefFile": null,
+            "textDirection": "ltr",
+            "type": "paragraph",
+            "fontVariantId": "500",
+            "textDecoration": "none",
+            "letterSpacing": "0",
+            "fills": [
+              {
+                "fillColor": "#3f4946",
+                "fillOpacity": 1
+              }
+            ],
+            "fontFamily": "Roboto"
+          }
+        ]
+      }
+    ]
+  },
+  "constraintsV": "top",
+  "constraintsH": "left",
+  "positionData": [
+    {
+      "x": 1350,
+      "y": 39.60000002384186,
+      "width": 47.3125,
+      "height": 16,
+      "x1": 0,
+      "y1": 1.600000023841858,
+      "x2": 47.3125,
+      "y2": 17.600000023841858,
+      "fontStyle": "normal",
+      "textTransform": "none",
+      "fontSize": "14px",
+      "fontWeight": "500",
+      "textDecoration": "none",
+      "letterSpacing": "normal",
+      "fills": [
+        {
+          "fillColor": "#3f4946",
+          "fillOpacity": 1
+        }
+      ],
+      "direction": "ltr",
+      "fontFamily": "Roboto",
+      "text": "Log out"
+    }
+  ],
+  "pageId": "8735d186-df06-80d2-8009-23ca39141425"
+}

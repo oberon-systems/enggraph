@@ -1,0 +1,74 @@
+{
+  "id": "8735d186-df06-80d2-8009-23cbdcc2a783",
+  "name": "Take it out button",
+  "type": "rect",
+  "x": 3939,
+  "y": 2533,
+  "width": 117,
+  "height": 40,
+  "rotation": 0,
+  "selrect": {
+    "x": 3939,
+    "y": 2533,
+    "width": 117,
+    "height": 40,
+    "x1": 3939,
+    "y1": 2533,
+    "x2": 4056,
+    "y2": 2573
+  },
+  "points": [
+    {
+      "x": 3939,
+      "y": 2533
+    },
+    {
+      "x": 4056,
+      "y": 2533
+    },
+    {
+      "x": 4056,
+      "y": 2573
+    },
+    {
+      "x": 3939,
+      "y": 2573
+    }
+  ],
+  "transform": {
+    "a": 1.0,
+    "b": 0.0,
+    "c": 0.0,
+    "d": 1.0,
+    "e": 0.0,
+    "f": 0.0
+  },
+  "transformInverse": {
+    "a": 1.0,
+    "b": 0.0,
+    "c": 0.0,
+    "d": 1.0,
+    "e": 0.0,
+    "f": 0.0
+  },
+  "parentId": "8735d186-df06-80d2-8009-23cbdc46e7f2",
+  "frameId": "8735d186-df06-80d2-8009-23cbdc46e7f2",
+  "flipX": null,
+  "flipY": null,
+  "r2": 20,
+  "proportionLock": false,
+  "pageId": "8735d186-df06-80d2-8009-23ca343fc956",
+  "r3": 20,
+  "constraintsV": "top",
+  "constraintsH": "left",
+  "r1": 20,
+  "strokes": [],
+  "proportion": 1,
+  "r4": 20,
+  "fills": [
+    {
+      "fillColor": "#ba1a1a",
+      "fillOpacity": 1
+    }
+  ]
+}

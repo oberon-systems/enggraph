@@ -1,0 +1,82 @@
+{
+  "id": "8735d186-df06-80d2-8009-23cbdceb0a22",
+  "name": "Add to it button",
+  "type": "rect",
+  "x": 5785,
+  "y": 2284,
+  "width": 97,
+  "height": 40,
+  "rotation": 0,
+  "selrect": {
+    "x": 5785,
+    "y": 2284,
+    "width": 97,
+    "height": 40,
+    "x1": 5785,
+    "y1": 2284,
+    "x2": 5882,
+    "y2": 2324
+  },
+  "points": [
+    {
+      "x": 5785,
+      "y": 2284
+    },
+    {
+      "x": 5882,
+      "y": 2284
+    },
+    {
+      "x": 5882,
+      "y": 2324
+    },
+    {
+      "x": 5785,
+      "y": 2324
+    }
+  ],
+  "transform": {
+    "a": 1.0,
+    "b": 0.0,
+    "c": 0.0,
+    "d": 1.0,
+    "e": 0.0,
+    "f": 0.0
+  },
+  "transformInverse": {
+    "a": 1.0,
+    "b": 0.0,
+    "c": 0.0,
+    "d": 1.0,
+    "e": 0.0,
+    "f": 0.0
+  },
+  "parentId": "8735d186-df06-80d2-8009-23cbdceb09ea",
+  "frameId": "8735d186-df06-80d2-8009-23cbdceb09ea",
+  "flipX": null,
+  "flipY": null,
+  "r2": 20,
+  "proportionLock": false,
+  "pageId": "8735d186-df06-80d2-8009-23ca343fc956",
+  "r3": 20,
+  "constraintsV": "top",
+  "constraintsH": "left",
+  "r1": 20,
+  "strokes": [
+    {
+      "strokeStyle": "solid",
+      "strokeColor": "#6f7976",
+      "strokeOpacity": 1,
+      "strokeAlignment": "inner",
+      "strokeWidth": 1
+    }
+  ],
+  "proportion": 1,
+  "r4": 20,
+  "fills": [
+    {
+      "fillColor": "#ffffff",
+      "fillOpacity": 1
+    }
+  ]
+}
