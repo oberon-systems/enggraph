@@ -3,10 +3,10 @@
 A disposable [Penpot](https://penpot.app) stack for drawing dashboard mockups.
 The stack itself is
 [penpot-local-stack](https://github.com/oberon-systems/penpot-local-stack),
-pinned in the root `Makefile` and installed by `make init`, so this directory
-holds only the mockups and the settings. Mockups live in `templates/` as
-unpacked Penpot exports, JSON plus SVG, so git shows readable diffs and an
-agent can read them directly.
+pinned in the root `requirements.toml` and installed by `make init`, so this
+directory holds only the mockups and the settings. Mockups live in
+`templates/` as unpacked Penpot exports, JSON plus SVG, so git shows readable
+diffs and an agent can read them directly.
 
 - [Install](#install)
 - [Design loop](#design-loop)
@@ -18,10 +18,10 @@ agent can read them directly.
 ## Install
 
 `make init` installs the package into `.venv`. A virtualenv created before
-the pin was added gets it with:
+the pin was added or moved gets it with:
 
 ```bash
-.venv/bin/pip install 'penpot-local-stack==0.1.0'
+.venv/bin/pip install --require-hashes -r requirements-tools.txt
 ```
 
 The package needs Python 3.12 or newer and Docker with the compose plugin.
@@ -38,8 +38,9 @@ make -C dev/web up
 through the printed `/autologin` link. If that session is lost, log in as
 `designer@example.com` with password `enggraph-design`.
 
-Draw in the browser at `http://localhost:9001`. When you are done, pick the
-file to export and the template to write it to, then let the stack go down:
+Draw in the browser at `http://enggraph-design.localhost:9002`. When you are
+done, pick the file to export and the template to write it to, then let the
+stack go down:
 
 ```bash
 make -C dev/web down
@@ -77,7 +78,7 @@ ignored by git.
 
 ```yaml
 templates: templates
-port: 9001
+port: 9002
 project: enggraph-design
 version: 2.17.2
 password: enggraph-design

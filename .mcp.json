@@ -9,7 +9,7 @@
     },
     "penpot": {
       "type": "http",
-      "url": "http://localhost:9001/mcp/claude"
+      "url": "http://localhost:9002/mcp/claude"
     }
   }
 }
