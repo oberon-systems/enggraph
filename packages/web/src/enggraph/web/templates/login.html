@@ -1,30 +1,42 @@
 {% extends "base.html" %}
-{% from "macros.html" import error_box %}
-{# Without a session the poll is answered by a redirect here, which reloads the page. #}
-{% block lamps %}{% endblock %}
-{% block main %}
-  <h1>Log in</h1>
-  {% if error %}
-    {{ error_box(error) }}
-  {% endif %}
-  {% if local %}
-    <p class="muted">
-      No identity provider is configured, so the dashboard takes an operator token. Issue one inside the stack with <code>python -m enggraph.core.authn issue --kind operator --name &lt;who&gt;</code>.
-    </p>
-    <form method="post" action="/auth/login">
-      <input type="hidden" name="next" value="{{ next }}">
-      <label>
-        Operator token
-        <input type="password" name="token" autocomplete="off" required>
-      </label>
-      <div class="row">
-        <button type="submit">Log in</button>
-      </div>
-    </form>
-  {% else %}
-    <p class="muted">The dashboard logs you in through {{ issuer }}.</p>
-    <div class="row">
-      <button type="button" data-href="/auth/login?next={{ next | urlencode }}">Log in again</button>
+{% from "macros.html" import error_box, logo %}
+{# Nobody is logged in here, so there is no navigation, and no poll to be redirected. #}
+{% block page %}
+  <main id="main" class="login">
+    <div class="login-card">
+      {{ logo() }}
+      <h1>enggraph</h1>
+      {% if local %}
+        <p>Log in with an operator token</p>
+        {% if error %}{{ error_box(error) }}{% endif %}
+        <form method="post" action="/auth/login">
+          <input type="hidden" name="next" value="{{ next }}">
+          <label class="field">
+            <span>Operator token</span>
+            <input type="password"
+                   name="token"
+                   placeholder="Paste the token"
+                   autocomplete="off"
+                   required
+                   autofocus>
+          </label>
+          <button type="submit">Log in</button>
+        </form>
+        <div class="login-help">
+          No token yet? Issue one inside the stack:
+          <pre>python -m enggraph.core.authn issue
+  --kind operator --name &lt;who&gt;</pre>
+        </div>
+      {% else %}
+        <p>Log in to the dashboard</p>
+        {% if error %}{{ error_box(error) }}{% endif %}
+        <div class="login-issuer">
+          You will continue at <code>{{ issuer }}</code>
+        </div>
+        <button type="button"
+                class="filled"
+                data-href="/auth/login?next={{ next | urlencode }}">Log in</button>
+      {% endif %}
     </div>
-  {% endif %}
+  </main>
 {% endblock %}

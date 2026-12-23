@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
-from enggraph.web import queues, view
+from enggraph.web import pages, queues, view
 from enggraph.web.routes.records import around_node
 from enggraph.web.routes.skills import frontmatter_name
 
@@ -13,8 +13,8 @@ def test_an_age_is_said_in_its_coarsest_unit() -> None:
     """Hold that an age is said in its coarsest unit."""
     assert view.age(5) == "just now"
     assert view.age(120) == "2 min ago"
-    assert view.age(3600) == "1 hour ago"
-    assert view.age(3 * 86400) == "3 days ago"
+    assert view.age(3600) == "1 h ago"
+    assert view.age(3 * 86400) == "3 d ago"
 
 
 def test_a_moment_is_spelled_from_a_string_or_a_datetime() -> None:
@@ -24,6 +24,31 @@ def test_a_moment_is_spelled_from_a_string_or_a_datetime() -> None:
     assert view.when(datetime(2026, 10, 13, 7, 18, 26, tzinfo=UTC)) == spelled
     assert view.when(datetime(2026, 10, 13, 7, 18, 26)) == spelled
     assert view.when(None) == "never"
+
+
+def test_an_index_ages_from_fresh_to_overdue() -> None:
+    """Hold that a day is fresh, a week is stale and anything older is overdue."""
+    assert view.freshness(3600) == "fresh"
+    assert view.freshness(2 * 86400) == "stale"
+    assert view.freshness(9 * 86400) == "overdue"
+    assert view.freshness(None) == "overdue"
+
+
+def test_a_moment_is_drawn_as_its_age_or_to_the_minute() -> None:
+    """Hold that a page says the age and keeps the moment on hover."""
+    drawn = str(view.ago(datetime.now(UTC) - timedelta(days=2, minutes=1)))
+    assert drawn.endswith(">2 d ago</time>")
+    assert "UTC" in drawn
+    assert view.ago(None) == "never"
+    assert view.ago("<b>") == "&lt;b&gt;"
+    assert view.minute("2026-10-13T07:18:26Z") == "2026-10-13 07:18"
+    assert view.minute("2026-10-13") == "2026-10-13"
+    assert view.minute(None) == "-"
+
+
+def test_every_page_of_the_navigation_has_an_icon() -> None:
+    """Hold that every page of the navigation has an icon."""
+    assert all(icon in view.ICONS for _, _, icon in pages.NAV)
 
 
 def test_a_share_is_never_whole_while_one_is_missing() -> None:
@@ -87,7 +112,7 @@ def test_only_an_agent_still_to_be_approved_lights_the_lamp() -> None:
     assert view.waiting_lamp([]) is None
     assert view.waiting_lamp([approved]) is None
     assert view.waiting_lamp([approved, waiting]) == {
-        "state": "down",
+        "state": "waiting",
         "title": "beta waits for approval, fingerprint 2c3d",
         "to": "/agents",
     }

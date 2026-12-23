@@ -12,7 +12,7 @@
 {% macro retry_icon(queues, project=None) -%}
   {% set what = 'every project' if project is none else 'project ' ~ project %}
   <button type="button"
-          class="secondary icon-button"
+          class="icon-button"
           data-api="{% for queue in queues %}POST /api/{{ queue }}/retry{{ '; ' if not loop.last }}{% endfor %}"
           data-body='{{ {"project": project or ""} | tojson }}'
           title="Put the failed files of {{ what }} back in the queue"

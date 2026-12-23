@@ -3,7 +3,7 @@
 {% macro unsaved_note() %}
   <span data-dirty-only hidden>
     <span class="unsaved-note"><span data-dirty-count>0</span> unsaved</span>
-    <button type="button" class="secondary" data-discard>Discard</button>
+    <button type="button" data-discard>Discard</button>
   </span>
 {% endmacro %}
 
@@ -60,8 +60,8 @@
       </span>
     </div>
     <div class="filters">
-      <label>
-        When it indexes
+      <label class="field">
+        <span>When it indexes</span>
         <select name="mode">
           <option value="">{{ 'the built-in default: off, every 60 minutes' if root else 'inherit from the level above' }}</option>
           {% for value, label in (('off', 'off - indexed when asked, and not otherwise'), ('periodic', 'periodic - every N minutes'), ('auto', 'auto - when a file changes, and every N minutes regardless')) %}
@@ -69,8 +69,8 @@
           {% endfor %}
         </select>
       </label>
-      <label>
-        Every, minutes
+      <label class="field">
+        <span>Every, minutes</span>
         <input type="number"
                name="interval_minutes"
                data-type="number"
@@ -79,8 +79,8 @@
                placeholder="{{ schedule.get('interval_minutes', in_force) }}"
                value="{{ indexing.get('interval_minutes') if indexing.get('interval_minutes') is not none }}">
       </label>
-      <label>
-        And no more often than, minutes
+      <label class="field">
+        <span>And no more often than, minutes</span>
         <input type="number"
                name="debounce_minutes"
                data-type="number"
@@ -92,7 +92,6 @@
     </div>
     <div class="row">
       <button type="button"
-              class="secondary"
               data-api="PUT /api{{ path }}"
               data-draft="{{ path }}">{{ 'Back to the built-in defaults' if root else 'Inherit everything' }}</button>
       <button type="submit">Save</button>
@@ -137,7 +136,6 @@
       <button type="submit">Save</button>
       {% if not inherited %}
         <button type="button"
-                class="secondary"
                 data-api="PUT /api{{ path }}"
                 data-draft="{{ path }}"
                 title="{{ 'clear this level, back to the built-in default' if root else 'clear this level, back to what the level above says' }}">Inherit</button>
@@ -145,35 +143,35 @@
       {{ unsaved_note() }}
     </div>
     <div class="filters">
-      <label>
-        Files a claim
+      <label class="field">
+        <span>Files a claim</span>
         <input type="number" name="batch" data-type="number" min="1" max="64"
                placeholder="{{ placeholder(settled, 'batch') }}"
                value="{{ feature.get('batch', '') if feature.get('batch') is not none }}">
       </label>
       {% if root %}
-        <label>
-          Poll when idle, seconds
+        <label class="field">
+          <span>Poll when idle, seconds</span>
           <input type="number" name="tick_seconds" data-type="number" min="1" max="3600"
                  placeholder="{{ placeholder(settled, 'tick_seconds') }}"
                  value="{{ feature.get('tick_seconds', '') if feature.get('tick_seconds') is not none }}">
         </label>
       {% endif %}
-      <label>
-        Chunk, characters
+      <label class="field">
+        <span>Chunk, characters</span>
         <input type="number" name="chunk_chars" data-type="number" min="200" max="20000"
                placeholder="{{ placeholder(settled, 'chunk_chars') }}"
                value="{{ feature.get('chunk_chars', '') if feature.get('chunk_chars') is not none }}">
       </label>
-      <label>
-        Overlap, lines
+      <label class="field">
+        <span>Overlap, lines</span>
         <input type="number" name="chunk_overlap" data-type="number" min="0" max="200"
                placeholder="{{ placeholder(settled, 'chunk_overlap') }}"
                value="{{ feature.get('chunk_overlap', '') if feature.get('chunk_overlap') is not none }}">
       </label>
       {% if root %}
-        <label>
-          Work before re-reading these, seconds
+        <label class="field">
+          <span>Work before re-reading these, seconds</span>
           <input type="number" name="budget_seconds" data-type="number" min="5" max="3600"
                  placeholder="{{ placeholder(settled, 'budget_seconds') }}"
                  value="{{ feature.get('budget_seconds', '') if feature.get('budget_seconds') is not none }}">

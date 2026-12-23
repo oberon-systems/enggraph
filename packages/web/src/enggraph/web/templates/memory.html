@@ -1,21 +1,38 @@
 {% extends "base.html" %}
-{% from "macros.html" import modal_open, modal_close %}
+{% from "macros.html" import back, modal_open, modal_close %}
 {% from "record_nodes.html" import record_nodes %}
 {% block main %}
   {% set here = '/memories/' ~ component(row.id) %}
   {% set api = address('/api/memory', id=row.id) %}
-  <p><a href="/memories">Back to the memories</a></p>
-  <h1>{{ row.title }}</h1>
-  <p class="muted id">{{ row.id }}</p>
-  <dl class="inline">
-    <dt>About</dt>
-    <dd>{{ row.about or 'global' }}</dd>
-    <dt>Tags</dt>
-    <dd>{{ row.tags | join(', ') if row.tags else '-' }}</dd>
-    <dt>Written</dt>
-    <dd>{{ instant(row.created_at) }}</dd>
-    <dt>Updated</dt>
-    <dd>{{ row.updated_at or '-' }}</dd>
+  {{ back('/memories', 'Back to the memories') }}
+  <div class="head">
+    <h1>{{ row.title }}</h1>
+    {% if editing %}
+      <button type="button" data-href="{{ here }}">Preview</button>
+      <button type="submit" form="memory-text">Save</button>
+    {% else %}
+      <button type="button" data-href="{{ here }}?edit=1">Edit</button>
+    {% endif %}
+    <button type="button" class="danger" data-open="#drop-memory">Delete</button>
+  </div>
+  <p class="record-id">{{ row.id }}</p>
+  <dl class="facts">
+    <div>
+      <dt>About</dt>
+      <dd>{{ row.about or 'global' }}</dd>
+    </div>
+    <div>
+      <dt>Tags</dt>
+      <dd>{{ row.tags | join(', ') if row.tags else '-' }}</dd>
+    </div>
+    <div>
+      <dt>Written</dt>
+      <dd>{{ minute(row.created_at) }}</dd>
+    </div>
+    <div>
+      <dt>Updated</dt>
+      <dd>{{ minute(row.updated_at) }}</dd>
+    </div>
   </dl>
   <p class="muted">
     The scope and the slug are this memory's identity. To file it against another project, delete it here and let the agent write it again where it belongs.
@@ -23,33 +40,27 @@
 
   <div id="memory-error"></div>
   {% if editing %}
-    <form data-api="PATCH {{ api }}" data-then="goto:{{ here }}" data-error-in="#memory-error">
-      <div class="row">
-        <button type="button" data-href="{{ here }}">Preview</button>
-        <button type="submit">Save</button>
-        <button type="button" class="danger" data-open="#drop-memory">Delete</button>
-      </div>
+    <form id="memory-text"
+          data-api="PATCH {{ api }}"
+          data-then="goto:{{ here }}"
+          data-error-in="#memory-error">
       <div class="filters">
-        <label>
-          Title
+        <label class="field">
+          <span>Title</span>
           <input type="text" name="title" value="{{ row.title }}">
         </label>
-        <label>
-          Gist
+        <label class="field">
+          <span>Gist</span>
           <input type="text" name="summary" value="{{ row.summary or '' }}">
         </label>
-        <label>
-          Tags, comma separated
+        <label class="field">
+          <span>Tags, comma separated</span>
           <input type="text" name="tags" value="{{ row.tags | join(', ') }}">
         </label>
       </div>
       <textarea class="editor" name="text">{{ row.text or '' }}</textarea>
     </form>
   {% else %}
-    <div class="row">
-      <button type="button" data-href="{{ here }}?edit=1">Edit</button>
-      <button type="button" class="danger" data-open="#drop-memory">Delete</button>
-    </div>
     <div class="markdown">{{ markdown(row.text) }}</div>
   {% endif %}
 

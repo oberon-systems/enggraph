@@ -1,29 +1,29 @@
 {% extends "base.html" %}
 {% block main %}
-  <div class="row">
+  <div class="head">
     <h1>Tokens</h1>
-    <button type="button" data-toggle="#issue-token" data-alt="Close">Issue</button>
+    <button type="button" class="filled" data-toggle="#issue-token" data-alt="Close">Issue</button>
   </div>
   <p class="muted">
     What agents and scripts carry to reach the stack: <code>Authorization: Bearer egt_...</code>. Only the hash of a token is stored, so its text is shown once, when it is issued.
   </p>
 
-  <form id="issue-token" class="issue-token" data-api="POST /api/tokens" data-then="say:#issued,reset" data-error-in="#token-error" hidden>
+  <form id="issue-token" class="card issue-token" data-api="POST /api/tokens" data-then="say:#issued,reset" data-error-in="#token-error" hidden>
     <div class="filters">
-      <label>
-        Name
+      <label class="field">
+        <span>Name</span>
         <input name="name" data-required placeholder="alpha laptop">
       </label>
-      <label>
-        Projects
+      <label class="field">
+        <span>Projects</span>
         <input name="projects" value="*" placeholder="alpha,beta or *">
       </label>
-      <label>
-        Days
+      <label class="field">
+        <span>Days</span>
         <input name="days" data-type="number" data-omit-empty placeholder="never expires">
       </label>
-      <label>
-        Host
+      <label class="field">
+        <span>Host</span>
         <select name="host">
           <option value="">none</option>
           {% for agent in agents %}<option value="{{ agent.id }}">{{ agent.name }}</option>{% endfor %}
@@ -69,55 +69,57 @@
   {% if not tokens %}
     <div class="empty">No token here yet.</div>
   {% else %}
-    <table class="grid">
-      <thead>
-        <tr>
-          <th>Id</th>
-          <th>Name</th>
-          <th>Kind</th>
-          <th>Role</th>
-          <th>Scopes</th>
-          <th>Projects</th>
-          <th>Host</th>
-          <th>Expires</th>
-          <th>Last used</th>
-          <th></th>
-        </tr>
-      </thead>
-      <tbody>
-        {% for row in tokens %}
+    <div class="table-card">
+      <table class="grid">
+        <thead>
           <tr>
-            <td class="muted id">{{ row.id }}</td>
-            <td>{{ row.name }}</td>
-            <td><span class="chip static">{{ row.kind }}</span></td>
-            <td>{{ row.role }}</td>
-            <td>{{ 'all' if row.role == 'operator' else (row.scopes or []) | join(', ') }}</td>
-            <td>{{ (row.projects or []) | join(', ') }}</td>
-            <td>
-              <form data-api="PATCH /api/token?id={{ row.id }}" data-submit-on-change data-error-in="#token-error">
-                <select name="host">
-                  <option value="">none</option>
-                  {% for agent in agents %}
-                    <option value="{{ agent.id }}" {% if agent.id == row.host %}selected{% endif %}>{{ agent.name }}</option>
-                  {% endfor %}
-                </select>
-              </form>
-            </td>
-            <td class="muted">{{ instant(row.expires_at) if row.expires_at else 'never' }}</td>
-            <td class="muted">{{ instant(row.last_used_at) if row.last_used_at else 'never' }}</td>
-            <td>
-              {% if row.revoked_at %}
-                <span class="chip static">revoked</span>
-              {% else %}
-                <button type="button"
-                        class="danger"
-                        data-api="DELETE /api/token?id={{ row.id }}"
-                        data-error-in="#token-error">Revoke</button>
-              {% endif %}
-            </td>
+            <th>Id</th>
+            <th>Name</th>
+            <th>Kind</th>
+            <th>Role</th>
+            <th>Scopes</th>
+            <th>Projects</th>
+            <th>Host</th>
+            <th>Expires</th>
+            <th>Last used</th>
+            <th></th>
           </tr>
-        {% endfor %}
-      </tbody>
-    </table>
+        </thead>
+        <tbody>
+          {% for row in tokens %}
+            <tr>
+              <td class="muted id">{{ row.id }}</td>
+              <td>{{ row.name }}</td>
+              <td><span class="chip static">{{ row.kind }}</span></td>
+              <td>{{ row.role }}</td>
+              <td>{{ 'all' if row.role == 'operator' else (row.scopes or []) | join(', ') }}</td>
+              <td>{{ (row.projects or []) | join(', ') }}</td>
+              <td>
+                <form data-api="PATCH /api/token?id={{ row.id }}" data-submit-on-change data-error-in="#token-error">
+                  <select name="host">
+                    <option value="">none</option>
+                    {% for agent in agents %}
+                      <option value="{{ agent.id }}" {% if agent.id == row.host %}selected{% endif %}>{{ agent.name }}</option>
+                    {% endfor %}
+                  </select>
+                </form>
+              </td>
+              <td class="muted">{{ minute(row.expires_at) if row.expires_at else 'never' }}</td>
+              <td class="muted">{{ minute(row.last_used_at) if row.last_used_at else 'never' }}</td>
+              <td>
+                {% if row.revoked_at %}
+                  <span class="chip static">revoked</span>
+                {% else %}
+                  <button type="button"
+                          class="danger"
+                          data-api="DELETE /api/token?id={{ row.id }}"
+                          data-error-in="#token-error">Revoke</button>
+                {% endif %}
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
   {% endif %}
 {% endblock %}

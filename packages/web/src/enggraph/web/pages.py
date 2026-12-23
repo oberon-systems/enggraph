@@ -51,15 +51,15 @@ log = logging.getLogger(__name__)
 
 HERE = Path(__file__).parent
 NAV = (
-    ("/", "Ask"),
-    ("/projects", "Projects"),
-    ("/memories", "Memories"),
-    ("/suggestions", "Suggestions"),
-    ("/skills", "Skills"),
-    ("/queues", "Queues"),
-    ("/settings", "Settings"),
-    ("/tokens", "Tokens"),
-    ("/agents", "Agents"),
+    ("/", "Ask", "ask"),
+    ("/projects", "Projects", "projects"),
+    ("/memories", "Memories", "memories"),
+    ("/suggestions", "Suggestions", "suggestions"),
+    ("/skills", "Skills", "skills"),
+    ("/queues", "Queues", "queues"),
+    ("/settings", "Settings", "settings"),
+    ("/tokens", "Tokens", "tokens"),
+    ("/agents", "Agents", "agents"),
 )
 PROJECT_TABS = ("indexed", "organizations", "system")
 SORTABLE = ("nodes", "edges", "files", "plans", "indexed")

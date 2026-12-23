@@ -102,13 +102,13 @@
       <pre class="report">{{ one.document }}</pre>
     </label>
   {% endfor %}
-  <label>
-    Pruned here as well, on top of the built-in skip list and key material.
+  <label class="field">
+    <span>Pruned here as well</span>
     <textarea name="ignore_patterns" rows="12">{{ own.get('ignore_patterns') or '' }}</textarea>
+    <small>On top of the built-in skip list and key material</small>
   </label>
   <div class="row">
     <button type="button"
-            class="secondary"
             data-api="PUT /api{{ path }}/settings"
             data-body='{"ignore_patterns": ""}'
             data-draft="{{ path }}/ignore">Clear</button>

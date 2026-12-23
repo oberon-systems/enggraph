@@ -69,7 +69,7 @@ After the start it prints the fingerprint and the address of the Agents page:
 install-agent: compare fingerprint 4e6a9904 on https://stack.example.com/agents and approve the agent there
 ```
 
-While an agent waits, operators see a red `agents` lamp in the dashboard header.
+While an agent waits, operators see an amber `agents` lamp in the dashboard header.
 It links to the Agents page, and its tooltip names the agent and the fingerprint.
 
 A credential lasts 60 minutes and the agent renews it before that. One past

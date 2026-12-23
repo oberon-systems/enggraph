@@ -29,52 +29,44 @@
 </div>
 
 {% if project.type != 'organization' and (summary or embedding) %}
-  <p class="muted">
+  <p class="muted" id="coverage">
     Summarised
     {% if not summary %}
       -
     {% else %}
-      {{ coverage(summary.described, [0, summary.files - summary.manual] | max, muted=not summary.enabled, waiting=waiting_of(summary.queue), failed=summary.skipped or 0, title=None if summary.manual == 0 else summary.manual ~ ' file(s) written by hand are left out') }}
-      {{- queue_state(project.name, 'summaries', summary.enabled, summary.queue, summary.skipped or 0) }}
-    {% endif %}
-    - embedded
+      {{ coverage(summary.described, [0, summary.files - summary.manual] | max, muted=not summary.enabled, waiting=waiting_of(summary.queue), failed=summary.skipped or 0, title=None if summary.manual == 0 else summary.manual ~ ' file(s) written by hand are left out') | trim }}
+      {{- queue_state(project.name, 'summaries', summary.enabled, summary.queue, summary.skipped or 0) | trim }}
+    {%- endif -%}
+    , embedded
     {% if not embedding %}
       -
     {% else %}
-      {{ coverage(embedding.files, embedding.indexed_files, muted=not embedding.enabled, waiting=waiting_of(embedding.queue), failed=embedding.skipped or 0, title=embedding.chunks ~ ' chunk(s) written') }}
-      {{- queue_state(project.name, 'embeddings', embedding.enabled, embedding.queue, embedding.skipped or 0) }}
+      {{ coverage(embedding.files, embedding.indexed_files, muted=not embedding.enabled, waiting=waiting_of(embedding.queue), failed=embedding.skipped or 0, title=embedding.chunks ~ ' chunk(s) written') | trim }}
+      {{- queue_state(project.name, 'embeddings', embedding.enabled, embedding.queue, embedding.skipped or 0) | trim }}
     {% endif %}
-    - <a href="/queues">both queues</a>
   </p>
 {% endif %}
 
 {% if project.type == 'organization' %}
   {% include "project/members.html" %}
-{% endif %}
-
-<h2>Node types</h2>
-<div class="chips">
-  {% for entry in project.types %}
-    <button type="button"
-            class="chip"
-            data-href="{{ address(here, tab='nodes', type=entry.type) }}">{{ entry.type }} {{ count(entry.count) }}</button>
-  {% endfor %}
-</div>
-
-<h2>Relations</h2>
-{% if not project.relations %}
-  <div class="empty">No edges. Nothing in this tree resolved to anything else.</div>
 {% else %}
+  <h2>Node types</h2>
   <div class="chips">
-    {% for entry in project.relations %}
-      <span class="chip static">{{ entry.relation_type }} {{ count(entry.count) }}</span>
+    {% for entry in project.types %}
+      <button type="button"
+              class="chip"
+              data-href="{{ address(here, tab='nodes', type=entry.type) }}">{{ entry.type }} {{ count(entry.count) }}</button>
     {% endfor %}
   </div>
-{% endif %}
 
-<p class="muted">
-  File hashes cover {{ thousands(project.hashed_files) }} of {{ thousands(project.files) }} files: they are written only for the parsers in the enggraph package, so they are not an inventory of what was indexed.
-</p>
-<p>
-  <a href="{{ address(here, tab='plans') }}">Plans of this project</a>
-</p>
+  <h2>Relations</h2>
+  {% if not project.relations %}
+    <div class="empty">No edges. Nothing in this tree resolved to anything else.</div>
+  {% else %}
+    <div class="chips">
+      {% for entry in project.relations %}
+        <span class="chip static">{{ entry.relation_type }} {{ count(entry.count) }}</span>
+      {% endfor %}
+    </div>
+  {% endif %}
+{% endif %}

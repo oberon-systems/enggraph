@@ -1,26 +1,33 @@
 {% extends "base.html" %}
-{% from "macros.html" import modal_open, modal_close %}
+{% from "macros.html" import back, modal_open, modal_close %}
 {% block main %}
-  <p><a href="/skills">Back to the skills</a></p>
-  <h1>{{ row.name }}</h1>
-  <dl class="inline">
-    <dt>Owner</dt>
-    <dd>{{ row.owner or 'global' }}</dd>
-    <dt>Source</dt>
-    <dd>{{ 'built-in, read-only' if row.source == 'repo' else 'imported' }}</dd>
-    <dt>Version</dt>
-    <dd class="id">{{ row.sha256 }}</dd>
-    <dt>Updated</dt>
-    <dd>{{ instant(row.updated_at) }}</dd>
+  {{ back('/skills', 'Back to the skills') }}
+  <div class="head">
+    <h1>{{ row.name }}</h1>
+    {% if row.source == 'import' %}
+      <button type="button" class="danger" data-open="#drop-skill">Delete</button>
+    {% endif %}
+  </div>
+  <dl class="facts">
+    <div>
+      <dt>Owner</dt>
+      <dd>{{ row.owner or 'global' }}</dd>
+    </div>
+    <div>
+      <dt>Source</dt>
+      <dd>{{ 'built-in, read-only' if row.source == 'repo' else 'imported' }}</dd>
+    </div>
+    <div>
+      <dt>Version</dt>
+      <dd title="{{ row.sha256 }}">{{ row.sha256[:12] }}</dd>
+    </div>
+    <div>
+      <dt>Updated</dt>
+      <dd>{{ minute(row.updated_at) }}</dd>
+    </div>
   </dl>
 
-  {% if row.source == 'import' %}
-    <div class="row">
-      <button type="button" class="danger" data-open="#drop-skill">Delete</button>
-    </div>
-  {% endif %}
-
-  <pre class="source">{{ row.content }}</pre>
+  <pre class="source prose">{{ row.content }}</pre>
 
   {{ modal_open('drop-skill', 'Delete ' ~ row.name ~ '?') }}
     <p>Agents stop being offered it. Copies already installed stay where they are.</p>

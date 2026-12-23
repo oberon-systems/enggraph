@@ -1,3 +1,4 @@
+{% from "macros.html" import icon, logo %}
 <!doctype html>
 <html lang="en">
   <head>
@@ -11,28 +12,30 @@
     <script src="/static/app.js" defer></script>
   </head>
   <body>
-    <header>
-      <a href="/" class="brand"><img src="/static/enggraph-logo.svg" alt="" class="brand-logo">enggraph</a>
-      <nav>
-        {% for path, label in nav %}
-          <a href="{{ path }}"
-             {% if section == path %}class="active" aria-current="page"{% endif %}>{{ label }}</a>
-        {% endfor %}
-      </nav>
-      {% block lamps %}
+    {% block page %}
+      <header class="app-bar">
+        <a href="/" class="brand">{{ logo() }}enggraph</a>
         <span class="lamps"
               hx-get="/ui/lamps"
               hx-trigger="load, every 15s"
               hx-swap="innerHTML"></span>
-      {% endblock %}
-      {% if principal().kind == 'session' %}
-        <form method="post" action="/auth/logout">
-          <button type="submit" class="secondary">Log out</button>
-        </form>
-      {% endif %}
-    </header>
-    <main id="main">
-      {% block main %}{% endblock %}
-    </main>
+        {% if principal().kind == 'session' %}
+          <form method="post" action="/auth/logout">
+            <button type="submit" class="outlined">{{ icon('logout') }}Log out</button>
+          </form>
+        {% endif %}
+      </header>
+      <div class="shell">
+        <nav class="navigation">
+          {% for path, label, sign in nav %}
+            <a href="{{ path }}"
+               {% if section == path %}class="active" aria-current="page"{% endif %}>{{ icon(sign) }}{{ label }}</a>
+          {% endfor %}
+        </nav>
+        <main id="main">
+          {% block main %}{% endblock %}
+        </main>
+      </div>
+    {% endblock %}
   </body>
 </html>

@@ -26,30 +26,32 @@
   {% if not nodes['items'] %}
     <div class="empty">No node matches that.</div>
   {% else %}
-    <table class="grid">
-      <thead>
-        <tr>
-          <th>Name</th>
-          <th>Type</th>
-          <th>File</th>
-          <th>Summary</th>
-        </tr>
-      </thead>
-      <tbody>
-        {% for node in nodes['items'] %}
-          <tr {% if node.id == selected %}class="selected"{% endif %}>
-            <td>
-              <button type="button"
-                      class="link"
-                      data-href="{{ address(here, tab='nodes', type=type, q=q, offset=nodes.offset or None, node=node.id) }}">{{ node.name }}</button>
-            </td>
-            <td>{{ node.type }}</td>
-            <td class="path">{{ node.file_path or '' }}</td>
-            <td class="summary">{{ node.summary or '' }}</td>
+    <div class="table-card">
+      <table class="grid">
+        <thead>
+          <tr>
+            <th>Name</th>
+            <th>Type</th>
+            <th>File</th>
+            <th>Summary</th>
           </tr>
-        {% endfor %}
-      </tbody>
-    </table>
+        </thead>
+        <tbody>
+          {% for node in nodes['items'] %}
+            <tr {% if node.id == selected %}class="selected"{% endif %}>
+              <td>
+                <button type="button"
+                        class="link"
+                        data-href="{{ address(here, tab='nodes', type=type, q=q, offset=nodes.offset or None, node=node.id) }}">{{ node.name }}</button>
+              </td>
+              <td>{{ node.type }}</td>
+              <td class="path">{{ node.file_path or '' }}</td>
+              <td class="summary">{{ node.summary or '' }}</td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
     {{ pager(nodes, here, {'tab': 'nodes', 'type': type, 'q': q, 'node': selected}) }}
   {% endif %}
 </div>
@@ -77,7 +79,7 @@
       </dl>
       {% if node.content_length > 0 %}
         <button type="button"
-                data-href="{{ address(here, **dict(panel, node=selected, source=None if source else '1')) }}">{{ 'Hide source' if source else 'Show source' }} ({{ count(node.content_length) }} chars)</button>
+                data-href="{{ address(here, **dict(panel, node=selected, source=None if source else '1')) }}">{{ 'Hide source' if source else 'Show source' }} ({{ thousands(node.content_length) }} chars)</button>
         {% if source and node.content is not none %}
           {% if node.content_truncated %}
             <p class="muted">Truncated: the first 100,000 characters only.</p>
@@ -110,28 +112,30 @@
     {% if not neighbors['items'] %}
       <div class="empty">This node has no edges.</div>
     {% else %}
-      <table class="grid">
-        <thead>
-          <tr>
-            <th>Direction</th>
-            <th>Relation</th>
-            <th>Node</th>
-          </tr>
-        </thead>
-        <tbody>
-          {% for edge in neighbors['items'] %}
+      <div class="table-card">
+        <table class="grid">
+          <thead>
             <tr>
-              <td>{{ edge.direction }}</td>
-              <td>{{ edge.relation_type }}</td>
-              <td>
-                <button type="button"
-                        class="link"
-                        data-href="{{ address(here, **dict(panel, node=edge.node_id)) }}">{{ edge.node_id }}</button>
-              </td>
+              <th>Direction</th>
+              <th>Relation</th>
+              <th>Node</th>
             </tr>
-          {% endfor %}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {% for edge in neighbors['items'] %}
+              <tr>
+                <td>{{ edge.direction }}</td>
+                <td>{{ edge.relation_type }}</td>
+                <td>
+                  <button type="button"
+                          class="link"
+                          data-href="{{ address(here, **dict(panel, node=edge.node_id)) }}">{{ edge.node_id }}</button>
+                </td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
       {% if neighbors.total > 0 %}
         {% set last = [neighbors.offset + neighbors.limit, neighbors.total] | min %}
         <div class="pager">

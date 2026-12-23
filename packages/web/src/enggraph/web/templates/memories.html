@@ -2,7 +2,7 @@
 {% from "macros.html" import pager %}
 {% block main %}
   {% set kept = {'about': about if about != '*' else None, 'tag': tag, 'q': q} %}
-  <div class="row">
+  <div class="head">
     <h1>Memories</h1>
   </div>
   <p class="muted">
@@ -10,8 +10,8 @@
   </p>
 
   <div class="filters">
-    <label>
-      About
+    <label class="field">
+      <span>About</span>
       <select data-go="{{ go('/memories', 'about', **kept) }}">
         <option value="*">every project</option>
         <option value="_global" {% if about == '_global' %}selected{% endif %}>global ({{ facets.global_memories }})</option>
@@ -20,8 +20,8 @@
         {% endfor %}
       </select>
     </label>
-    <label>
-      Tag
+    <label class="field">
+      <span>Tag</span>
       <select data-go="{{ go('/memories', 'tag', **kept) }}">
         <option value="">any</option>
         {% for value in facets.tags %}
@@ -51,39 +51,41 @@
     {% if not memories['items'] %}
       <div class="empty">No memory matches these filters. Agents write them with <code>save_memory</code>.</div>
     {% else %}
-      <table class="grid">
-        <thead>
-          <tr>
-            <th>Memory</th>
-            <th>About</th>
-            <th>Tags</th>
-            <th title="characters of text">Size</th>
-            <th>Updated</th>
-          </tr>
-        </thead>
-        <tbody>
-          {% for row in memories['items'] %}
+      <div class="table-card">
+        <table class="grid">
+          <thead>
             <tr>
-              <td>
-                <a href="/memories/{{ component(row.id) }}">{{ row.title }}</a>
-                <div class="muted id">{{ row.id }}</div>
-              </td>
-              <td>
-                {% if row.about is none %}<span class="chip static">global</span>{% else %}{{ row.about }}{% endif %}
-              </td>
-              <td>
-                {% if not row.tags %}
-                  <span class="muted">-</span>
-                {% else %}
-                  {% for value in row.tags %}<span class="chip static">{{ value }}</span>{% endfor %}
-                {% endif %}
-              </td>
-              <td class="num">{{ row.text_length }}</td>
-              <td class="muted">{{ row.updated_at or '-' }}</td>
+              <th>Memory</th>
+              <th>About</th>
+              <th>Tags</th>
+              <th title="characters of text">Size</th>
+              <th>Updated</th>
             </tr>
-          {% endfor %}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {% for row in memories['items'] %}
+              <tr>
+                <td>
+                  <a href="/memories/{{ component(row.id) }}">{{ row.title }}</a>
+                  <div class="muted id">{{ row.id }}</div>
+                </td>
+                <td>
+                  {% if row.about is none %}<span class="chip static">global</span>{% else %}{{ row.about }}{% endif %}
+                </td>
+                <td>
+                  {% if not row.tags %}
+                    <span class="muted">-</span>
+                  {% else %}
+                    {% for value in row.tags %}<span class="chip static">{{ value }}</span>{% endfor %}
+                  {% endif %}
+                </td>
+                <td class="num">{{ row.text_length }}</td>
+                <td class="muted">{{ minute(row.updated_at) }}</td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
       {{ pager(memories, '/memories', kept) }}
     {% endif %}
   </div>

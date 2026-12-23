@@ -10,34 +10,80 @@ from urllib.parse import quote, urlencode
 
 import nh3
 from markdown_it import MarkdownIt
-from markupsafe import Markup
+from markupsafe import Markup, escape
 
 from enggraph.web.args import URI_SAFE
 
 MINUTE = 60
 HOUR = 60 * MINUTE
 DAY = 24 * HOUR
-STALE_AFTER_DAYS = 7
+STALE_AFTER_DAYS = 1
+OVERDUE_AFTER_DAYS = 7
 # A project that indexes itself is expected to be minutes old.
 INDEXED_WARN_SECONDS = 30 * MINUTE
 INDEXED_LATE_SECONDS = HOUR
 
-# One path each, drawn on a 16x16 grid.
+# One filled path each, drawn on a 24x24 grid.
 ICONS = {
-    "drop": "M4 4l8 8M12 4l-8 8",
-    "settings": (
-        "M8 5.5a2.5 2.5 0 100 5 2.5 2.5 0 000-5M8 1.5v2M8 12.5v2M2.5 8h2M11.5 8h2"
-        "M4.1 4.1l1.4 1.4M10.5 10.5l1.4 1.4M11.9 4.1l-1.4 1.4M5.5 10.5l-1.4 1.4"
+    "drop": (
+        "M7 11v2h10v-2H7zm5-9C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 "
+        "2 12 2zm0 18c-4.41 0-8-3.59-8-8s3.59-8 8-8 8 3.59 8 8-3.59 8-8 8z"
     ),
-    "index": "M4 3l8 5-8 5z",
-    "fresh": "M13 8a5 5 0 11-1.7-3.8M13 2v3h-3",
-    "retry": "M3 8a5 5 0 101.7-3.8M3 2v3h3",
-    "running": "M8 2.5a5.5 5.5 0 105.5 5.5",
-    "level": "M8 2l6 3-6 3-6-3zM2 8l6 3 6-3M2 11.5l6 3 6-3",
-    "periodic": "M8 2a6 6 0 100 12A6 6 0 008 2M8 4.5V8l2.5 1.5",
-    "auto": (
-        "M1.5 8S4 3.5 8 3.5 14.5 8 14.5 8 12 12.5 8 12.5 1.5 8 1.5 8"
-        "M8 6a2 2 0 100 4 2 2 0 000-4"
+    "settings": (
+        "M3 17v2h6v-2H3zM3 5v2h10V5H3zm10 16v-2h8v-2h-8v-2h-2v6h2zM7 "
+        "9v2H3v2h4v2h2V9H7zm14 4v-2H11v2h10zm-6-4h2V7h4V5h-4V3h-2v6z"
+    ),
+    "index": "M8 5v14l11-7z",
+    "fresh": (
+        "M17.65 6.35C16.2 4.9 14.21 4 12 4c-4.42 0-7.99 3.58-7.99 8s3.57 8 7.99 "
+        "8c3.73 0 6.84-2.55 7.73-6h-2.08c-.82 2.33-3.04 4-5.65 4-3.31 "
+        "0-6-2.69-6-6s2.69-6 6-6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z"
+    ),
+    "retry": (
+        "M12 5V1L7 6l5 5V7c3.31 0 6 2.69 6 6s-2.69 6-6 6-6-2.69-6-6H4c0 4.42 3.58 "
+        "8 8 8s8-3.58 8-8-3.58-8-8-8z"
+    ),
+    "running": "M12 4V2C6.48 2 2 6.48 2 12h2c0-4.42 3.58-8 8-8z",
+    "up": "M4 12l1.41 1.41L11 7.83V20h2V7.83l5.58 5.59L20 12l-8-8-8 8z",
+    "down": "M20 12l-1.41-1.41L13 16.17V4h-2v12.17l-5.58-5.59L4 12l8 8 8-8z",
+    "back": "M20 11H7.83l5.59-5.59L12 4l-8 8 8 8 1.41-1.41L7.83 13H20v-2z",
+    "add": "M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z",
+    "logout": (
+        "M17 7l-1.41 1.41L18.17 11H8v2h10.17l-2.58 2.58L17 17l5-5zM4 5h8V3H4c-1.1 "
+        "0-2 .9-2 2v14c0 1.1.9 2 2 2h8v-2H4V5z"
+    ),
+    "error": (
+        "M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 "
+        "15h-2v-2h2v2zm0-4h-2V7h2v6z"
+    ),
+    "ask": "M20 2H4c-1.1 0-2 .9-2 2v18l4-4h14c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2z",
+    "projects": (
+        "M10 4H4c-1.1 0-1.99.9-1.99 2L2 18c0 1.1.9 2 2 2h16c1.1 0 2-.9 "
+        "2-2V8c0-1.1-.9-2-2-2h-8l-2-2z"
+    ),
+    "memories": "M17 3H7c-1.1 0-2 .9-2 2v16l7-3 7 3V5c0-1.1-.9-2-2-2z",
+    "suggestions": (
+        "M9 21c0 .55.45 1 1 1h4c.55 0 1-.45 1-1v-1H9v1zm3-19C8.14 2 5 5.14 5 9c0 "
+        "2.38 1.19 4.47 3 5.74V17c0 .55.45 1 1 1h6c.55 0 1-.45 1-1v-2.26c1.81-1.27 "
+        "3-3.36 3-5.74 0-3.86-3.14-7-7-7z"
+    ),
+    "skills": (
+        "M5 13.18v4L12 21l7-3.82v-4L12 17l-7-3.82zM12 3L1 9l11 6 9-4.91V17h2V9L12 3z"
+    ),
+    "queues": (
+        "M3 13h2v-2H3v2zm0 4h2v-2H3v2zm0-8h2V7H3v2zm4 4h14v-2H7v2zm0 4h14v-2H7v2z"
+        "M7 7v2h14V7H7z"
+    ),
+    "tokens": (
+        "M12.65 10C11.83 7.67 9.61 6 7 6c-3.31 0-6 2.69-6 6s2.69 6 6 6c2.61 0 "
+        "4.83-1.67 5.65-4H17v4h4v-4h2v-4H12.65zM7 14c-1.1 0-2-.9-2-2s.9-2 2-2 2 .9 "
+        "2 2-.9 2-2 2z"
+    ),
+    "agents": (
+        "M20 13H4c-.55 0-1 .45-1 1v6c0 .55.45 1 1 1h16c.55 0 1-.45 "
+        "1-1v-6c0-.55-.45-1-1-1zM7 19c-1.1 0-2-.9-2-2s.9-2 2-2 2 .9 2 2-.9 2-2 2z"
+        "M20 3H4c-.55 0-1 .45-1 1v6c0 .55.45 1 1 1h16c.55 0 1-.45 "
+        "1-1V4c0-.55-.45-1-1-1zM7 9c-1.1 0-2-.9-2-2s.9-2 2-2 2 .9 2 2-.9 2-2 2z"
     ),
 }
 
@@ -92,10 +138,8 @@ def age(seconds: float) -> str:
     if seconds < HOUR:
         return f"{math.floor(seconds / MINUTE)} min ago"
     if seconds < DAY:
-        hours = math.floor(seconds / HOUR)
-        return f"{hours} hour{'' if hours == 1 else 's'} ago"
-    days = math.floor(seconds / DAY)
-    return f"{days} day{'' if days == 1 else 's'} ago"
+        return f"{math.floor(seconds / HOUR)} h ago"
+    return f"{math.floor(seconds / DAY)} d ago"
 
 
 def minutes(count: int) -> str:
@@ -105,8 +149,8 @@ def minutes(count: int) -> str:
 
 def freshness(stale_seconds: float | None) -> str:
     """Grade an age on the scale of days, for projects indexed by hand."""
-    if stale_seconds is None:
-        return "stale"
+    if stale_seconds is None or stale_seconds > OVERDUE_AFTER_DAYS * DAY:
+        return "overdue"
     return "stale" if stale_seconds > STALE_AFTER_DAYS * DAY else "fresh"
 
 
@@ -177,20 +221,42 @@ def embedding_badge(embedding: dict[str, Any]) -> dict[str, str]:
     }
 
 
+def _moment(stamp: str | datetime) -> datetime | None:
+    """Read a stored moment in UTC, or None when it is not one."""
+    if isinstance(stamp, str):
+        try:
+            stamp = datetime.fromisoformat(stamp.replace("Z", "+00:00"))
+        except ValueError:
+            return None
+    return stamp.replace(tzinfo=UTC) if stamp.tzinfo is None else stamp.astimezone(UTC)
+
+
 def when(stamp: str | datetime | None) -> str:
     """Spell a moment for a reader, or say there was none."""
     if stamp is None:
         return "never"
-    if isinstance(stamp, datetime):
-        moment = stamp
-    else:
-        try:
-            moment = datetime.fromisoformat(stamp.replace("Z", "+00:00"))
-        except ValueError:
-            return stamp
-    if moment.tzinfo is None:
-        moment = moment.replace(tzinfo=UTC)
-    return moment.astimezone(UTC).strftime("%d/%m/%Y, %H:%M:%S UTC")
+    moment = _moment(stamp)
+    return f"{moment:%d/%m/%Y, %H:%M:%S} UTC" if moment else str(stamp)
+
+
+def minute(stamp: str | datetime | None) -> str:
+    """Spell a moment to the minute, or a date that carries no time as it is."""
+    if stamp is None or stamp == "":
+        return "-"
+    moment = None if len(str(stamp)) == len("2026-01-31") else _moment(stamp)
+    return f"{moment:%Y-%m-%d %H:%M}" if moment else str(stamp)
+
+
+def ago(stamp: str | datetime | None) -> Markup:
+    """Draw how long ago a moment was, the moment itself on hover."""
+    moment = None if stamp is None else _moment(stamp)
+    if moment is None:
+        return escape(when(stamp))
+    return Markup('<time datetime="{}" title="{}">{}</time>').format(
+        moment.isoformat(),
+        when(moment),
+        age((datetime.now(UTC) - moment).total_seconds()),
+    )
 
 
 def day(stamp: str | datetime | None) -> str:
@@ -290,7 +356,7 @@ def lamp(rows: list[dict[str, Any]], counted: bool) -> dict[str, str] | None:
 
 
 def waiting_lamp(registrations: list[dict[str, Any]]) -> dict[str, str] | None:
-    """Return the red lamp of the agents an operator has yet to approve, or None."""
+    """Return the amber lamp of the agents an operator has yet to approve, or None."""
     waiting = [row for row in registrations if not row["approved_at"]]
     if not waiting:
         return None
@@ -298,7 +364,7 @@ def waiting_lamp(registrations: list[dict[str, Any]]) -> dict[str, str] | None:
         f"{row['name']} waits for approval, fingerprint {row['fingerprint']}"
         for row in waiting
     ]
-    return {"state": "down", "title": "\n".join(lines), "to": "/agents"}
+    return {"state": "waiting", "title": "\n".join(lines), "to": "/agents"}
 
 
 def project_entries(
@@ -337,6 +403,7 @@ HELPERS = {
     "address": address,
     "addresses": addresses,
     "age": age,
+    "ago": ago,
     "component": component,
     "coverage_tone": coverage_tone,
     "day": day,
@@ -347,6 +414,7 @@ HELPERS = {
     "go": go,
     "indexed_grade": indexed_grade,
     "markdown": markdown,
+    "minute": minute,
     "minutes": minutes,
     "percent_of": percent_of,
     "placeholder": placeholder,

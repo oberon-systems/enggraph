@@ -2,7 +2,7 @@
 {% from "macros.html" import pager %}
 {% block main %}
   {% set kept = {'about': about if about != '*' else None, 'status': status, 'kind': kind, 'q': q, 'by': by if by != 'kind' else None} %}
-  <div class="row">
+  <div class="head">
     <h1>Suggestions</h1>
   </div>
   <p class="muted">
@@ -12,8 +12,8 @@
   <section>
     <div class="row">
       <h2>Where the gaps are</h2>
-      <label>
-        Group by
+      <label class="field">
+        <span>Group by</span>
         <select data-go="{{ go('/suggestions', 'by', **kept) }}">
           {% for value in ('kind', 'lever', 'about', 'directory') %}
             <option value="{{ value }}" {% if value == by %}selected{% endif %}>{{ value }}</option>
@@ -24,36 +24,38 @@
     {% if not groups %}
       <div class="empty">{{ 'No suggestion names a node yet.' if by == 'directory' else 'No suggestions match.' }}</div>
     {% else %}
-      <table class="grid">
-        <thead>
-          <tr>
-            <th>{{ by }}</th>
-            <th>Records</th>
-            <th>Hits</th>
-            <th>Most hit</th>
-          </tr>
-        </thead>
-        <tbody>
-          {% for group in groups %}
+      <div class="table-card">
+        <table class="grid">
+          <thead>
             <tr>
-              <td><code>{{ group.project ~ ':' if group.project is not none }}{{ group.key }}</code></td>
-              <td>{{ group.records }}</td>
-              <td>{{ group.hits }}</td>
-              <td>
-                {% for gap in group.top %}
-                  <span>{{ ', ' if not loop.first }}<a href="/suggestions/{{ component(gap.id) }}">{{ gap.title }}</a> <span class="muted">({{ gap.hits }})</span></span>
-                {% endfor %}
-              </td>
+              <th>{{ by }}</th>
+              <th>Records</th>
+              <th>Hits</th>
+              <th>Most hit</th>
             </tr>
-          {% endfor %}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {% for group in groups %}
+              <tr>
+                <td><code>{{ group.project ~ ':' if group.project is not none }}{{ group.key }}</code></td>
+                <td>{{ group.records }}</td>
+                <td>{{ group.hits }}</td>
+                <td>
+                  {% for gap in group.top %}
+                    <span>{{ ', ' if not loop.first }}<a href="/suggestions/{{ component(gap.id) }}">{{ gap.title }}</a> <span class="muted">({{ gap.hits }})</span></span>
+                  {% endfor %}
+                </td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
     {% endif %}
   </section>
 
   <div class="filters">
-    <label>
-      About
+    <label class="field">
+      <span>About</span>
       <select data-go="{{ go('/suggestions', 'about', **kept) }}">
         <option value="*">every project</option>
         <option value="_global" {% if about == '_global' %}selected{% endif %}>global ({{ facets.global_suggestions }})</option>
@@ -62,8 +64,8 @@
         {% endfor %}
       </select>
     </label>
-    <label>
-      Status
+    <label class="field">
+      <span>Status</span>
       <select data-go="{{ go('/suggestions', 'status', **kept) }}">
         <option value="">any</option>
         {% for value in facets.statuses %}
@@ -71,8 +73,8 @@
         {% endfor %}
       </select>
     </label>
-    <label>
-      Kind
+    <label class="field">
+      <span>Kind</span>
       <select data-go="{{ go('/suggestions', 'kind', **kept) }}">
         <option value="">any</option>
         {% for value in facets.kinds %}
@@ -103,49 +105,51 @@
     {% if not suggestions['items'] %}
       <div class="empty">No suggestion matches these filters.</div>
     {% else %}
-      <table class="grid">
-        <thead>
-          <tr>
-            <th>Suggestion</th>
-            <th>About</th>
-            <th>Kind</th>
-            <th>Lever</th>
-            <th>Hits</th>
-            <th>Status</th>
-            <th>Last seen</th>
-          </tr>
-        </thead>
-        <tbody>
-          {% for row in suggestions['items'] %}
+      <div class="table-card">
+        <table class="grid">
+          <thead>
             <tr>
-              <td>
-                <a href="/suggestions/{{ component(row.id) }}">{{ row.title }}</a>
-                <div class="muted id">{{ row.id }}</div>
-              </td>
-              <td>
-                {% if row.about is none %}<span class="chip static">global</span>{% else %}{{ row.about }}{% endif %}
-              </td>
-              <td>
-                {% if row.kind is none %}<span class="muted">-</span>{% else %}<span class="chip static">{{ row.kind }}</span>{% endif %}
-              </td>
-              <td class="muted">{{ row.lever or '-' }}</td>
-              <td>{{ row.hits }}</td>
-              <td>
-                <form data-api="PATCH {{ address('/api/suggestion', id=row.id) }}"
-                      data-error-in="#suggestions-error"
-                      data-submit-on-change>
-                  <select name="status">
-                    {% for value in statuses_for(row.status) %}
-                      <option value="{{ value }}" {% if value == row.status %}selected{% endif %}>{{ value }}</option>
-                    {% endfor %}
-                  </select>
-                </form>
-              </td>
-              <td class="muted">{{ row.last_seen or 'never' }}</td>
+              <th>Suggestion</th>
+              <th>About</th>
+              <th>Kind</th>
+              <th>Lever</th>
+              <th>Hits</th>
+              <th>Status</th>
+              <th>Last seen</th>
             </tr>
-          {% endfor %}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {% for row in suggestions['items'] %}
+              <tr>
+                <td>
+                  <a href="/suggestions/{{ component(row.id) }}">{{ row.title }}</a>
+                  <div class="muted id">{{ row.id }}</div>
+                </td>
+                <td>
+                  {% if row.about is none %}<span class="chip static">global</span>{% else %}{{ row.about }}{% endif %}
+                </td>
+                <td>
+                  {% if row.kind is none %}<span class="muted">-</span>{% else %}<span class="chip static">{{ row.kind }}</span>{% endif %}
+                </td>
+                <td class="muted">{{ row.lever or '-' }}</td>
+                <td>{{ row.hits }}</td>
+                <td>
+                  <form data-api="PATCH {{ address('/api/suggestion', id=row.id) }}"
+                        data-error-in="#suggestions-error"
+                        data-submit-on-change>
+                    <select name="status">
+                      {% for value in statuses_for(row.status) %}
+                        <option value="{{ value }}" {% if value == row.status %}selected{% endif %}>{{ value }}</option>
+                      {% endfor %}
+                    </select>
+                  </form>
+                </td>
+                <td class="muted">{{ minute(row.last_seen) if row.last_seen else 'never' }}</td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
       {{ pager(suggestions, '/suggestions', kept) }}
     {% endif %}
   </div>

@@ -1,14 +1,14 @@
-{% from "macros.html" import modal_open, modal_close %}
-<div class="row">
+{% from "macros.html" import icon, modal_open, modal_close %}
+<div class="head">
   <p class="muted">
     {% if project.type == 'organization' %}
       The roadmaps of {{ project.name }} and of the projects it holds, then the global ones.
     {% else %}
       The roadmaps of {{ project.name }}, then the global ones.
     {% endif %}
-    Each item names the plan that carries it out, and that plan its prompt.
+    Each item names the plan that carries it out.
   </p>
-  <button type="button" data-open="#new-roadmap">New roadmap</button>
+  <button type="button" class="filled" data-open="#new-roadmap">New roadmap</button>
 </div>
 <div id="roadmaps-error"></div>
 <datalist id="plans-of-project">
@@ -21,21 +21,26 @@
 {% for roadmap in roadmaps %}
   {% set api = address('/api/roadmap', id=roadmap.id) %}
   <section class="roadmap">
-    <div class="row">
-      <h2>{{ roadmap.title }}</h2>
-      {% if roadmap.project is none %}
-        <span class="chip static">global</span>
-      {% elif roadmap.project != project.name %}
-        <span class="chip static">{{ roadmap.project }}</span>
-      {% endif %}
+    <div class="head">
+      <h2 title="{{ roadmap.id }}">
+        {{ roadmap.title }}
+        {% if roadmap.project is none %}
+          <span class="chip static">global</span>
+        {% elif roadmap.project != project.name %}
+          <span class="chip static">{{ roadmap.project }}</span>
+        {% endif %}
+      </h2>
       <form data-api="PATCH {{ api }}"
             data-error-in="#roadmaps-error"
             data-submit-on-change>
-        <select name="status">
-          {% for value in roadmap_statuses(roadmap.status) %}
-            <option value="{{ value }}" {% if value == roadmap.status %}selected{% endif %}>{{ value }}</option>
-          {% endfor %}
-        </select>
+        <label class="field">
+          <span>Status</span>
+          <select name="status">
+            {% for value in roadmap_statuses(roadmap.status) %}
+              <option value="{{ value }}" {% if value == roadmap.status %}selected{% endif %}>{{ value }}</option>
+            {% endfor %}
+          </select>
+        </label>
       </form>
       <button type="button" data-open="#new-item-{{ loop.index }}">New item</button>
       <button type="button"
@@ -43,126 +48,129 @@
               data-api="DELETE {{ api }}"
               data-error-in="#roadmaps-error">Delete</button>
     </div>
-    <p class="muted id">{{ roadmap.id }}</p>
     {% if roadmap.content %}<div class="markdown">{{ markdown(roadmap.content) }}</div>{% endif %}
 
     {% if not roadmap['items'] %}
       <div class="empty">No item yet.</div>
     {% else %}
-      <table class="grid">
-        <thead>
-          <tr>
-            <th class="num">#</th>
-            <th>Item</th>
-            <th>Section</th>
-            <th>Status</th>
-            <th>Plan</th>
-            <th>Prompt</th>
-            <th>Order</th>
-            <th></th>
-          </tr>
-        </thead>
-        <tbody>
-          {% for item in roadmap['items'] %}
-            {% set item_api = address('/api/roadmap/item', id=roadmap.id, item=item.id) %}
+      <div class="table-card">
+        <table class="grid">
+          <thead>
             <tr>
-              <td class="num">{{ loop.index }}</td>
-              <td>
-                {{ item.title }}
-                <div class="muted id">{{ item.id }}</div>
-                {% if item.content %}<div class="markdown">{{ markdown(item.content) }}</div>{% endif %}
-              </td>
-              <td>{{ item.section }}</td>
-              <td>
-                <form data-api="PATCH {{ item_api }}"
-                      data-error-in="#roadmaps-error"
-                      data-submit-on-change>
-                  <select name="status">
-                    {% for value in item_statuses(item.status) %}
-                      <option value="{{ value }}" {% if value == item.status %}selected{% endif %}>{{ value }}</option>
-                    {% endfor %}
-                  </select>
-                </form>
-              </td>
-              <td>
-                {% if item.plan_id is none %}
+              <th class="num">#</th>
+              <th>Item</th>
+              <th>Section</th>
+              <th>Status</th>
+              <th>Plan</th>
+              <th>Prompt</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for item in roadmap['items'] %}
+              {% set item_api = address('/api/roadmap/item', id=roadmap.id, item=item.id) %}
+              <tr>
+                <td class="num">{{ loop.index }}</td>
+                <td>
+                  <strong>{{ item.title }}</strong>
+                  <div class="muted id">{{ item.id }}</div>
+                  {% if item.content %}<div class="markdown">{{ markdown(item.content) }}</div>{% endif %}
+                </td>
+                <td>{{ item.section }}</td>
+                <td>
                   <form data-api="PATCH {{ item_api }}"
                         data-error-in="#roadmaps-error"
                         data-submit-on-change>
-                    <input name="plan_id"
-                           list="plans-of-project"
-                           placeholder="no plan: name one"
-                           data-omit-empty>
+                    <select name="status">
+                      {% for value in item_statuses(item.status) %}
+                        <option value="{{ value }}" {% if value == item.status %}selected{% endif %}>{{ value }}</option>
+                      {% endfor %}
+                    </select>
                   </form>
-                {% else %}
-                  <a href="/plans/{{ component(item.plan_id) }}">{{ item.plan_title or item.plan_id }}</a>
-                  <span class="muted">{{ item.plan_status or 'no such plan' }}</span>
-                  <form data-api="PATCH {{ item_api }}" data-error-in="#roadmaps-error">
-                    <input type="hidden" name="plan_id" value="">
-                    <button type="submit">Untie</button>
-                  </form>
-                {% endif %}
-              </td>
-              <td>
-                {% if item.plan_id is none %}
-                  <span class="muted">-</span>
-                {% elif not item.prompts %}
-                  <span class="muted">no prompt</span>
-                {% else %}
-                  {% for prompt in item.prompts %}
-                    <div>
-                      <a href="/prompts/{{ component(prompt.id) }}">{{ prompt.id }}</a>
-                      <span class="muted">{{ prompt.status }}</span>
-                    </div>
-                  {% endfor %}
-                {% endif %}
-              </td>
-              <td>
-                <form data-api="PATCH {{ item_api }}" data-error-in="#roadmaps-error">
-                  <input type="hidden"
-                         name="position"
-                         data-type="number"
-                         value="{{ loop.previtem.position if not loop.first else item.position }}">
-                  <button type="submit" {% if loop.first %}disabled{% endif %}>Up</button>
-                </form>
-                <form data-api="PATCH {{ item_api }}" data-error-in="#roadmaps-error">
-                  <input type="hidden"
-                         name="position"
-                         data-type="number"
-                         value="{{ loop.nextitem.position + 1 if not loop.last else item.position }}">
-                  <button type="submit" {% if loop.last %}disabled{% endif %}>Down</button>
-                </form>
-              </td>
-              <td>
-                <button type="button"
-                        class="danger"
-                        data-api="DELETE {{ item_api }}"
-                        data-error-in="#roadmaps-error">Delete</button>
-              </td>
-            </tr>
-          {% endfor %}
-        </tbody>
-      </table>
+                </td>
+                <td>
+                  {% if item.plan_id is none %}
+                    <form data-api="PATCH {{ item_api }}"
+                          data-error-in="#roadmaps-error"
+                          data-submit-on-change>
+                      <input name="plan_id"
+                             list="plans-of-project"
+                             placeholder="no plan"
+                             title="Name the plan that carries this item out"
+                             data-omit-empty>
+                    </form>
+                  {% else %}
+                    <form data-api="PATCH {{ item_api }}" data-error-in="#roadmaps-error">
+                      <span><a href="/plans/{{ component(item.plan_id) }}">{{ item.plan_title or item.plan_id }}</a>
+                        <span class="muted">{{ item.plan_status or 'no such plan' }}</span></span>
+                      <input type="hidden" name="plan_id" value="">
+                      <button type="submit"
+                              class="icon-button"
+                              title="Untie the plan from this item"
+                              aria-label="Untie the plan from {{ item.title }}">{{ icon('drop') }}</button>
+                    </form>
+                  {% endif %}
+                </td>
+                <td>
+                  {% if item.plan_id is none %}
+                    <span class="muted">-</span>
+                  {% elif not item.prompts %}
+                    <span class="muted">no prompt</span>
+                  {% else %}
+                    {% for prompt in item.prompts %}
+                      <div>
+                        <a href="/prompts/{{ component(prompt.id) }}">{{ prompt.id }}</a>
+                        <span class="muted">{{ prompt.status }}</span>
+                      </div>
+                    {% endfor %}
+                  {% endif %}
+                </td>
+                <td class="actions">
+                  {% macro move(way, to, stop) %}
+                    <form data-api="PATCH {{ item_api }}" data-error-in="#roadmaps-error">
+                      <input type="hidden" name="position" data-type="number" value="{{ to }}">
+                      <button type="submit"
+                              class="icon-button"
+                              {% if stop %}disabled{% endif %}
+                              title="Move it {{ way }}"
+                              aria-label="Move {{ item.title }} {{ way }}">{{ icon(way) }}</button>
+                    </form>
+                  {% endmacro %}
+                  {{ move('up', loop.previtem.position if not loop.first else item.position, loop.first) }}
+                  {{ move('down', loop.nextitem.position + 1 if not loop.last else item.position, loop.last) }}
+                  <button type="button"
+                          class="danger"
+                          data-api="DELETE {{ item_api }}"
+                          data-error-in="#roadmaps-error">Delete</button>
+                </td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
     {% endif %}
 
     {{ modal_open('new-item-' ~ loop.index, 'New item of ' ~ roadmap.title) }}
       <form data-api="POST {{ address('/api/roadmap/items', id=roadmap.id) }}">
         <div data-error></div>
-        <label>
-          Id, unique within this roadmap
+        <label class="field">
+          <span>Id</span>
           <input name="id" data-required autofocus>
+          <small>Unique within this roadmap</small>
         </label>
-        <label>
-          Title
+        <label class="field">
+          <span>Title</span>
           <input name="title" data-required>
         </label>
-        <label>
-          Section
+        <label class="field">
+          <span>Section</span>
           <input name="section" data-omit-empty>
+          <small>Optional</small>
         </label>
-        <label>
-          Plan that carries it out, when there is one
+        <label class="field">
+          <span>Plan</span>
           <input name="plan_id" list="plans-of-project" data-omit-empty>
+          <small>The plan that carries it out, when there is one</small>
         </label>
         <div class="row">
           <button type="button" data-close>Cancel</button>
@@ -176,16 +184,17 @@
 {{ modal_open('new-roadmap', 'New roadmap') }}
   <form data-api="POST /api/roadmaps">
     <div data-error></div>
-    <label>
-      Id, unique across the database
+    <label class="field">
+      <span>Id</span>
       <input name="id" data-required autofocus>
+      <small>Unique across the database</small>
     </label>
-    <label>
-      Title
+    <label class="field">
+      <span>Title</span>
       <input name="title" data-required>
     </label>
-    <label>
-      About
+    <label class="field">
+      <span>About</span>
       <select name="project">
         <option value="{{ project.name }}">{{ project.name }}</option>
         <option value="">global, listed under every project</option>

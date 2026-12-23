@@ -28,27 +28,29 @@
           Nothing leads out of this node: no directory above it provides anything another project takes, and nothing applies it.
         </div>
       {% else %}
-        <table class="grid">
-          <thead>
-            <tr>
-              <th>From</th>
-              <th>Step</th>
-              <th>To</th>
-            </tr>
-          </thead>
-          <tbody>
-            {% for one in trace.steps %}
+        <div class="table-card">
+          <table class="grid">
+            <thead>
               <tr>
-                <td>{{ node_link(one['from'].project, one['from'].id) }}</td>
-                <td>
-                  {{ ways.get(one.way, one.way) }} <code>{{ one.relation }}</code>
-                  {% if one.kind is not none %}<span class="muted"> {{ one.kind }} {{ one.name }}</span>{% endif %}
-                </td>
-                <td>{{ node_link(one.to.project, one.to.id) }}</td>
+                <th>From</th>
+                <th>Step</th>
+                <th>To</th>
               </tr>
-            {% endfor %}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {% for one in trace.steps %}
+                <tr>
+                  <td>{{ node_link(one['from'].project, one['from'].id) }}</td>
+                  <td>
+                    {{ ways.get(one.way, one.way) }} <code>{{ one.relation }}</code>
+                    {% if one.kind is not none %}<span class="muted"> {{ one.kind }} {{ one.name }}</span>{% endif %}
+                  </td>
+                  <td>{{ node_link(one.to.project, one.to.id) }}</td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
         {% if trace.truncated %}
           <p class="muted">Cut at the step limit; trace a node further along to see more.</p>
         {% endif %}
@@ -63,8 +65,8 @@
        hx-swap="outerHTML">
     <div class="row">
       <h2>Links</h2>
-      <label>
-        Projects away
+      <label class="field">
+        <span>Projects away</span>
         <select data-go="{{ go(here, 'depth', tab='links', trace=asked) }}">
           {% for value in (1, 2, 3) %}
             <option value="{{ value }}" {% if value == depth %}selected{% endif %}>{{ value }}</option>
@@ -77,47 +79,49 @@
         No other project is linked to this one. A link appears when one project takes an image, a role or a package another one provides, or when a relation is declared below.
       </div>
     {% else %}
-      <table class="grid">
-        <thead>
-          <tr>
-            <th>From</th>
-            <th>Relation</th>
-            <th>To</th>
-            <th>Node pairs</th>
-          </tr>
-        </thead>
-        <tbody>
-          {% for edge in links.edges %}
+      <div class="table-card">
+        <table class="grid">
+          <thead>
             <tr>
-              <td><a href="{{ address('/projects/' ~ component(edge['from']), tab='links') }}">{{ edge['from'] }}</a></td>
-              <td>
-                {{ edge.relation }}{% if edge.kind is not none %}<span class="kind"> {{ edge.kind }}</span>{% endif %}
-              </td>
-              <td><a href="{{ address('/projects/' ~ component(edge.to), tab='links') }}">{{ edge.to }}</a></td>
-              <td>
-                <details>
-                  <summary>{{ count(edge.count) }} {{ edge.origin }}</summary>
-                  <ul>
-                    {% for sample in edge.samples %}
-                      <li>
-                        {{ node_link(edge['from'], sample.source_id) }} to {{ node_link(edge.to, sample.target_id) }}
-                        {% if sample.name is not none %}<span class="muted"> by {{ sample.name }}</span>{% endif %}
-                        {% if edge.origin == 'declared' and not organization %}
-                          <button type="button"
-                                  data-api="DELETE {{ api }}/links"
-                                  data-body='{{ {"from": edge["from"], "to": edge.to, "relation": edge.relation, "source_id": sample.source_id, "target_id": sample.target_id} | tojson }}'
-                                  data-then="say:#links-said,trigger:#links-body"
-                                  data-error-in="#links-error">Remove</button>
-                        {% endif %}
-                      </li>
-                    {% endfor %}
-                  </ul>
-                </details>
-              </td>
+              <th>From</th>
+              <th>Relation</th>
+              <th>To</th>
+              <th>Node pairs</th>
             </tr>
-          {% endfor %}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {% for edge in links.edges %}
+              <tr>
+                <td><a href="{{ address('/projects/' ~ component(edge['from']), tab='links') }}">{{ edge['from'] }}</a></td>
+                <td>
+                  {{ edge.relation }}{% if edge.kind is not none %}<span class="kind"> {{ edge.kind }}</span>{% endif %}
+                </td>
+                <td><a href="{{ address('/projects/' ~ component(edge.to), tab='links') }}">{{ edge.to }}</a></td>
+                <td>
+                  <details>
+                    <summary>{{ count(edge.count) }} {{ edge.origin }}</summary>
+                    <ul>
+                      {% for sample in edge.samples %}
+                        <li>
+                          {{ node_link(edge['from'], sample.source_id) }} to {{ node_link(edge.to, sample.target_id) }}
+                          {% if sample.name is not none %}<span class="muted"> by {{ sample.name }}</span>{% endif %}
+                          {% if edge.origin == 'declared' and not organization %}
+                            <button type="button"
+                                    data-api="DELETE {{ api }}/links"
+                                    data-body='{{ {"from": edge["from"], "to": edge.to, "relation": edge.relation, "source_id": sample.source_id, "target_id": sample.target_id} | tojson }}'
+                                    data-then="say:#links-said,trigger:#links-body"
+                                    data-error-in="#links-error">Remove</button>
+                          {% endif %}
+                        </li>
+                      {% endfor %}
+                    </ul>
+                  </details>
+                </td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
     {% endif %}
 
     {% if organization %}
@@ -183,39 +187,41 @@
     {% if not links.provides %}
       <div class="empty">No manifest of this tree names anything another project could take.</div>
     {% else %}
-      <table class="grid">
-        <thead>
-          <tr>
-            <th>Kind</th>
-            <th>Name</th>
-            <th>Node</th>
-            <th>Found by</th>
-          </tr>
-        </thead>
-        <tbody>
-          {% for row in links.provides %}
+      <div class="table-card">
+        <table class="grid">
+          <thead>
             <tr>
-              <td>{{ row.kind }}</td>
-              <td><code>{{ row.name }}</code></td>
-              <td>{{ node_link(row.project, row.node_id) }}</td>
-              <td>
-                {% if row.origin == 'auto' %}
-                  the index run
-                {% elif organization %}
-                  hand
-                {% else %}
-                  hand
-                  <button type="button"
-                          data-api="DELETE {{ api }}/exports"
-                          data-body='{{ {"kind": row.kind, "name": row.name} | tojson }}'
-                          data-then="say:#links-said,trigger:#links-body"
-                          data-error-in="#links-error">Remove</button>
-                {% endif %}
-              </td>
+              <th>Kind</th>
+              <th>Name</th>
+              <th>Node</th>
+              <th>Found by</th>
             </tr>
-          {% endfor %}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {% for row in links.provides %}
+              <tr>
+                <td>{{ row.kind }}</td>
+                <td><code>{{ row.name }}</code></td>
+                <td>{{ node_link(row.project, row.node_id) }}</td>
+                <td>
+                  {% if row.origin == 'auto' %}
+                    the index run
+                  {% elif organization %}
+                    hand
+                  {% else %}
+                    hand
+                    <button type="button"
+                            data-api="DELETE {{ api }}/exports"
+                            data-body='{{ {"kind": row.kind, "name": row.name} | tojson }}'
+                            data-then="say:#links-said,trigger:#links-body"
+                            data-error-in="#links-error">Remove</button>
+                  {% endif %}
+                </td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
     {% endif %}
     {% if not organization %}
       <form class="row"

@@ -17,28 +17,30 @@
   {% if not files['items'] %}
     <div class="empty">No file matches that.</div>
   {% else %}
-    <table class="grid">
-      <thead>
-        <tr>
-          <th>Path</th>
-          <th class="num">Entities</th>
-          <th>Summary</th>
-          <th>Hashed</th>
-        </tr>
-      </thead>
-      <tbody>
-        {% for file in files['items'] %}
+    <div class="table-card">
+      <table class="grid">
+        <thead>
           <tr>
-            <td class="path">{{ file.id }}</td>
-            <td class="num">{{ count(file.entities) }}</td>
-            <td class="summary">{{ file.summary or '' }}</td>
-            <td>
-              {% if file.hash is none %}<span class="muted">no</span>{% else %}yes{% endif %}
-            </td>
+            <th>Path</th>
+            <th class="num">Entities</th>
+            <th>Summary</th>
+            <th>Hashed</th>
           </tr>
-        {% endfor %}
-      </tbody>
-    </table>
+        </thead>
+        <tbody>
+          {% for file in files['items'] %}
+            <tr>
+              <td class="path">{{ file.id }}</td>
+              <td class="num">{{ count(file.entities) }}</td>
+              <td class="summary">{{ file.summary or '' }}</td>
+              <td>
+                {% if file.hash is none %}<span class="muted">no</span>{% else %}yes{% endif %}
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
     {{ pager(files, here, {'tab': 'files', 'q': q}) }}
   {% endif %}
 </div>

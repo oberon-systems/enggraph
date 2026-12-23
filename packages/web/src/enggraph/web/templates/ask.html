@@ -1,18 +1,20 @@
 {% extends "base.html" %}
 {% from "macros.html" import error_box, picker %}
 {% block main %}
-  <h1>Ask</h1>
+  <div class="head">
+    <h1>Ask</h1>
+  </div>
   <p class="muted">
     Call a tool of the MCP server the way an agent does, and read exactly what it answers.
   </p>
 
   <div class="filters">
-    <label>
-      Session project
+    <label class="field">
+      <span>Session project</span>
       {{ picker('project', project, targets, attrs='data-go="' ~ go('/', 'project', tool=picked if picked != 'get_context' else None) ~ '"') }}
     </label>
-    <label>
-      Tool
+    <label class="field">
+      <span>Tool</span>
       {{ picker('tool', picked, tool_entries, attrs='data-go="' ~ go('/', 'tool', project=project) ~ '"') }}
     </label>
   </div>

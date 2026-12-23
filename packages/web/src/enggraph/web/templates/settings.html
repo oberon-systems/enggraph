@@ -2,7 +2,9 @@
 {% from "settings_fields.html" import feature_editor, indexing_editor, server_lines, stamp, unsaved_note %}
 {% block main %}
   {% set stored = level.get('settings') or {} %}
-  <h1>Global defaults</h1>
+  <div class="head">
+    <h1>Global defaults</h1>
+  </div>
   <p class="muted">
     What every project falls back to when neither it nor one of its directories has said otherwise.
   </p>

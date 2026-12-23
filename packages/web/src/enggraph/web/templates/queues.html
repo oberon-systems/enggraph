@@ -35,13 +35,12 @@
 {% endmacro %}
 
 {% block main %}
-  <div class="row">
+  <div class="head">
     <h1>Queues</h1>
     <form>
       {{ switch('live', True, 'refreshing every 5s', title='ask again on a timer, or only when this page is opened', on='refreshing every 5s', off='refresh paused') }}
     </form>
     <button type="button"
-            class="secondary"
             hx-get="/queues"
             hx-target="#queues"
             hx-select="#queues"
@@ -62,7 +61,7 @@
       {% endif %}
     </p>
 
-    <div class="tiles">
+    <div class="tiles wide">
       {% for tile in folded.tiles %}
         <div class="tile">
           <div class="tile-label">{{ tile.title }}</div>
@@ -80,39 +79,41 @@
     {% if not folded.rows %}
       <div class="empty">No project can be read, so neither queue has anything to do.</div>
     {% else %}
-      <table class="grid">
-        <thead>
-          <tr>
-            <th>Project</th>
-            <th title="files a model has described, of the files there are">Summarised</th>
-            <th title="directories a model has described, of those there are">Directories</th>
-            <th title="symbols a model has described, of those there are">Symbols</th>
-            <th title="files, directories and symbols still owed a summary">Queued</th>
-            <th title="files given up on, or not done because it is off">Skip</th>
-            <th title="files with vectors, of the files indexed">Embedded</th>
-            <th title="files still owed vectors">Queued</th>
-            <th title="files given up on, or not done because it is off">Skip</th>
-            <th title="chunks written; a file is many of them">Chunks</th>
-            <th title="summaries with a current vector, of those there are">Summary vectors</th>
-          </tr>
-        </thead>
-        <tbody>
-          {% for row in folded.rows %}
+      <div class="table-card">
+        <table class="grid">
+          <thead>
             <tr>
-              <td><a href="{{ address('/projects/' ~ component(row.project), tab='settings') }}">{{ row.project }}</a></td>
-              {{ progress(row.summarised) }}
-              {% for one in row.levels %}{{ progress(one) }}{% endfor %}
-              {{ queued(row.summary) }}
-              {{ skipped(row.project, 'summaries', row.summary) }}
-              {{ progress(row.embedded) }}
-              {{ queued(row.embedding) }}
-              {{ skipped(row.project, 'embeddings', row.embedding) }}
-              <td class="num muted" title="chunks written for this project">{{ thousands(row.chunks) }}</td>
-              {{ progress(row.summary_vectors) }}
+              <th>Project</th>
+              <th title="files a model has described, of the files there are">Summarised</th>
+              <th title="directories a model has described, of those there are">Directories</th>
+              <th title="symbols a model has described, of those there are">Symbols</th>
+              <th title="files, directories and symbols still owed a summary">Queued</th>
+              <th title="files given up on, or not done because it is off">Skip</th>
+              <th title="files with vectors, of the files indexed">Embedded</th>
+              <th title="files still owed vectors">Queued</th>
+              <th title="files given up on, or not done because it is off">Skip</th>
+              <th title="chunks written; a file is many of them">Chunks</th>
+              <th title="summaries with a current vector, of those there are">Summary vectors</th>
             </tr>
-          {% endfor %}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {% for row in folded.rows %}
+              <tr>
+                <td><a href="{{ address('/projects/' ~ component(row.project), tab='settings') }}">{{ row.project }}</a></td>
+                {{ progress(row.summarised) }}
+                {% for one in row.levels %}{{ progress(one) }}{% endfor %}
+                {{ queued(row.summary) }}
+                {{ skipped(row.project, 'summaries', row.summary) }}
+                {{ progress(row.embedded) }}
+                {{ queued(row.embedding) }}
+                {{ skipped(row.project, 'embeddings', row.embedding) }}
+                <td class="num muted" title="chunks written for this project">{{ thousands(row.chunks) }}</td>
+                {{ progress(row.summary_vectors) }}
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
     {% endif %}
   </div>
 {% endblock %}

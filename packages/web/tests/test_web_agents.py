@@ -84,7 +84,7 @@ def test_everything_here_is_for_operators(client: TestClient) -> None:
     assert unbind.status_code == 403
 
 
-def test_a_waiting_agent_lights_a_red_lamp_for_an_operator_alone(
+def test_a_waiting_agent_lights_an_amber_lamp_for_an_operator_alone(
     client: TestClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """It links to where the decision is made, and names only to who may make it."""
@@ -92,7 +92,7 @@ def test_a_waiting_agent_lights_a_red_lamp_for_an_operator_alone(
 
     lit = client.get("/ui/lamps", headers=OPERATOR).text
     assert 'href="/agents"' in lit
-    assert "lamp-down" in lit
+    assert "lamp-waiting" in lit
     assert WAITING["fingerprint"] in lit
 
     assert "/agents" not in client.get("/ui/lamps", headers=READER).text

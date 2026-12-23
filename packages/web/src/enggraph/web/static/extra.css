@@ -1,11 +1,10 @@
-/* The stylesheet beside this one is the dashboard's own, kept as it was. */
 [hidden] {
   display: none !important;
 }
 
 /* The Agents page: an agent is a block, and a binding fits on one table row. */
 .agent {
-  margin: 1.5rem 0;
+  margin: 24px 0;
 }
 
 form.inline {
@@ -24,14 +23,14 @@ form.inline {
 .choices fieldset {
   flex: 1 1 18rem;
   margin: 0;
-  padding: 0.5rem 0.75rem;
-  border: 1px solid var(--border, currentColor);
-  border-radius: 6px;
+  padding: 8px 14px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
 }
 
 .choices legend {
   padding: 0 0.25rem;
-  font-size: 0.85rem;
+  font-size: 12px;
   color: var(--muted);
 }
 
@@ -40,7 +39,7 @@ form.inline {
   gap: 0.5rem;
   align-items: baseline;
   margin: 0.35rem 0;
-  font-size: 0.9rem;
+  font-size: 14px;
 }
 
 .issue-token:has(input[name="kind"][value="operator"]:checked) .roles,
