@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import re
+
 import pytest
 from starlette.testclient import TestClient
 
@@ -76,6 +78,16 @@ def test_an_unknown_address_is_the_page_saying_so(client: TestClient) -> None:
 def test_the_stylesheet_is_served(client: TestClient) -> None:
     """Hold that the stylesheet is served."""
     assert client.get("/static/styles.css").status_code == 200
+
+
+def test_every_font_of_the_stylesheet_is_served(client: TestClient) -> None:
+    """Hold that every font of the stylesheet is served as a font."""
+    fonts = re.findall(r'url\("(.+?)"\)', client.get("/static/fonts.css").text)
+    assert fonts
+    for font in fonts:
+        answer = client.get(f"/static/{font}")
+        assert answer.status_code == 200
+        assert answer.headers["content-type"] == "font/woff2"
 
 
 @pytest.mark.parametrize(

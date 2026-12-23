@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import mimetypes
 import os
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
@@ -167,6 +168,8 @@ def htmx() -> Response:
     return FileResponse(HTMX_PATH, media_type="text/javascript")
 
 
+# The Python of the image does not know this type, and the slim image lists none.
+mimetypes.add_type("font/woff2", ".woff2")
 app.mount("/static", StaticFiles(directory=HERE / "static"), name="static")
 
 

@@ -1,5 +1,5 @@
 # Hooks cover every extension present in the repo: .py, .js, .rs, .json, .yaml,
-# .toml, .md, .css, .html, .svg, .ico, .sh, .bat, .conf, .template and
+# .toml, .md, .css, .html, .svg, .ico, .woff2, .sh, .bat, .conf, .template and
 # Dockerfile.
 # Adding a new file type to the project means adding its hook here (see
 # CLAUDE.md section 5).
@@ -99,6 +99,13 @@ repos:
         language: script
         entry: scripts/check-ico.sh
         files: \.ico$
+        types: [file]
+      - id: woff2-header
+        name: fonts are WOFF2 files
+        description: Reject a .woff2 file that does not start with the WOFF2 header
+        language: script
+        entry: scripts/check-woff2.sh
+        files: \.woff2$
         types: [file]
       - id: nginx-conf
         name: nginx config parses
