@@ -1,0 +1,74 @@
+{
+  "id": "471b0fe6-6148-8000-8009-2528120ab6b1",
+  "name": "Bind to beta button",
+  "type": "rect",
+  "x": 1267,
+  "y": 618,
+  "width": 121,
+  "height": 32,
+  "rotation": 0,
+  "selrect": {
+    "x": 1267,
+    "y": 618,
+    "width": 121,
+    "height": 32,
+    "x1": 1267,
+    "y1": 618,
+    "x2": 1388,
+    "y2": 650
+  },
+  "points": [
+    {
+      "x": 1267,
+      "y": 618
+    },
+    {
+      "x": 1388,
+      "y": 618
+    },
+    {
+      "x": 1388,
+      "y": 650
+    },
+    {
+      "x": 1267,
+      "y": 650
+    }
+  ],
+  "transform": {
+    "a": 1.0,
+    "b": 0.0,
+    "c": 0.0,
+    "d": 1.0,
+    "e": 0.0,
+    "f": 0.0
+  },
+  "transformInverse": {
+    "a": 1.0,
+    "b": 0.0,
+    "c": 0.0,
+    "d": 1.0,
+    "e": 0.0,
+    "f": 0.0
+  },
+  "parentId": "471b0fe6-6148-8000-8009-25280eaa5977",
+  "frameId": "471b0fe6-6148-8000-8009-25280eaa5977",
+  "flipX": null,
+  "flipY": null,
+  "r2": 16,
+  "proportionLock": false,
+  "pageId": "471b0fe6-6148-8000-8009-2525fafc75f9",
+  "r3": 16,
+  "constraintsV": "top",
+  "constraintsH": "left",
+  "r1": 16,
+  "strokes": [],
+  "proportion": 1,
+  "r4": 16,
+  "fills": [
+    {
+      "fillColor": "#006b5b",
+      "fillOpacity": 1
+    }
+  ]
+}

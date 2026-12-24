@@ -1,0 +1,172 @@
+{
+  "id": "471b0fe6-6148-8000-8009-2526072b9b22",
+  "name": "It was done to keep placeholder files ou",
+  "type": "text",
+  "x": 278,
+  "y": 1401,
+  "width": 431,
+  "height": 19,
+  "rotation": 0,
+  "selrect": {
+    "x": 278,
+    "y": 1401,
+    "width": 431,
+    "height": 19,
+    "x1": 278,
+    "y1": 1401,
+    "x2": 709,
+    "y2": 1420
+  },
+  "points": [
+    {
+      "x": 278,
+      "y": 1401
+    },
+    {
+      "x": 709,
+      "y": 1401
+    },
+    {
+      "x": 709,
+      "y": 1420
+    },
+    {
+      "x": 278,
+      "y": 1420
+    }
+  ],
+  "transform": {
+    "a": 1.0,
+    "b": 0.0,
+    "c": 0.0,
+    "d": 1.0,
+    "e": 0.0,
+    "f": 0.0
+  },
+  "transformInverse": {
+    "a": 1.0,
+    "b": 0.0,
+    "c": 0.0,
+    "d": 1.0,
+    "e": 0.0,
+    "f": 0.0
+  },
+  "parentId": "471b0fe6-6148-8000-8009-252605a7c518",
+  "frameId": "471b0fe6-6148-8000-8009-252605a7c518",
+  "flipX": null,
+  "flipY": null,
+  "growType": "fixed",
+  "content": {
+    "type": "root",
+    "children": [
+      {
+        "type": "paragraph-set",
+        "children": [
+          {
+            "lineHeight": "1.4",
+            "fontStyle": "normal",
+            "children": [
+              {
+                "lineHeight": "1.4",
+                "fontStyle": "normal",
+                "typographyRefId": null,
+                "textTransform": "none",
+                "textAlign": "left",
+                "fontId": "gfont-roboto-mono",
+                "fontSize": "13",
+                "fontWeight": "400",
+                "typographyRefFile": null,
+                "textDirection": "ltr",
+                "fontVariantId": "regular",
+                "textDecoration": "none",
+                "letterSpacing": "0",
+                "fills": [
+                  {
+                    "fillColor": "#191c1b",
+                    "fillOpacity": 1
+                  }
+                ],
+                "fontFamily": "Roboto Mono",
+                "text": "It was done to keep placeholder files out of the search."
+              }
+            ],
+            "typographyRefId": null,
+            "textTransform": "none",
+            "textAlign": "left",
+            "fontId": "gfont-roboto-mono",
+            "fontSize": "13",
+            "fontWeight": "400",
+            "typographyRefFile": null,
+            "textDirection": "ltr",
+            "type": "paragraph",
+            "fontVariantId": "regular",
+            "textDecoration": "none",
+            "letterSpacing": "0",
+            "fills": [
+              {
+                "fillColor": "#191c1b",
+                "fillOpacity": 1
+              }
+            ],
+            "fontFamily": "Roboto Mono"
+          }
+        ]
+      }
+    ]
+  },
+  "constraintsV": "top",
+  "constraintsH": "left",
+  "positionData": [
+    {
+      "x": 278,
+      "y": 1417.8000011444092,
+      "width": 382.26251220703125,
+      "height": 16.80000114440918,
+      "x1": 0,
+      "y1": 0,
+      "x2": 382.26251220703125,
+      "y2": 16.80000114440918,
+      "fontStyle": "normal",
+      "textTransform": "none",
+      "fontSize": "13px",
+      "fontWeight": "400",
+      "textDecoration": "none",
+      "letterSpacing": "normal",
+      "fills": [
+        {
+          "fillColor": "#191c1b",
+          "fillOpacity": 1
+        }
+      ],
+      "direction": "ltr",
+      "fontFamily": "\"Roboto Mono\"",
+      "text": "It was done to keep placeholder files out of the "
+    },
+    {
+      "x": 278,
+      "y": 1436,
+      "width": 54.61249923706055,
+      "height": 16.799999237060547,
+      "x1": 0,
+      "y1": 18.200000762939453,
+      "x2": 54.61249923706055,
+      "y2": 35,
+      "fontStyle": "normal",
+      "textTransform": "none",
+      "fontSize": "13px",
+      "fontWeight": "400",
+      "textDecoration": "none",
+      "letterSpacing": "normal",
+      "fills": [
+        {
+          "fillColor": "#191c1b",
+          "fillOpacity": 1
+        }
+      ],
+      "direction": "ltr",
+      "fontFamily": "\"Roboto Mono\"",
+      "text": "search."
+    }
+  ],
+  "pageId": "8735d186-df06-80d2-8009-23ca3a45df18"
+}

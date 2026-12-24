@@ -1,0 +1,82 @@
+{
+  "id": "471b0fe6-6148-8000-8009-2525d4289c72",
+  "name": "Copy button",
+  "type": "rect",
+  "x": 316,
+  "y": 148,
+  "width": 75,
+  "height": 32,
+  "rotation": 0,
+  "selrect": {
+    "x": 316,
+    "y": 148,
+    "width": 75,
+    "height": 32,
+    "x1": 316,
+    "y1": 148,
+    "x2": 391,
+    "y2": 180
+  },
+  "points": [
+    {
+      "x": 316,
+      "y": 148
+    },
+    {
+      "x": 391,
+      "y": 148
+    },
+    {
+      "x": 391,
+      "y": 180
+    },
+    {
+      "x": 316,
+      "y": 180
+    }
+  ],
+  "transform": {
+    "a": 1.0,
+    "b": 0.0,
+    "c": 0.0,
+    "d": 1.0,
+    "e": 0.0,
+    "f": 0.0
+  },
+  "transformInverse": {
+    "a": 1.0,
+    "b": 0.0,
+    "c": 0.0,
+    "d": 1.0,
+    "e": 0.0,
+    "f": 0.0
+  },
+  "parentId": "471b0fe6-6148-8000-8009-2525d39474df",
+  "frameId": "471b0fe6-6148-8000-8009-2525d39474df",
+  "flipX": null,
+  "flipY": null,
+  "r2": 16,
+  "proportionLock": false,
+  "pageId": "471b0fe6-6148-8000-8009-2525d381b67f",
+  "r3": 16,
+  "constraintsV": "top",
+  "constraintsH": "left",
+  "r1": 16,
+  "strokes": [
+    {
+      "strokeStyle": "solid",
+      "strokeColor": "#6f7976",
+      "strokeOpacity": 1,
+      "strokeAlignment": "inner",
+      "strokeWidth": 1
+    }
+  ],
+  "proportion": 1,
+  "r4": 16,
+  "fills": [
+    {
+      "fillColor": "#ffffff",
+      "fillOpacity": 1
+    }
+  ]
+}

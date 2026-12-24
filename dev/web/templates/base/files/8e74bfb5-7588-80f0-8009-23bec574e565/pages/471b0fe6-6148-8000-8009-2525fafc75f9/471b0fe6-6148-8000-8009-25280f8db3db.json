@@ -1,0 +1,75 @@
+{
+  "id": "471b0fe6-6148-8000-8009-25280f8db3db",
+  "name": "icon skill",
+  "type": "group",
+  "x": 28,
+  "y": 283,
+  "width": 22,
+  "height": 22,
+  "rotation": 0,
+  "selrect": {
+    "x": 28,
+    "y": 283,
+    "width": 22,
+    "height": 22,
+    "x1": 28,
+    "y1": 283,
+    "x2": 50,
+    "y2": 305
+  },
+  "points": [
+    {
+      "x": 28,
+      "y": 283
+    },
+    {
+      "x": 50,
+      "y": 283
+    },
+    {
+      "x": 50,
+      "y": 305
+    },
+    {
+      "x": 28,
+      "y": 305
+    }
+  ],
+  "transform": {
+    "a": 1.0,
+    "b": 0.0,
+    "c": 0.0,
+    "d": 1.0,
+    "e": 0.0,
+    "f": 0.0
+  },
+  "transformInverse": {
+    "a": 1.0,
+    "b": 0.0,
+    "c": 0.0,
+    "d": 1.0,
+    "e": 0.0,
+    "f": 0.0
+  },
+  "parentId": "471b0fe6-6148-8000-8009-25280eaa5977",
+  "frameId": "471b0fe6-6148-8000-8009-25280eaa5977",
+  "flipX": false,
+  "flipY": false,
+  "svgAttrs": {
+    "width": "24",
+    "height": "24"
+  },
+  "proportionLock": false,
+  "pageId": "471b0fe6-6148-8000-8009-2525fafc75f9",
+  "constraintsV": "top",
+  "constraintsH": "left",
+  "svgDefs": {},
+  "strokes": [],
+  "proportion": 1,
+  "fills": [],
+  "shapes": [
+    "471b0fe6-6148-8000-8009-25280f8e20fd",
+    "471b0fe6-6148-8000-8009-25280f8e4caa",
+    "471b0fe6-6148-8000-8009-25280f8e4cab"
+  ]
+}

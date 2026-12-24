@@ -1,0 +1,74 @@
+{
+  "id": "471b0fe6-6148-8000-8009-2525e90beeb8",
+  "name": "chip built-in",
+  "type": "rect",
+  "x": 744,
+  "y": 318,
+  "width": 60,
+  "height": 24,
+  "rotation": 0,
+  "selrect": {
+    "x": 744,
+    "y": 318,
+    "width": 60,
+    "height": 24,
+    "x1": 744,
+    "y1": 318,
+    "x2": 804,
+    "y2": 342
+  },
+  "points": [
+    {
+      "x": 744,
+      "y": 318
+    },
+    {
+      "x": 804,
+      "y": 318
+    },
+    {
+      "x": 804,
+      "y": 342
+    },
+    {
+      "x": 744,
+      "y": 342
+    }
+  ],
+  "transform": {
+    "a": 1.0,
+    "b": 0.0,
+    "c": 0.0,
+    "d": 1.0,
+    "e": 0.0,
+    "f": 0.0
+  },
+  "transformInverse": {
+    "a": 1.0,
+    "b": 0.0,
+    "c": 0.0,
+    "d": 1.0,
+    "e": 0.0,
+    "f": 0.0
+  },
+  "parentId": "471b0fe6-6148-8000-8009-2525e747834d",
+  "frameId": "471b0fe6-6148-8000-8009-2525e747834d",
+  "flipX": null,
+  "flipY": null,
+  "r2": 12,
+  "proportionLock": false,
+  "pageId": "471b0fe6-6148-8000-8009-2525e734f11c",
+  "r3": 12,
+  "constraintsV": "top",
+  "constraintsH": "left",
+  "r1": 12,
+  "strokes": [],
+  "proportion": 1,
+  "r4": 12,
+  "fills": [
+    {
+      "fillColor": "#e9eeeb",
+      "fillOpacity": 1
+    }
+  ]
+}

@@ -1,0 +1,147 @@
+{
+  "id": "471b0fe6-6148-8000-8009-25272284e431",
+  "name": "src-index.py::run",
+  "type": "text",
+  "x": 1094,
+  "y": 11079,
+  "width": 135,
+  "height": 19,
+  "rotation": 0,
+  "selrect": {
+    "x": 1094,
+    "y": 11079,
+    "width": 135,
+    "height": 19,
+    "x1": 1094,
+    "y1": 11079,
+    "x2": 1229,
+    "y2": 11098
+  },
+  "points": [
+    {
+      "x": 1094,
+      "y": 11079
+    },
+    {
+      "x": 1229,
+      "y": 11079
+    },
+    {
+      "x": 1229,
+      "y": 11098
+    },
+    {
+      "x": 1094,
+      "y": 11098
+    }
+  ],
+  "transform": {
+    "a": 1.0,
+    "b": 0.0,
+    "c": 0.0,
+    "d": 1.0,
+    "e": 0.0,
+    "f": 0.0
+  },
+  "transformInverse": {
+    "a": 1.0,
+    "b": 0.0,
+    "c": 0.0,
+    "d": 1.0,
+    "e": 0.0,
+    "f": 0.0
+  },
+  "parentId": "471b0fe6-6148-8000-8009-25270ccbc316",
+  "frameId": "471b0fe6-6148-8000-8009-25270ccbc316",
+  "flipX": null,
+  "flipY": null,
+  "growType": "fixed",
+  "content": {
+    "type": "root",
+    "children": [
+      {
+        "type": "paragraph-set",
+        "children": [
+          {
+            "lineHeight": "1.4",
+            "fontStyle": "normal",
+            "children": [
+              {
+                "lineHeight": "1.4",
+                "fontStyle": "normal",
+                "typographyRefId": null,
+                "textTransform": "none",
+                "textAlign": "left",
+                "fontId": "gfont-roboto-mono",
+                "fontSize": "13",
+                "fontWeight": "400",
+                "typographyRefFile": null,
+                "textDirection": "ltr",
+                "fontVariantId": "regular",
+                "textDecoration": "none",
+                "letterSpacing": "0",
+                "fills": [
+                  {
+                    "fillColor": "#006b5b",
+                    "fillOpacity": 1
+                  }
+                ],
+                "fontFamily": "Roboto Mono",
+                "text": "src/index.py::run"
+              }
+            ],
+            "typographyRefId": null,
+            "textTransform": "none",
+            "textAlign": "left",
+            "fontId": "gfont-roboto-mono",
+            "fontSize": "13",
+            "fontWeight": "400",
+            "typographyRefFile": null,
+            "textDirection": "ltr",
+            "type": "paragraph",
+            "fontVariantId": "regular",
+            "textDecoration": "none",
+            "letterSpacing": "0",
+            "fills": [
+              {
+                "fillColor": "#006b5b",
+                "fillOpacity": 1
+              }
+            ],
+            "fontFamily": "Roboto Mono"
+          }
+        ]
+      }
+    ]
+  },
+  "constraintsV": "top",
+  "constraintsH": "left",
+  "positionData": [
+    {
+      "x": 1094,
+      "y": 11095.80000114441,
+      "width": 132.625,
+      "height": 16.80000114440918,
+      "x1": 0,
+      "y1": 0,
+      "x2": 132.625,
+      "y2": 16.80000114440918,
+      "fontStyle": "normal",
+      "textTransform": "none",
+      "fontSize": "13px",
+      "fontWeight": "400",
+      "textDecoration": "none",
+      "letterSpacing": "normal",
+      "fills": [
+        {
+          "fillColor": "#006b5b",
+          "fillOpacity": 1
+        }
+      ],
+      "direction": "ltr",
+      "fontFamily": "\"Roboto Mono\"",
+      "text": "src/index.py::run"
+    }
+  ],
+  "pageId": "8735d186-df06-80d2-8009-23ca343fc956"
+}

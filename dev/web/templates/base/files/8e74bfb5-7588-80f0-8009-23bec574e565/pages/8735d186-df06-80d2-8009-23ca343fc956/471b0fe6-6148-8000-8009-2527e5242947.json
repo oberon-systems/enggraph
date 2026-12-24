@@ -1,0 +1,120 @@
+{
+  "id": "471b0fe6-6148-8000-8009-2527e5242947",
+  "name": "The service that takes orders and hands",
+  "type": "text",
+  "x": 280,
+  "y": 17372,
+  "width": 392,
+  "height": 20,
+  "rotation": 0,
+  "selrect": {
+    "x": 280,
+    "y": 17372,
+    "width": 392,
+    "height": 20,
+    "x1": 280,
+    "y1": 17372,
+    "x2": 672,
+    "y2": 17392
+  },
+  "points": [
+    {
+      "x": 280,
+      "y": 17372
+    },
+    {
+      "x": 672,
+      "y": 17372
+    },
+    {
+      "x": 672,
+      "y": 17392
+    },
+    {
+      "x": 280,
+      "y": 17392
+    }
+  ],
+  "transform": {
+    "a": 1.0,
+    "b": 0.0,
+    "c": 0.0,
+    "d": 1.0,
+    "e": 0.0,
+    "f": 0.0
+  },
+  "transformInverse": {
+    "a": 1.0,
+    "b": 0.0,
+    "c": 0.0,
+    "d": 1.0,
+    "e": 0.0,
+    "f": 0.0
+  },
+  "parentId": "471b0fe6-6148-8000-8009-2527dbbf0d85",
+  "frameId": "471b0fe6-6148-8000-8009-2527dbbf0d85",
+  "flipX": null,
+  "flipY": null,
+  "growType": "fixed",
+  "content": {
+    "type": "root",
+    "children": [
+      {
+        "type": "paragraph-set",
+        "children": [
+          {
+            "lineHeight": "1.4",
+            "fontStyle": "normal",
+            "children": [
+              {
+                "lineHeight": "1.4",
+                "fontStyle": "normal",
+                "typographyRefId": null,
+                "textTransform": "none",
+                "textAlign": "left",
+                "fontId": "gfont-roboto",
+                "fontSize": "14",
+                "fontWeight": "400",
+                "typographyRefFile": null,
+                "textDirection": "ltr",
+                "fontVariantId": "regular",
+                "textDecoration": "none",
+                "letterSpacing": "0",
+                "fills": [
+                  {
+                    "fillColor": "#191c1b",
+                    "fillOpacity": 1
+                  }
+                ],
+                "fontFamily": "Roboto",
+                "text": "The service that takes orders and hands them to billing."
+              }
+            ],
+            "typographyRefId": null,
+            "textTransform": "none",
+            "textAlign": "left",
+            "fontId": "gfont-roboto",
+            "fontSize": "14",
+            "fontWeight": "400",
+            "typographyRefFile": null,
+            "textDirection": "ltr",
+            "type": "paragraph",
+            "fontVariantId": "regular",
+            "textDecoration": "none",
+            "letterSpacing": "0",
+            "fills": [
+              {
+                "fillColor": "#191c1b",
+                "fillOpacity": 1
+              }
+            ],
+            "fontFamily": "Roboto"
+          }
+        ]
+      }
+    ]
+  },
+  "constraintsV": "top",
+  "constraintsH": "left",
+  "pageId": "8735d186-df06-80d2-8009-23ca343fc956"
+}

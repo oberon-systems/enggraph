@@ -1,0 +1,147 @@
+{
+  "id": "471b0fe6-6148-8000-8009-2525e0347d73",
+  "name": "Back to the suggestions",
+  "type": "text",
+  "x": 288,
+  "y": 83,
+  "width": 188,
+  "height": 20,
+  "rotation": 0,
+  "selrect": {
+    "x": 288,
+    "y": 83,
+    "width": 188,
+    "height": 20,
+    "x1": 288,
+    "y1": 83,
+    "x2": 476,
+    "y2": 103
+  },
+  "points": [
+    {
+      "x": 288,
+      "y": 83
+    },
+    {
+      "x": 476,
+      "y": 83
+    },
+    {
+      "x": 476,
+      "y": 103
+    },
+    {
+      "x": 288,
+      "y": 103
+    }
+  ],
+  "transform": {
+    "a": 1.0,
+    "b": 0.0,
+    "c": 0.0,
+    "d": 1.0,
+    "e": 0.0,
+    "f": 0.0
+  },
+  "transformInverse": {
+    "a": 1.0,
+    "b": 0.0,
+    "c": 0.0,
+    "d": 1.0,
+    "e": 0.0,
+    "f": 0.0
+  },
+  "parentId": "471b0fe6-6148-8000-8009-2525df9fbfca",
+  "frameId": "471b0fe6-6148-8000-8009-2525df9fbfca",
+  "flipX": null,
+  "flipY": null,
+  "growType": "fixed",
+  "content": {
+    "type": "root",
+    "children": [
+      {
+        "type": "paragraph-set",
+        "children": [
+          {
+            "lineHeight": "1.4",
+            "fontStyle": "normal",
+            "children": [
+              {
+                "lineHeight": "1.4",
+                "fontStyle": "normal",
+                "typographyRefId": null,
+                "textTransform": "none",
+                "textAlign": "left",
+                "fontId": "gfont-roboto",
+                "fontSize": "14",
+                "fontWeight": "500",
+                "typographyRefFile": null,
+                "textDirection": "ltr",
+                "fontVariantId": "500",
+                "textDecoration": "none",
+                "letterSpacing": "0",
+                "fills": [
+                  {
+                    "fillColor": "#006b5b",
+                    "fillOpacity": 1
+                  }
+                ],
+                "fontFamily": "Roboto",
+                "text": "Back to the suggestions"
+              }
+            ],
+            "typographyRefId": null,
+            "textTransform": "none",
+            "textAlign": "left",
+            "fontId": "gfont-roboto",
+            "fontSize": "14",
+            "fontWeight": "500",
+            "typographyRefFile": null,
+            "textDirection": "ltr",
+            "type": "paragraph",
+            "fontVariantId": "500",
+            "textDecoration": "none",
+            "letterSpacing": "0",
+            "fills": [
+              {
+                "fillColor": "#006b5b",
+                "fillOpacity": 1
+              }
+            ],
+            "fontFamily": "Roboto"
+          }
+        ]
+      }
+    ]
+  },
+  "constraintsV": "top",
+  "constraintsH": "left",
+  "positionData": [
+    {
+      "x": 288,
+      "y": 100.60000002384186,
+      "width": 150.5625,
+      "height": 16,
+      "x1": 0,
+      "y1": 1.600000023841858,
+      "x2": 150.5625,
+      "y2": 17.600000023841858,
+      "fontStyle": "normal",
+      "textTransform": "none",
+      "fontSize": "14px",
+      "fontWeight": "500",
+      "textDecoration": "none",
+      "letterSpacing": "normal",
+      "fills": [
+        {
+          "fillColor": "#006b5b",
+          "fillOpacity": 1
+        }
+      ],
+      "direction": "ltr",
+      "fontFamily": "Roboto",
+      "text": "Back to the suggestions"
+    }
+  ],
+  "pageId": "471b0fe6-6148-8000-8009-2525df8cc0cd"
+}

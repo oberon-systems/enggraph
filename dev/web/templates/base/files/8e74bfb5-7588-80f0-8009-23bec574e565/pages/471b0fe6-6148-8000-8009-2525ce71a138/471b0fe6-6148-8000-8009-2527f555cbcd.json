@@ -1,0 +1,147 @@
+{
+  "id": "471b0fe6-6148-8000-8009-2527f555cbcd",
+  "name": "{ \"name\": \"get_context\", \"arguments\": {",
+  "type": "text",
+  "x": 284,
+  "y": 1643,
+  "width": 1104,
+  "height": 19,
+  "rotation": 0,
+  "selrect": {
+    "x": 284,
+    "y": 1643,
+    "width": 1104,
+    "height": 19,
+    "x1": 284,
+    "y1": 1643,
+    "x2": 1388,
+    "y2": 1662
+  },
+  "points": [
+    {
+      "x": 284,
+      "y": 1643
+    },
+    {
+      "x": 1388,
+      "y": 1643
+    },
+    {
+      "x": 1388,
+      "y": 1662
+    },
+    {
+      "x": 284,
+      "y": 1662
+    }
+  ],
+  "transform": {
+    "a": 1.0,
+    "b": 0.0,
+    "c": 0.0,
+    "d": 1.0,
+    "e": 0.0,
+    "f": 0.0
+  },
+  "transformInverse": {
+    "a": 1.0,
+    "b": 0.0,
+    "c": 0.0,
+    "d": 1.0,
+    "e": 0.0,
+    "f": 0.0
+  },
+  "parentId": "471b0fe6-6148-8000-8009-2527f32aa61e",
+  "frameId": "471b0fe6-6148-8000-8009-2527f32aa61e",
+  "flipX": null,
+  "flipY": null,
+  "growType": "fixed",
+  "content": {
+    "type": "root",
+    "children": [
+      {
+        "type": "paragraph-set",
+        "children": [
+          {
+            "lineHeight": "1.4",
+            "fontStyle": "normal",
+            "children": [
+              {
+                "lineHeight": "1.4",
+                "fontStyle": "normal",
+                "typographyRefId": null,
+                "textTransform": "none",
+                "textAlign": "left",
+                "fontId": "gfont-roboto-mono",
+                "fontSize": "13",
+                "fontWeight": "400",
+                "typographyRefFile": null,
+                "textDirection": "ltr",
+                "fontVariantId": "regular",
+                "textDecoration": "none",
+                "letterSpacing": "0",
+                "fills": [
+                  {
+                    "fillColor": "#191c1b",
+                    "fillOpacity": 1
+                  }
+                ],
+                "fontFamily": "Roboto Mono",
+                "text": "{ \"name\": \"get_context\", \"arguments\": { \"query\": \"how is an empty file indexed\" } }"
+              }
+            ],
+            "typographyRefId": null,
+            "textTransform": "none",
+            "textAlign": "left",
+            "fontId": "gfont-roboto-mono",
+            "fontSize": "13",
+            "fontWeight": "400",
+            "typographyRefFile": null,
+            "textDirection": "ltr",
+            "type": "paragraph",
+            "fontVariantId": "regular",
+            "textDecoration": "none",
+            "letterSpacing": "0",
+            "fills": [
+              {
+                "fillColor": "#191c1b",
+                "fillOpacity": 1
+              }
+            ],
+            "fontFamily": "Roboto Mono"
+          }
+        ]
+      }
+    ]
+  },
+  "constraintsV": "top",
+  "constraintsH": "left",
+  "positionData": [
+    {
+      "x": 284,
+      "y": 1659.8000011444092,
+      "width": 647.5125122070312,
+      "height": 16.80000114440918,
+      "x1": 0,
+      "y1": 0,
+      "x2": 647.5125122070312,
+      "y2": 16.80000114440918,
+      "fontStyle": "normal",
+      "textTransform": "none",
+      "fontSize": "13px",
+      "fontWeight": "400",
+      "textDecoration": "none",
+      "letterSpacing": "normal",
+      "fills": [
+        {
+          "fillColor": "#191c1b",
+          "fillOpacity": 1
+        }
+      ],
+      "direction": "ltr",
+      "fontFamily": "\"Roboto Mono\"",
+      "text": "{ \"name\": \"get_context\", \"arguments\": { \"query\": \"how is an empty file indexed\" } }"
+    }
+  ],
+  "pageId": "471b0fe6-6148-8000-8009-2525ce71a138"
+}

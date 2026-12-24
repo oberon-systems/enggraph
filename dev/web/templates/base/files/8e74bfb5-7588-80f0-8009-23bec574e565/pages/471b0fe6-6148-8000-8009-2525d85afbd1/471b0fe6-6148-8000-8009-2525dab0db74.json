@@ -1,0 +1,147 @@
+{
+  "id": "471b0fe6-6148-8000-8009-2525dab0db74",
+  "name": "2026-11-02 10:14",
+  "type": "text",
+  "x": 1234,
+  "y": 424,
+  "width": 129,
+  "height": 20,
+  "rotation": 0,
+  "selrect": {
+    "x": 1234,
+    "y": 424,
+    "width": 129,
+    "height": 20,
+    "x1": 1234,
+    "y1": 424,
+    "x2": 1363,
+    "y2": 444
+  },
+  "points": [
+    {
+      "x": 1234,
+      "y": 424
+    },
+    {
+      "x": 1363,
+      "y": 424
+    },
+    {
+      "x": 1363,
+      "y": 444
+    },
+    {
+      "x": 1234,
+      "y": 444
+    }
+  ],
+  "transform": {
+    "a": 1.0,
+    "b": 0.0,
+    "c": 0.0,
+    "d": 1.0,
+    "e": 0.0,
+    "f": 0.0
+  },
+  "transformInverse": {
+    "a": 1.0,
+    "b": 0.0,
+    "c": 0.0,
+    "d": 1.0,
+    "e": 0.0,
+    "f": 0.0
+  },
+  "parentId": "471b0fe6-6148-8000-8009-2525d86faafe",
+  "frameId": "471b0fe6-6148-8000-8009-2525d86faafe",
+  "flipX": null,
+  "flipY": null,
+  "growType": "fixed",
+  "content": {
+    "type": "root",
+    "children": [
+      {
+        "type": "paragraph-set",
+        "children": [
+          {
+            "lineHeight": "1.4",
+            "fontStyle": "normal",
+            "children": [
+              {
+                "lineHeight": "1.4",
+                "fontStyle": "normal",
+                "typographyRefId": null,
+                "textTransform": "none",
+                "textAlign": "left",
+                "fontId": "gfont-roboto",
+                "fontSize": "14",
+                "fontWeight": "400",
+                "typographyRefFile": null,
+                "textDirection": "ltr",
+                "fontVariantId": "regular",
+                "textDecoration": "none",
+                "letterSpacing": "0",
+                "fills": [
+                  {
+                    "fillColor": "#6f7976",
+                    "fillOpacity": 1
+                  }
+                ],
+                "fontFamily": "Roboto",
+                "text": "2026-11-02 10:14"
+              }
+            ],
+            "typographyRefId": null,
+            "textTransform": "none",
+            "textAlign": "left",
+            "fontId": "gfont-roboto",
+            "fontSize": "14",
+            "fontWeight": "400",
+            "typographyRefFile": null,
+            "textDirection": "ltr",
+            "type": "paragraph",
+            "fontVariantId": "regular",
+            "textDecoration": "none",
+            "letterSpacing": "0",
+            "fills": [
+              {
+                "fillColor": "#6f7976",
+                "fillOpacity": 1
+              }
+            ],
+            "fontFamily": "Roboto"
+          }
+        ]
+      }
+    ]
+  },
+  "constraintsV": "top",
+  "constraintsH": "left",
+  "positionData": [
+    {
+      "x": 1234,
+      "y": 441.60000002384186,
+      "width": 109.0250015258789,
+      "height": 16,
+      "x1": 0,
+      "y1": 1.600000023841858,
+      "x2": 109.0250015258789,
+      "y2": 17.600000023841858,
+      "fontStyle": "normal",
+      "textTransform": "none",
+      "fontSize": "14px",
+      "fontWeight": "400",
+      "textDecoration": "none",
+      "letterSpacing": "normal",
+      "fills": [
+        {
+          "fillColor": "#6f7976",
+          "fillOpacity": 1
+        }
+      ],
+      "direction": "ltr",
+      "fontFamily": "Roboto",
+      "text": "2026-11-02 10:14"
+    }
+  ],
+  "pageId": "471b0fe6-6148-8000-8009-2525d85afbd1"
+}

@@ -1,0 +1,74 @@
+{
+  "id": "471b0fe6-6148-8000-8009-2525e97c335a",
+  "name": "Import button",
+  "type": "rect",
+  "x": 2864,
+  "y": 88,
+  "width": 84,
+  "height": 40,
+  "rotation": 0,
+  "selrect": {
+    "x": 2864,
+    "y": 88,
+    "width": 84,
+    "height": 40,
+    "x1": 2864,
+    "y1": 88,
+    "x2": 2948,
+    "y2": 128
+  },
+  "points": [
+    {
+      "x": 2864,
+      "y": 88
+    },
+    {
+      "x": 2948,
+      "y": 88
+    },
+    {
+      "x": 2948,
+      "y": 128
+    },
+    {
+      "x": 2864,
+      "y": 128
+    }
+  ],
+  "transform": {
+    "a": 1.0,
+    "b": 0.0,
+    "c": 0.0,
+    "d": 1.0,
+    "e": 0.0,
+    "f": 0.0
+  },
+  "transformInverse": {
+    "a": 1.0,
+    "b": 0.0,
+    "c": 0.0,
+    "d": 1.0,
+    "e": 0.0,
+    "f": 0.0
+  },
+  "parentId": "471b0fe6-6148-8000-8009-2525e97c3337",
+  "frameId": "471b0fe6-6148-8000-8009-2525e97c3337",
+  "flipX": null,
+  "flipY": null,
+  "r2": 20,
+  "proportionLock": false,
+  "pageId": "471b0fe6-6148-8000-8009-2525e734f11c",
+  "r3": 20,
+  "constraintsV": "top",
+  "constraintsH": "left",
+  "r1": 20,
+  "strokes": [],
+  "proportion": 1,
+  "r4": 20,
+  "fills": [
+    {
+      "fillColor": "#006b5b",
+      "fillOpacity": 1
+    }
+  ]
+}

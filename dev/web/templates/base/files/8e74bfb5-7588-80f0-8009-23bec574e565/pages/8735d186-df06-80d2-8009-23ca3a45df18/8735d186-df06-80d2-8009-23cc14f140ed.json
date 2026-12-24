@@ -60,6 +60,15 @@
   "pageId": "8735d186-df06-80d2-8009-23ca3a45df18",
   "r3": 20,
   "constraintsV": "top",
+  "interactions": [
+    {
+      "eventType": "click",
+      "actionType": "navigate",
+      "destination": "471b0fe6-6148-8000-8009-252605a7c518",
+      "positionRelativeTo": null,
+      "preserveScroll": false
+    }
+  ],
   "constraintsH": "left",
   "r1": 20,
   "strokes": [

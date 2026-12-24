@@ -1,0 +1,82 @@
+{
+  "id": "471b0fe6-6148-8000-8009-2526e358fc7f",
+  "name": "Take out button",
+  "type": "rect",
+  "x": 397.440625,
+  "y": 7288,
+  "width": 97,
+  "height": 32,
+  "rotation": 0,
+  "selrect": {
+    "x": 397.440625,
+    "y": 7288,
+    "width": 97,
+    "height": 32,
+    "x1": 397.440625,
+    "y1": 7288,
+    "x2": 494.440625,
+    "y2": 7320
+  },
+  "points": [
+    {
+      "x": 397.440625,
+      "y": 7288
+    },
+    {
+      "x": 494.440625,
+      "y": 7288
+    },
+    {
+      "x": 494.440625,
+      "y": 7320
+    },
+    {
+      "x": 397.440625,
+      "y": 7320
+    }
+  ],
+  "transform": {
+    "a": 1.0,
+    "b": 0.0,
+    "c": 0.0,
+    "d": 1.0,
+    "e": 0.0,
+    "f": 0.0
+  },
+  "transformInverse": {
+    "a": 1.0,
+    "b": 0.0,
+    "c": 0.0,
+    "d": 1.0,
+    "e": 0.0,
+    "f": 0.0
+  },
+  "parentId": "471b0fe6-6148-8000-8009-2526dbedf093",
+  "frameId": "471b0fe6-6148-8000-8009-2526dbedf093",
+  "flipX": null,
+  "flipY": null,
+  "r2": 16,
+  "proportionLock": false,
+  "pageId": "8735d186-df06-80d2-8009-23ca343fc956",
+  "r3": 16,
+  "constraintsV": "top",
+  "constraintsH": "left",
+  "r1": 16,
+  "strokes": [
+    {
+      "strokeStyle": "solid",
+      "strokeColor": "#6f7976",
+      "strokeOpacity": 1,
+      "strokeAlignment": "inner",
+      "strokeWidth": 1
+    }
+  ],
+  "proportion": 1,
+  "r4": 16,
+  "fills": [
+    {
+      "fillColor": "#ffffff",
+      "fillOpacity": 1
+    }
+  ]
+}

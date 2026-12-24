@@ -1,0 +1,82 @@
+{
+  "id": "471b0fe6-6148-8000-8009-2527415106fc",
+  "name": "Drop project button",
+  "type": "rect",
+  "x": 1285,
+  "y": 12440,
+  "width": 123,
+  "height": 40,
+  "rotation": 0,
+  "selrect": {
+    "x": 1285,
+    "y": 12440,
+    "width": 123,
+    "height": 40,
+    "x1": 1285,
+    "y1": 12440,
+    "x2": 1408,
+    "y2": 12480
+  },
+  "points": [
+    {
+      "x": 1285,
+      "y": 12440
+    },
+    {
+      "x": 1408,
+      "y": 12440
+    },
+    {
+      "x": 1408,
+      "y": 12480
+    },
+    {
+      "x": 1285,
+      "y": 12480
+    }
+  ],
+  "transform": {
+    "a": 1.0,
+    "b": 0.0,
+    "c": 0.0,
+    "d": 1.0,
+    "e": 0.0,
+    "f": 0.0
+  },
+  "transformInverse": {
+    "a": 1.0,
+    "b": 0.0,
+    "c": 0.0,
+    "d": 1.0,
+    "e": 0.0,
+    "f": 0.0
+  },
+  "parentId": "471b0fe6-6148-8000-8009-25273999bb31",
+  "frameId": "471b0fe6-6148-8000-8009-25273999bb31",
+  "flipX": null,
+  "flipY": null,
+  "r2": 20,
+  "proportionLock": false,
+  "pageId": "8735d186-df06-80d2-8009-23ca343fc956",
+  "r3": 20,
+  "constraintsV": "top",
+  "constraintsH": "left",
+  "r1": 20,
+  "strokes": [
+    {
+      "strokeStyle": "solid",
+      "strokeColor": "#ba1a1a",
+      "strokeOpacity": 1,
+      "strokeAlignment": "inner",
+      "strokeWidth": 1
+    }
+  ],
+  "proportion": 1,
+  "r4": 20,
+  "fills": [
+    {
+      "fillColor": "#ffffff",
+      "fillOpacity": 1
+    }
+  ]
+}

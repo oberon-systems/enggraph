@@ -1,0 +1,70 @@
+{
+  "id": "471b0fe6-6148-8000-8009-2527f870da70",
+  "name": "knob",
+  "type": "circle",
+  "x": 979,
+  "y": 100,
+  "width": 16,
+  "height": 16,
+  "rotation": 0,
+  "selrect": {
+    "x": 979,
+    "y": 100,
+    "width": 16,
+    "height": 16,
+    "x1": 979,
+    "y1": 100,
+    "x2": 995,
+    "y2": 116
+  },
+  "points": [
+    {
+      "x": 979,
+      "y": 100
+    },
+    {
+      "x": 995,
+      "y": 100
+    },
+    {
+      "x": 995,
+      "y": 116
+    },
+    {
+      "x": 979,
+      "y": 116
+    }
+  ],
+  "transform": {
+    "a": 1.0,
+    "b": 0.0,
+    "c": 0.0,
+    "d": 1.0,
+    "e": 0.0,
+    "f": 0.0
+  },
+  "transformInverse": {
+    "a": 1.0,
+    "b": 0.0,
+    "c": 0.0,
+    "d": 1.0,
+    "e": 0.0,
+    "f": 0.0
+  },
+  "parentId": "471b0fe6-6148-8000-8009-2527f7a05f5f",
+  "frameId": "471b0fe6-6148-8000-8009-2527f7a05f5f",
+  "flipX": null,
+  "flipY": null,
+  "proportionLock": false,
+  "constraintsV": "top",
+  "constraintsH": "left",
+  "strokes": [],
+  "proportion": 1,
+  "fills": [
+    {
+      "fillColor": "#ffffff",
+      "fillOpacity": 1
+    }
+  ],
+  "pageId": "471b0fe6-6148-8000-8009-2525ea71c5e6"
+}

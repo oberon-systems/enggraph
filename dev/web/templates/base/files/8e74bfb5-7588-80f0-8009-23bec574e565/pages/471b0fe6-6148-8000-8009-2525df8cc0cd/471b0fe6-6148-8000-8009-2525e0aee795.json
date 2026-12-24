@@ -1,0 +1,147 @@
+{
+  "id": "471b0fe6-6148-8000-8009-2525e0aee795",
+  "name": "src-walk.py::walk has no summary, so a q",
+  "type": "text",
+  "x": 284,
+  "y": 349,
+  "width": 1104,
+  "height": 20,
+  "rotation": 0,
+  "selrect": {
+    "x": 284,
+    "y": 349,
+    "width": 1104,
+    "height": 20,
+    "x1": 284,
+    "y1": 349,
+    "x2": 1388,
+    "y2": 369
+  },
+  "points": [
+    {
+      "x": 284,
+      "y": 349
+    },
+    {
+      "x": 1388,
+      "y": 349
+    },
+    {
+      "x": 1388,
+      "y": 369
+    },
+    {
+      "x": 284,
+      "y": 369
+    }
+  ],
+  "transform": {
+    "a": 1.0,
+    "b": 0.0,
+    "c": 0.0,
+    "d": 1.0,
+    "e": 0.0,
+    "f": 0.0
+  },
+  "transformInverse": {
+    "a": 1.0,
+    "b": 0.0,
+    "c": 0.0,
+    "d": 1.0,
+    "e": 0.0,
+    "f": 0.0
+  },
+  "parentId": "471b0fe6-6148-8000-8009-2525df9fbfca",
+  "frameId": "471b0fe6-6148-8000-8009-2525df9fbfca",
+  "flipX": null,
+  "flipY": null,
+  "growType": "fixed",
+  "content": {
+    "type": "root",
+    "children": [
+      {
+        "type": "paragraph-set",
+        "children": [
+          {
+            "lineHeight": "1.4",
+            "fontStyle": "normal",
+            "children": [
+              {
+                "lineHeight": "1.4",
+                "fontStyle": "normal",
+                "typographyRefId": null,
+                "textTransform": "none",
+                "textAlign": "left",
+                "fontId": "gfont-roboto",
+                "fontSize": "14",
+                "fontWeight": "400",
+                "typographyRefFile": null,
+                "textDirection": "ltr",
+                "fontVariantId": "regular",
+                "textDecoration": "none",
+                "letterSpacing": "0",
+                "fills": [
+                  {
+                    "fillColor": "#191c1b",
+                    "fillOpacity": 1
+                  }
+                ],
+                "fontFamily": "Roboto",
+                "text": "src/walk.py::walk has no summary, so a question about how the tree is read is answered from the source again every time."
+              }
+            ],
+            "typographyRefId": null,
+            "textTransform": "none",
+            "textAlign": "left",
+            "fontId": "gfont-roboto",
+            "fontSize": "14",
+            "fontWeight": "400",
+            "typographyRefFile": null,
+            "textDirection": "ltr",
+            "type": "paragraph",
+            "fontVariantId": "regular",
+            "textDecoration": "none",
+            "letterSpacing": "0",
+            "fills": [
+              {
+                "fillColor": "#191c1b",
+                "fillOpacity": 1
+              }
+            ],
+            "fontFamily": "Roboto"
+          }
+        ]
+      }
+    ]
+  },
+  "constraintsV": "top",
+  "constraintsH": "left",
+  "positionData": [
+    {
+      "x": 284,
+      "y": 366.60000002384186,
+      "width": 757.5875244140625,
+      "height": 16,
+      "x1": 0,
+      "y1": 1.600000023841858,
+      "x2": 757.5875244140625,
+      "y2": 17.600000023841858,
+      "fontStyle": "normal",
+      "textTransform": "none",
+      "fontSize": "14px",
+      "fontWeight": "400",
+      "textDecoration": "none",
+      "letterSpacing": "normal",
+      "fills": [
+        {
+          "fillColor": "#191c1b",
+          "fillOpacity": 1
+        }
+      ],
+      "direction": "ltr",
+      "fontFamily": "Roboto",
+      "text": "src/walk.py::walk has no summary, so a question about how the tree is read is answered from the source again every time."
+    }
+  ],
+  "pageId": "471b0fe6-6148-8000-8009-2525df8cc0cd"
+}

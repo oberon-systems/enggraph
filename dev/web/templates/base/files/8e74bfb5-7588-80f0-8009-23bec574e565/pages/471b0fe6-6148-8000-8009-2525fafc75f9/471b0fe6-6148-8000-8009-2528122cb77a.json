@@ -1,0 +1,82 @@
+{
+  "id": "471b0fe6-6148-8000-8009-2528122cb77a",
+  "name": "Refuse button",
+  "type": "rect",
+  "x": 842,
+  "y": 618,
+  "width": 87,
+  "height": 32,
+  "rotation": 0,
+  "selrect": {
+    "x": 842,
+    "y": 618,
+    "width": 87,
+    "height": 32,
+    "x1": 842,
+    "y1": 618,
+    "x2": 929,
+    "y2": 650
+  },
+  "points": [
+    {
+      "x": 842,
+      "y": 618
+    },
+    {
+      "x": 929,
+      "y": 618
+    },
+    {
+      "x": 929,
+      "y": 650
+    },
+    {
+      "x": 842,
+      "y": 650
+    }
+  ],
+  "transform": {
+    "a": 1.0,
+    "b": 0.0,
+    "c": 0.0,
+    "d": 1.0,
+    "e": 0.0,
+    "f": 0.0
+  },
+  "transformInverse": {
+    "a": 1.0,
+    "b": 0.0,
+    "c": 0.0,
+    "d": 1.0,
+    "e": 0.0,
+    "f": 0.0
+  },
+  "parentId": "471b0fe6-6148-8000-8009-25280eaa5977",
+  "frameId": "471b0fe6-6148-8000-8009-25280eaa5977",
+  "flipX": null,
+  "flipY": null,
+  "r2": 16,
+  "proportionLock": false,
+  "pageId": "471b0fe6-6148-8000-8009-2525fafc75f9",
+  "r3": 16,
+  "constraintsV": "top",
+  "constraintsH": "left",
+  "r1": 16,
+  "strokes": [
+    {
+      "strokeStyle": "solid",
+      "strokeColor": "#ba1a1a",
+      "strokeOpacity": 1,
+      "strokeAlignment": "inner",
+      "strokeWidth": 1
+    }
+  ],
+  "proportion": 1,
+  "r4": 16,
+  "fills": [
+    {
+      "fillColor": "#ffffff",
+      "fillOpacity": 1
+    }
+  ]
+}

@@ -1,0 +1,70 @@
+{
+  "id": "471b0fe6-6148-8000-8009-252805c222b4",
+  "name": "radio dot",
+  "type": "circle",
+  "x": 2010,
+  "y": 403,
+  "width": 8,
+  "height": 8,
+  "rotation": 0,
+  "selrect": {
+    "x": 2010,
+    "y": 403,
+    "width": 8,
+    "height": 8,
+    "x1": 2010,
+    "y1": 403,
+    "x2": 2018,
+    "y2": 411
+  },
+  "points": [
+    {
+      "x": 2010,
+      "y": 403
+    },
+    {
+      "x": 2018,
+      "y": 403
+    },
+    {
+      "x": 2018,
+      "y": 411
+    },
+    {
+      "x": 2010,
+      "y": 411
+    }
+  ],
+  "transform": {
+    "a": 1.0,
+    "b": 0.0,
+    "c": 0.0,
+    "d": 1.0,
+    "e": 0.0,
+    "f": 0.0
+  },
+  "transformInverse": {
+    "a": 1.0,
+    "b": 0.0,
+    "c": 0.0,
+    "d": 1.0,
+    "e": 0.0,
+    "f": 0.0
+  },
+  "parentId": "471b0fe6-6148-8000-8009-25280536e74a",
+  "frameId": "471b0fe6-6148-8000-8009-25280536e74a",
+  "flipX": null,
+  "flipY": null,
+  "proportionLock": false,
+  "constraintsV": "top",
+  "constraintsH": "left",
+  "strokes": [],
+  "proportion": 1,
+  "fills": [
+    {
+      "fillColor": "#006b5b",
+      "fillOpacity": 1
+    }
+  ],
+  "pageId": "471b0fe6-6148-8000-8009-2525f2fd0b42"
+}

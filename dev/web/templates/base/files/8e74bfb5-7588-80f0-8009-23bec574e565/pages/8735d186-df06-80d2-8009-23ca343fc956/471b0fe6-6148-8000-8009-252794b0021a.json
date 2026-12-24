@@ -1,0 +1,82 @@
+{
+  "id": "471b0fe6-6148-8000-8009-252794b0021a",
+  "name": "Overlap, lines field",
+  "type": "rect",
+  "x": 1030.6666666666665,
+  "y": 15326,
+  "width": 357.33333333333326,
+  "height": 40,
+  "rotation": 0,
+  "selrect": {
+    "x": 1030.6666666666665,
+    "y": 15326,
+    "width": 357.33333333333326,
+    "height": 40,
+    "x1": 1030.6666666666665,
+    "y1": 15326,
+    "x2": 1387.9999999999998,
+    "y2": 15366
+  },
+  "points": [
+    {
+      "x": 1030.6666666666665,
+      "y": 15326
+    },
+    {
+      "x": 1387.9999999999998,
+      "y": 15326
+    },
+    {
+      "x": 1387.9999999999998,
+      "y": 15366
+    },
+    {
+      "x": 1030.6666666666665,
+      "y": 15366
+    }
+  ],
+  "transform": {
+    "a": 1.0,
+    "b": 0.0,
+    "c": 0.0,
+    "d": 1.0,
+    "e": 0.0,
+    "f": 0.0
+  },
+  "transformInverse": {
+    "a": 1.0,
+    "b": 0.0,
+    "c": 0.0,
+    "d": 1.0,
+    "e": 0.0,
+    "f": 0.0
+  },
+  "parentId": "471b0fe6-6148-8000-8009-252773d6132a",
+  "frameId": "471b0fe6-6148-8000-8009-252773d6132a",
+  "flipX": null,
+  "flipY": null,
+  "r2": 4,
+  "proportionLock": false,
+  "pageId": "8735d186-df06-80d2-8009-23ca343fc956",
+  "r3": 4,
+  "constraintsV": "top",
+  "constraintsH": "left",
+  "r1": 4,
+  "strokes": [
+    {
+      "strokeStyle": "solid",
+      "strokeColor": "#6f7976",
+      "strokeOpacity": 1,
+      "strokeAlignment": "inner",
+      "strokeWidth": 1
+    }
+  ],
+  "proportion": 1,
+  "r4": 4,
+  "fills": [
+    {
+      "fillColor": "#ffffff",
+      "fillOpacity": 1
+    }
+  ]
+}

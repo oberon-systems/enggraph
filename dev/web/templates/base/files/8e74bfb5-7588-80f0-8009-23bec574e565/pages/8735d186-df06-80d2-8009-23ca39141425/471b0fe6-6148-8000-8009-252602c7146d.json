@@ -1,0 +1,172 @@
+{
+  "id": "471b0fe6-6148-8000-8009-252602c7146d",
+  "name": "A file of zero bytes is walked, hashed a",
+  "type": "text",
+  "x": 278,
+  "y": 1421,
+  "width": 528,
+  "height": 19,
+  "rotation": 0,
+  "selrect": {
+    "x": 278,
+    "y": 1421,
+    "width": 528,
+    "height": 19,
+    "x1": 278,
+    "y1": 1421,
+    "x2": 806,
+    "y2": 1440
+  },
+  "points": [
+    {
+      "x": 278,
+      "y": 1421
+    },
+    {
+      "x": 806,
+      "y": 1421
+    },
+    {
+      "x": 806,
+      "y": 1440
+    },
+    {
+      "x": 278,
+      "y": 1440
+    }
+  ],
+  "transform": {
+    "a": 1.0,
+    "b": 0.0,
+    "c": 0.0,
+    "d": 1.0,
+    "e": 0.0,
+    "f": 0.0
+  },
+  "transformInverse": {
+    "a": 1.0,
+    "b": 0.0,
+    "c": 0.0,
+    "d": 1.0,
+    "e": 0.0,
+    "f": 0.0
+  },
+  "parentId": "471b0fe6-6148-8000-8009-2526002a182e",
+  "frameId": "471b0fe6-6148-8000-8009-2526002a182e",
+  "flipX": null,
+  "flipY": null,
+  "growType": "fixed",
+  "content": {
+    "type": "root",
+    "children": [
+      {
+        "type": "paragraph-set",
+        "children": [
+          {
+            "lineHeight": "1.4",
+            "fontStyle": "normal",
+            "children": [
+              {
+                "lineHeight": "1.4",
+                "fontStyle": "normal",
+                "typographyRefId": null,
+                "textTransform": "none",
+                "textAlign": "left",
+                "fontId": "gfont-roboto-mono",
+                "fontSize": "13",
+                "fontWeight": "400",
+                "typographyRefFile": null,
+                "textDirection": "ltr",
+                "fontVariantId": "regular",
+                "textDecoration": "none",
+                "letterSpacing": "0",
+                "fills": [
+                  {
+                    "fillColor": "#191c1b",
+                    "fillOpacity": 1
+                  }
+                ],
+                "fontFamily": "Roboto Mono",
+                "text": "A file of zero bytes is walked, hashed and then left out of the graph."
+              }
+            ],
+            "typographyRefId": null,
+            "textTransform": "none",
+            "textAlign": "left",
+            "fontId": "gfont-roboto-mono",
+            "fontSize": "13",
+            "fontWeight": "400",
+            "typographyRefFile": null,
+            "textDirection": "ltr",
+            "type": "paragraph",
+            "fontVariantId": "regular",
+            "textDecoration": "none",
+            "letterSpacing": "0",
+            "fills": [
+              {
+                "fillColor": "#191c1b",
+                "fillOpacity": 1
+              }
+            ],
+            "fontFamily": "Roboto Mono"
+          }
+        ]
+      }
+    ]
+  },
+  "constraintsV": "top",
+  "constraintsH": "left",
+  "positionData": [
+    {
+      "x": 278,
+      "y": 1437.8000011444092,
+      "width": 499.2875061035156,
+      "height": 16.80000114440918,
+      "x1": 0,
+      "y1": 0,
+      "x2": 499.2875061035156,
+      "y2": 16.80000114440918,
+      "fontStyle": "normal",
+      "textTransform": "none",
+      "fontSize": "13px",
+      "fontWeight": "400",
+      "textDecoration": "none",
+      "letterSpacing": "normal",
+      "fills": [
+        {
+          "fillColor": "#191c1b",
+          "fillOpacity": 1
+        }
+      ],
+      "direction": "ltr",
+      "fontFamily": "\"Roboto Mono\"",
+      "text": "A file of zero bytes is walked, hashed and then left out of the "
+    },
+    {
+      "x": 278,
+      "y": 1456,
+      "width": 46.8125,
+      "height": 16.799999237060547,
+      "x1": 0,
+      "y1": 18.200000762939453,
+      "x2": 46.8125,
+      "y2": 35,
+      "fontStyle": "normal",
+      "textTransform": "none",
+      "fontSize": "13px",
+      "fontWeight": "400",
+      "textDecoration": "none",
+      "letterSpacing": "normal",
+      "fills": [
+        {
+          "fillColor": "#191c1b",
+          "fillOpacity": 1
+        }
+      ],
+      "direction": "ltr",
+      "fontFamily": "\"Roboto Mono\"",
+      "text": "graph."
+    }
+  ],
+  "pageId": "8735d186-df06-80d2-8009-23ca39141425"
+}
