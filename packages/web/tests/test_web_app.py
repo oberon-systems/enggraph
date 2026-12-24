@@ -294,3 +294,20 @@ def test_the_ask_page_opens_no_session_for_a_reader_or_an_unknown_name(
     assert listed == []
     client.get("/?project=alpha", headers=operator)
     assert listed == ["alpha"]
+
+
+def test_every_place_the_script_is_pointed_at_is_on_its_page() -> None:
+    """Hold that a button opening or filling something names what its page has."""
+    for name in pages.templates.list_templates():
+        text = (pages.HERE / "templates" / name).read_text()
+        for target in re.findall(r'data-(?:open|into|copy-from)="#([\w-]+)"', text):
+            made = f'id="{target}"' in text or f"modal_open('{target}'" in text
+            assert made, f"{name} points at #{target}"
+
+
+def test_an_inherited_switch_that_is_on_keeps_both_attributes() -> None:
+    """Hold that saving a form does not switch off what a level above switched on."""
+    macros = pages.templates.get_template("macros.html").module
+    drawn = str(macros.switch("enabled", True, "on", inherited=True))
+    assert re.search(r"\schecked\s", drawn)
+    assert re.search(r"\sdata-inherited>", drawn)

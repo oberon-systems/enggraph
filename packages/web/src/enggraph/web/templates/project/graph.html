@@ -3,16 +3,16 @@
   <div class="empty">This project has no nodes to draw. Index it first.</div>
 {% elif project.nodes > 5000 and not forced %}
   <div class="empty">
-    <p>
-      This project has {{ thousands(project.nodes) }} nodes. The viewer renders the whole graph in one request and may be slow or time out.
-    </p>
+    <strong>This project has {{ thousands(project.nodes) }} nodes.</strong>
+    <p>The viewer renders the whole graph in one request and may be slow or time out.</p>
     <button type="button"
             data-href="{{ address(here, tab='graph', forced='1') }}">Render anyway</button>
   </div>
 {% else %}
-  <p class="muted">
-    Served by the viewer through this origin. <a href="{{ src }}" target="_blank" rel="noreferrer">Open in a new tab</a>
-  </p>
+  <div class="head">
+    <p class="muted">Served by the viewer through this origin.</p>
+    <a href="{{ src }}" class="button" target="_blank" rel="noreferrer">Open in a new tab</a>
+  </div>
   <iframe class="graph"
           src="{{ src }}"
           title="Code graph of {{ project.name }}"

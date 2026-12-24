@@ -2,44 +2,120 @@
   display: none !important;
 }
 
-/* The Agents page: an agent is a block, and a binding fits on one table row. */
-.agent {
-  margin: 24px 0;
+/* The Agents page: an agent is a card, and a binding fits on one table row. */
+.agent-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 16px 20px 12px;
+}
+
+.agent-head h3 {
+  margin: 0 8px 0 0;
+}
+
+.agent-head button {
+  height: 32px;
+}
+
+.agent-head .chip + button {
+  margin-left: auto;
+}
+
+.agent > .facts {
+  margin: 0;
+  padding: 0 20px 16px;
+}
+
+.agent > .facts > div {
+  min-width: 150px;
+}
+
+.agent > .grid {
+  border-top: 1px solid var(--line);
+}
+
+.agent > p {
+  margin: 0;
+  padding: 12px 20px;
+  border-top: 1px solid var(--line);
 }
 
 form.inline {
   display: inline-flex;
-  gap: 0.25rem;
+  gap: 8px;
 }
 
-/* The Tokens form: each choice says what it grants. */
-.choices {
+/* The Tokens page: a new token is read once, and each choice says its grant. */
+.issued {
+  margin-bottom: 20px;
+  padding: 16px 20px;
+  border-radius: 12px;
+  background: var(--container);
+  color: var(--on-container);
+}
+
+.issued:has(> div > [hidden]) {
+  display: none;
+}
+
+.issued strong {
+  font-weight: 500;
+}
+
+.issued > div {
   display: flex;
-  flex-wrap: wrap;
-  gap: 1rem;
-  margin: 0 0 1rem;
+  gap: 16px;
+  margin-top: 8px;
 }
 
-.choices fieldset {
-  flex: 1 1 18rem;
+.issued pre {
+  flex: 1;
+  min-width: 0;
   margin: 0;
-  padding: 8px 14px;
-  border: 1px solid var(--line);
+  padding: 8px 12px;
   border-radius: 8px;
+  background: var(--surface);
+  color: var(--text);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
 }
 
-.choices legend {
-  padding: 0 0.25rem;
-  font-size: 12px;
-  color: var(--muted);
+.issued button {
+  height: 36px;
 }
 
-.choices label {
-  display: flex;
-  gap: 0.5rem;
-  align-items: baseline;
-  margin: 0.35rem 0;
-  font-size: 14px;
+.issue-token fieldset {
+  margin: 0 0 10px;
+  padding: 0;
+  border: none;
+}
+
+.issue-token legend {
+  margin-bottom: 4px;
+  padding: 0;
+  color: var(--text);
+  font-weight: 500;
+}
+
+.issue-token fieldset label {
+  display: grid;
+  grid-template-columns: 18px 104px 1fr;
+  gap: 0 10px;
+  align-items: center;
+  min-height: 28px;
+}
+
+.issue-token b {
+  color: var(--text);
+  font-weight: 500;
+}
+
+.issue-token input:is([type="radio"], [type="checkbox"]) {
+  width: 18px;
+  height: 18px;
+  margin: 0;
 }
 
 .issue-token:has(input[name="kind"][value="operator"]:checked) .roles,

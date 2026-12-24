@@ -1,70 +1,22 @@
 {% extends "base.html" %}
+{% from "macros.html" import modal_open, modal_close %}
 {% block main %}
   <div class="head">
     <h1>Tokens</h1>
-    <button type="button" class="filled" data-toggle="#issue-token" data-alt="Close">Issue</button>
+    <button type="button" class="filled" data-open="#issue-token">Issue a token</button>
   </div>
   <p class="muted">
     What agents and scripts carry to reach the stack: <code>Authorization: Bearer egt_...</code>. Only the hash of a token is stored, so its text is shown once, when it is issued.
   </p>
 
-  <form id="issue-token" class="card issue-token" data-api="POST /api/tokens" data-then="say:#issued,reset" data-error-in="#token-error" hidden>
-    <div class="filters">
-      <label class="field">
-        <span>Name</span>
-        <input name="name" data-required placeholder="alpha laptop">
-      </label>
-      <label class="field">
-        <span>Projects</span>
-        <input name="projects" value="*" placeholder="alpha,beta or *">
-      </label>
-      <label class="field">
-        <span>Days</span>
-        <input name="days" data-type="number" data-omit-empty placeholder="never expires">
-      </label>
-      <label class="field">
-        <span>Host</span>
-        <select name="host">
-          <option value="">none</option>
-          {% for agent in agents %}<option value="{{ agent.id }}">{{ agent.name }}</option>{% endfor %}
-        </select>
-      </label>
-    </div>
-    <div class="choices">
-      <fieldset>
-        <legend>Who carries it</legend>
-        {% for kind, said in kinds %}
-          <label>
-            <input type="radio" name="kind" value="{{ kind }}" {% if kind == 'mcp' %}checked{% endif %}>
-            <span><b>{{ kind }}</b> {{ said }}</span>
-          </label>
-        {% endfor %}
-      </fieldset>
-      <fieldset class="roles">
-        <legend>Role</legend>
-        {% for role, said in roles %}
-          <label>
-            <input type="radio" name="role" value="{{ role }}" {% if role == 'reader' %}checked{% endif %}>
-            <span><b>{{ role }}</b> {{ said }}</span>
-          </label>
-        {% endfor %}
-      </fieldset>
-      <fieldset class="scopes">
-        <legend>What a reader may do</legend>
-        {% for scope, said in scopes %}
-          <label>
-            <input type="checkbox" name="scope_{{ scope }}" {% if scope == 'read' %}checked disabled{% endif %}>
-            <span><b>{{ scope }}</b> {{ said }}</span>
-          </label>
-        {% endfor %}
-      </fieldset>
-    </div>
-    <div class="row">
-      <button type="submit" data-gated>Issue</button>
-    </div>
-  </form>
   <div id="token-error"></div>
-  <pre id="issued" hidden></pre>
+  <div class="issued">
+    <strong>Copy the token now: it is not shown again.</strong>
+    <div>
+      <pre id="issued" hidden></pre>
+      <button type="button" data-copy-from="#issued">Copy</button>
+    </div>
+  </div>
 
   {% if not tokens %}
     <div class="empty">No token here yet.</div>
@@ -73,7 +25,6 @@
       <table class="grid">
         <thead>
           <tr>
-            <th>Id</th>
             <th>Name</th>
             <th>Kind</th>
             <th>Role</th>
@@ -88,9 +39,11 @@
         <tbody>
           {% for row in tokens %}
             <tr>
-              <td class="muted id">{{ row.id }}</td>
-              <td>{{ row.name }}</td>
-              <td><span class="chip static">{{ row.kind }}</span></td>
+              <td>
+                {{ row.name }}
+                <div class="muted id">{{ row.id }}</div>
+              </td>
+              <td><span class="chip static carrier-{{ row.kind }}">{{ row.kind }}</span></td>
               <td>{{ row.role }}</td>
               <td>{{ 'all' if row.role == 'operator' else (row.scopes or []) | join(', ') }}</td>
               <td>{{ (row.projects or []) | join(', ') }}</td>
@@ -105,8 +58,8 @@
                 </form>
               </td>
               <td class="muted">{{ minute(row.expires_at) if row.expires_at else 'never' }}</td>
-              <td class="muted">{{ minute(row.last_used_at) if row.last_used_at else 'never' }}</td>
-              <td>
+              <td class="muted">{{ ago(row.last_used_at) }}</td>
+              <td class="actions">
                 {% if row.revoked_at %}
                   <span class="chip static">revoked</span>
                 {% else %}
@@ -122,4 +75,66 @@
       </table>
     </div>
   {% endif %}
+
+  {{ modal_open('issue-token', 'Issue a token') }}
+    <form class="issue-token" data-api="POST /api/tokens" data-then="say:#issued,reset,close">
+      <div data-error></div>
+      <div class="duo">
+        <label class="field">
+          <span>Name</span>
+          <input name="name" data-required placeholder="alpha laptop" autofocus>
+        </label>
+        <label class="field">
+          <span>Projects</span>
+          <input name="projects" value="*" placeholder="alpha,beta or *">
+        </label>
+        <label class="field">
+          <span>Days</span>
+          <input name="days" data-type="number" data-omit-empty>
+          <small>Empty never expires</small>
+        </label>
+        <label class="field">
+          <span>Host</span>
+          <select name="host">
+            <option value="">none</option>
+            {% for agent in agents %}<option value="{{ agent.id }}">{{ agent.name }}</option>{% endfor %}
+          </select>
+        </label>
+      </div>
+      <fieldset>
+        <legend>Who carries it</legend>
+        {% for value, said in kinds %}
+          <label>
+            <input type="radio" name="kind" value="{{ value }}" {% if value == 'mcp' %}checked{% endif %}>
+            <b>{{ value }}</b>
+            <span>{{ said }}</span>
+          </label>
+        {% endfor %}
+      </fieldset>
+      <fieldset class="roles">
+        <legend>Role</legend>
+        {% for value, said in roles %}
+          <label>
+            <input type="radio" name="role" value="{{ value }}" {% if value == 'reader' %}checked{% endif %}>
+            <b>{{ value }}</b>
+            <span>{{ said }}</span>
+          </label>
+        {% endfor %}
+      </fieldset>
+      <fieldset class="scopes">
+        <legend>What a reader may do</legend>
+        {% for value, said in scopes %}
+          <label>
+            <input type="checkbox" name="scope_{{ value }}" {% if value == 'read' %}checked disabled{% endif %}>
+            <b>{{ value }}</b>
+            <span>{{ said }}</span>
+          </label>
+        {% endfor %}
+      </fieldset>
+      <div class="row">
+        <button type="button" data-close>Cancel</button>
+        <button type="submit" data-gated>Issue</button>
+      </div>
+    </form>
+  {{ modal_close() }}
 {% endblock %}

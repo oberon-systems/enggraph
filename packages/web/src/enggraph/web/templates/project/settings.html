@@ -29,23 +29,25 @@
 <p class="muted">
   Whether a file of this project may be described by a model, and the server that answers. Empty inherits the address from the level above.
 </p>
-<div id="summary-state"
+{% call feature_editor(path ~ '/features/summarize', '/summaries/probe', stored.get('summarize'), features.get('summarize')) %}
+<div class="server-lines"
+     id="summary-state"
      hx-get="{{ address(here, tab='settings') }}"
      hx-trigger="every 15s"
      hx-select="#summary-state"
      hx-swap="outerHTML">
   {{ server_lines(summaries, project.name) }}
   {% if summary_row and (summary_row.skipped or 0) > 0 %}
-    <p class="token-expired">Not processed:{{ not_processed(project.name, 'summaries', summary_row.skipped) }}</p>
+    <p class="bad">Not processed:{{ not_processed(project.name, 'summaries', summary_row.skipped) }}</p>
   {% endif %}
 </div>
-{{ feature_editor(path ~ '/features/summarize', '/summaries/probe', stored.get('summarize'), features.get('summarize')) }}
+{% endcall %}
 
 <h2>Embedding</h2>
-<div id="embedding-state"
+<div id="embedding-coverage"
      hx-get="{{ address(here, tab='settings') }}"
      hx-trigger="every 15s"
-     hx-select="#embedding-state"
+     hx-select="#embedding-coverage"
      hx-swap="outerHTML">
   {% if embedding_row %}
     {% set waiting = (embedding_row.queue.get('pending') or 0) + (embedding_row.queue.get('running') or 0) %}
@@ -59,15 +61,28 @@
       {% endif %}
     </p>
   {% endif %}
+</div>
+{% call feature_editor(path ~ '/features/embedding', '/embeddings/probe', stored.get('embedding'), features.get('embedding')) %}
+<div class="server-lines"
+     id="embedding-state"
+     hx-get="{{ address(here, tab='settings') }}"
+     hx-trigger="every 15s"
+     hx-select="#embedding-state"
+     hx-swap="outerHTML">
   {{ server_lines(embeddings, project.name) }}
   {% if embedding_row and (embedding_row.skipped or 0) > 0 %}
-    <p class="token-expired">Not processed:{{ not_processed(project.name, 'embeddings', embedding_row.skipped) }}</p>
+    <p class="bad">Not processed:{{ not_processed(project.name, 'embeddings', embedding_row.skipped) }}</p>
   {% endif %}
 </div>
-{{ feature_editor(path ~ '/features/embedding', '/embeddings/probe', stored.get('embedding'), features.get('embedding')) }}
+{% endcall %}
 
 {% if not organization %}
-  <h2>Formats</h2>
+  <div class="head">
+    <h2>Formats</h2>
+    <button type="button"
+            data-api="POST /api{{ path }}/formats"
+            data-error-in="#formats-error">Update formats</button>
+  </div>
   <div id="formats-error"></div>
   {% if not own.get('formats') %}
     <div class="empty">No formats recorded yet. An index run or the button fills this in.</div>
@@ -78,16 +93,13 @@
       {% endfor %}
     </div>
   {% endif %}
-  <div class="row">
-    <button type="button"
-            data-api="POST /api{{ path }}/formats"
-            data-error-in="#formats-error">Update formats</button>
-    <span class="muted">Every supported format found in the tree, scripts by their shebang. Updated {{ stamp(instant(own.get('formats_at'))) }}.</span>
-  </div>
+  <p class="muted">
+    Every supported format found in the tree, scripts by their shebang. Updated {{ stamp(instant(own.get('formats_at'))) }}.
+  </p>
 {% endif %}
 
 <h2>Ignore</h2>
-<form class="level" data-api="PUT /api{{ path }}/settings" data-draft="{{ path }}/ignore">
+<form class="settings-form" data-api="PUT /api{{ path }}/settings" data-draft="{{ path }}/ignore">
   <h3>
     {% if organization %}
       This organization, for every project it holds
@@ -97,22 +109,20 @@
   </h3>
   <div data-error></div>
   {% for one in settings.inherited %}
-    <label>
-      Inherited from {{ 'the global default' if one.origin == 'global' else one.name }}
-      <pre class="report">{{ one.document }}</pre>
-    </label>
+    <p class="answer-part">Inherited from {{ 'the global default' if one.origin == 'global' else one.name }}</p>
+    <pre class="report">{{ one.document }}</pre>
   {% endfor %}
   <label class="field">
     <span>Pruned here as well</span>
     <textarea name="ignore_patterns" rows="12">{{ own.get('ignore_patterns') or '' }}</textarea>
-    <small>On top of the built-in skip list and key material</small>
   </label>
-  <div class="row">
+  <div class="form-end">
+    <p class="muted said">On top of the built-in skip list and key material</p>
+    {{ unsaved_note() }}
     <button type="button"
             data-api="PUT /api{{ path }}/settings"
             data-body='{"ignore_patterns": ""}'
             data-draft="{{ path }}/ignore">Clear</button>
     <button type="submit">Save</button>
-    {{ unsaved_note() }}
   </div>
 </form>

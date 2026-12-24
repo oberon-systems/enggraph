@@ -9,8 +9,8 @@ from enggraph.core import jsjson
 from enggraph.web import view
 
 LEVELS = (
-    ("directories", "Directories", "director(ies)"),
-    ("entities", "Symbols", "symbol(s)"),
+    ("directories", "Directories", "directories"),
+    ("entities", "Symbols", "symbols"),
 )
 NO_LEVEL = {"total": 0, "described": 0, "manual": 0, "skipped": 0}
 NO_EMBEDDING: dict[str, Any] = {"enabled": False, "gated": False, "queue": {}}
@@ -48,7 +48,7 @@ def _tile(
     failed: int,
     note: str,
     queue: dict[str, int] | None = None,
-    unit: str = "file(s)",
+    unit: str = "files",
 ) -> dict[str, Any]:
     waiting = 0 if queue is None else view.waiting_of(queue)
     percent = view.percent_of(done, total)

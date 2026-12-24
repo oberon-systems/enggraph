@@ -58,7 +58,7 @@
               <th>Memory</th>
               <th>About</th>
               <th>Tags</th>
-              <th title="characters of text">Size</th>
+              <th class="num" title="characters of text">Size</th>
               <th>Updated</th>
             </tr>
           </thead>
@@ -79,7 +79,7 @@
                     {% for value in row.tags %}<span class="chip static">{{ value }}</span>{% endfor %}
                   {% endif %}
                 </td>
-                <td class="num">{{ row.text_length }}</td>
+                <td class="num">{{ thousands(row.text_length) }}</td>
                 <td class="muted">{{ minute(row.updated_at) }}</td>
               </tr>
             {% endfor %}

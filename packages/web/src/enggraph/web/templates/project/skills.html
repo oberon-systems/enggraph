@@ -1,3 +1,4 @@
+{% from "macros.html" import switch %}
 {% if not skills %}
   <div class="empty">No skill reaches this project.</div>
 {% else %}
@@ -23,15 +24,12 @@
               <form data-api="PUT /api/projects/{{ component(project.name) }}/skills/{{ skill.id }}"
                     data-error-in="#skills-error"
                     data-submit-on-change>
-                <input type="checkbox"
-                       name="enabled"
-                       {% if skill.enabled %}checked{% endif %}
-                       {% if skill.locked %}disabled{% endif %}>
+                {{ switch('enabled', skill.enabled, '', disabled=skill.locked, title=skill.name) }}
               </form>
             </td>
-            <td>{{ skill.name }}</td>
-            <td>{{ skill.owner or 'global' }}</td>
-            <td class="muted id">{{ skill.sha256[:12] }}</td>
+            <td><a href="/skills/{{ skill.id }}">{{ skill.name }}</a></td>
+            <td>{% if skill.owner %}{{ skill.owner }}{% else %}<span class="chip static">global</span>{% endif %}</td>
+            <td><code class="muted">{{ skill.sha256[:12] }}</code></td>
             <td class="muted">{{ 'always' if skill.locked else ('default' if skill.explicit is none else 'here') }}</td>
           </tr>
         {% endfor %}

@@ -62,7 +62,10 @@
           data-api="PATCH {{ api }}"
           data-then="goto:{{ here }}"
           data-error-in="#prompt-error">
-      <textarea class="editor" name="content">{{ prompt.content or '' }}</textarea>
+      <label class="field wide">
+        <span>Text</span>
+        <textarea class="editor" name="content">{{ prompt.content or '' }}</textarea>
+      </label>
     </form>
   {% else %}
     <div class="markdown">{{ markdown(prompt.content) }}</div>

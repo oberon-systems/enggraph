@@ -109,18 +109,18 @@ LINK_RELATIONS = (
     "implements",
 )
 TOKEN_KINDS = (
-    ("mcp", "an AI agent (Claude, Gemini) calling the MCP server"),
-    ("api", "a script or a remote summarization worker calling /api or /worker"),
+    ("mcp", "an AI agent calling the MCP server"),
+    ("api", "a script or a remote worker calling /api or /worker"),
     ("operator", "a person, who logs in to the dashboard with it"),
 )
 TOKEN_ROLES = (
-    ("reader", "may only what is ticked below"),
-    ("operator", "may everything: every write, Ask, tokens, the dashboard login"),
+    ("reader", "only what is ticked below"),
+    ("operator", "every write, Ask, tokens and the login"),
 )
 TOKEN_SCOPES = (
-    ("read", "the graph, records and dashboard pages, always granted"),
-    ("write-records", "save and drop memories, plans, issues over MCP; worker posts"),
-    ("admin", "change things on the dashboard: settings, projects, records"),
+    ("read", "the graph, records and pages, always granted"),
+    ("write-records", "save and drop memories, plans and issues; worker posts"),
+    ("admin", "change settings, projects and records"),
 )
 WAYS = {
     "contains": "is provided as",

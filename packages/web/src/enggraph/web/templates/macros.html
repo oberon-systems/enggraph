@@ -41,6 +41,10 @@
   <span class="count">{{ thousands(value) }}</span>
 {%- endmacro %}
 
+{% macro status_chip(status) -%}
+  <span class="chip static status-{{ status }}">{{ status }}</span>
+{%- endmacro %}
+
 {% macro pager(page, base, params) %}
   {% if page.total > page.limit or page.offset %}
     {% set last = [page.offset + page.limit, page.total] | min %}
@@ -121,9 +125,7 @@
   <label class="switch {{ state }}" {% if title %}title="{{ title }}"{% endif %}>
     <input type="checkbox"
            name="{{ name }}"
-           {% if checked %}checked{% endif %}
-           {% if disabled %}disabled{% endif %}
-           {% if inherited or unset %}data-inherited{% endif %}>
+           {{ 'checked' if checked }} {{ 'disabled' if disabled }} {{ 'data-inherited' if inherited or unset }}>
     <span class="slider" aria-hidden="true"></span>
     <span class="switch-label"
           {% if on %}data-on="{{ on }}" data-off="{{ off }}"{% endif %}>{{ label }}</span>

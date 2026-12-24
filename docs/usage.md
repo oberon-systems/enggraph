@@ -1108,7 +1108,7 @@ Summarizing and embedding both fill a queue and drain it in the background.
 The **Queues** page puts the two side by side: a percent for each, and a row
 per project saying how much is described, how much has vectors, and how much
 each still owes. Failures are called out because nothing retries them once a
-file has used up its attempts.
+file has used up its attempts; _Retry all failed_ puts them back in the queue.
 
 ```bash
 curl -s http://127.0.0.1:3000/api/summaries | python3 -m json.tool
@@ -1138,13 +1138,16 @@ can reach the entry point can edit what it shows.
   column naming the schedule each project resolves to. _New project_ registers one, with a host path or
   without: a project that reads no tree is an organization, which is what
   other projects are moved into.
-- **A project** - five tabs: _overview_ (node type breakdown, the members it
+- **A project** - its tabs: _overview_ (node type breakdown, the members it
   holds when it is an organization - each with its own settings, index and
   drop buttons, how it is kept indexed and how long ago it last ran - and the
   organizations holding it), _graph_ (the
   viewer's page, proxied so the frame shares this origin), _nodes_ (search
   and inspect one node's summary, metadata, neighbours and stored source),
-  _files_ (file nodes with entity counts and hash status), _settings_ (when
+  _files_ (file nodes with entity counts and hash status), _links_ (the
+  relations with other projects, and a form to declare one), _skills_ (which
+  skills an agent on it is told to install), _failures_ (the files the queues
+  gave up on, with a _Retry_), _settings_ (when
   it is indexed, the formats its runs found, and what it ignores). Under the title: the sentence saying
   what the project is for, a _Rename_ that asks for the current name first,
   and _Drop project_. What an agent wrote about the project has tabs of its own:

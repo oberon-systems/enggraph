@@ -449,6 +449,10 @@ a.button {
   cursor: pointer;
 }
 
+a.button {
+  text-decoration: none;
+}
+
 button:has(> .icon) {
   gap: 8px;
 }
@@ -714,12 +718,16 @@ form.state {
 
 form.edit {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 16px;
 }
 
-form.edit .editor {
+form.edit > .wide {
   grid-column: 1 / -1;
+}
+
+form.edit > .half {
+  grid-column: span 2;
 }
 
 .code-form .field:nth-of-type(1) input {
@@ -739,15 +747,38 @@ form.edit .editor {
   width: 220px;
 }
 
-.relation-form .row {
-  margin: 8px 0;
+.relation-form {
+  display: grid;
+  grid-template-columns: 260px minmax(0, 1fr) 260px;
+  gap: 16px;
+  padding: 20px;
 }
 
-.relation-form .end {
+.relation-form input:disabled {
+  border-color: transparent;
+  background: var(--neutral);
+}
+
+.node > input {
+  width: 360px;
+}
+
+.provided > input {
+  width: 300px;
+}
+
+.unlinked > p {
   display: flex;
   align-items: center;
   gap: 8px;
   flex-wrap: wrap;
+  margin: 6px 0;
+}
+
+.asked {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
 }
 
 /* ---- the head of a project ---- */
@@ -1006,6 +1037,28 @@ form.edit .editor {
   padding: 8px 12px;
 }
 
+/* Two groups of columns, each under a heading with a line of its own. */
+.grouped thead tr:first-child th,
+.grouped thead tr:first-child td {
+  height: 32px;
+  padding-bottom: 0;
+  border: none;
+}
+
+.grouped thead tr:first-child th {
+  color: var(--text);
+}
+
+.grouped thead tr:first-child span {
+  display: block;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--line);
+}
+
+.path.strong {
+  color: var(--text);
+}
+
 /* A sortable header reads as a header; only the sorted one stands out. */
 button.link.sort,
 button.link.sort:has(> .icon) {
@@ -1025,6 +1078,10 @@ button.link.sort.active {
 
 .grid td:has(> .id) {
   min-width: 12rem;
+}
+
+.grid td.actions > * + * {
+  margin-left: 4px;
 }
 
 .grid td.actions button {
@@ -1089,6 +1146,9 @@ td .chip + .chip {
 .chip.type-plan,
 .chip.kind-feature,
 .chip.kind-improvement,
+.chip.source-import,
+.chip.carrier-operator,
+.chip.state-enabled,
 .chip.schedule-auto {
   background: var(--container);
   color: var(--on-container);
@@ -1102,13 +1162,21 @@ td .chip + .chip {
 }
 
 .chip.coverage-done,
-.chip.embedding-done {
+.chip.embedding-done,
+.chip.status-active,
+.chip.hashed-yes,
+.chip.state-approved,
+.chip.state-connected {
   background: var(--fresh-bg);
   color: var(--fresh);
 }
 
 .chip.coverage-busy,
-.chip.embedding-filling {
+.chip.embedding-filling,
+.chip.hashed-no,
+.chip.state-offered,
+.chip.state-pending,
+.chip.state-away {
   background: var(--stale-bg);
   color: var(--stale);
 }
@@ -1168,10 +1236,12 @@ a.failed-count {
   color: var(--fresh);
 }
 
-.token-set,
-.token-expired {
-  margin: 4px 0;
-  font-size: 12px;
+.field > small.token-set {
+  color: var(--fresh);
+}
+
+.field > small.token-expired {
+  color: var(--danger);
 }
 
 .not-processed {
@@ -1184,6 +1254,15 @@ a.failed-count {
 }
 
 /* ---- boxes ---- */
+
+.empty > strong {
+  color: var(--text);
+  font-weight: 500;
+}
+
+.empty > p {
+  margin: 0 0 12px;
+}
 
 .empty {
   margin: 0 0 20px;
@@ -1234,6 +1313,10 @@ a.failed-count {
   margin-top: 8px;
 }
 
+.field:has(> .editor) {
+  margin-bottom: 20px;
+}
+
 .pager {
   display: flex;
   align-items: center;
@@ -1249,12 +1332,13 @@ a.failed-count {
 }
 
 .tiles.wide {
-  grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr));
+  grid-template-columns: repeat(5, minmax(0, 1fr));
 }
 
 @media (max-width: 1200px) {
-  .tiles {
-    grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr));
+  .tiles,
+  .tiles.wide {
+    grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr));
   }
 }
 
@@ -1282,20 +1366,103 @@ a.failed-count {
   line-height: 16px;
 }
 
+.tile-counts {
+  font-size: 12px;
+  line-height: 16px;
+}
+
 .graph {
   width: 100%;
   height: 70vh;
+  min-height: 480px;
   border: 1px solid var(--line);
   border-radius: 12px;
   background: var(--surface);
 }
 
+/* The list of nodes and the one that is open, side by side. */
+.beside {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+
+@media (max-width: 1200px) {
+  .beside {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.nodes-search button {
+  height: 32px;
+  align-self: center;
+}
+
+.nodes-search button .icon {
+  width: 16px;
+  height: 16px;
+}
+
 .drawer {
-  margin-top: 20px;
-  padding: 16px 20px;
+  min-width: 0;
+  padding: 14px 20px;
   border: 1px solid var(--line);
   border-radius: 12px;
   background: var(--surface);
+}
+
+.node-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.node-head h2 {
+  min-width: 0;
+  margin: 0;
+  font-size: 16px;
+  overflow-wrap: anywhere;
+}
+
+.node-head button {
+  margin-left: auto;
+}
+
+.drawer button:not(.link) {
+  height: 32px;
+}
+
+.known {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.known li {
+  margin: 8px 0;
+}
+
+.known a {
+  font-weight: 500;
+  text-decoration: none;
+}
+
+.edges {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.edges td {
+  padding: 12px 16px 12px 0;
+  border-bottom: 1px solid var(--line);
+  vertical-align: top;
+}
+
+.edges button.link {
+  color: var(--primary);
+  font-weight: 400;
+  overflow-wrap: anywhere;
 }
 
 /* What a record says of itself: the name above, the value under it. */
@@ -1339,14 +1506,13 @@ a.failed-count {
 }
 
 .drawer dl {
-  display: grid;
-  grid-template-columns: 8rem 1fr;
-  gap: 4px 16px;
   margin: 12px 0;
 }
 
 .drawer dt {
+  margin-top: 8px;
   color: var(--muted);
+  font-size: 12px;
 }
 
 .drawer dd {
@@ -1375,6 +1541,11 @@ a.failed-count {
 
 .drawer .source {
   max-height: 24rem;
+  margin: 12px 0;
+  padding: 12px;
+  border: none;
+  border-radius: 8px;
+  background: var(--neutral);
 }
 
 .markdown ol,
@@ -1409,8 +1580,7 @@ a.failed-count {
 
 .editor {
   width: 100%;
-  min-height: 60vh;
-  margin-bottom: 20px;
+  min-height: 50vh;
   font-family: var(--mono);
   font-size: 13px;
   overflow-wrap: normal;
@@ -1504,6 +1674,16 @@ a.failed-count {
   gap: 16px;
 }
 
+.modal .duo {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 16px;
+}
+
+.modal input[type="file"] {
+  padding: 17px 16px;
+}
+
 .modal .row {
   justify-content: flex-end;
   gap: 8px;
@@ -1531,43 +1711,93 @@ a.failed-count {
 
 /* ---- settings ---- */
 
-form[data-draft],
-.level {
+.settings-form {
   --notch: var(--surface);
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
   margin: 12px 0 20px;
-  padding: 16px 20px;
+  padding: 18px 20px;
   border: 1px solid var(--line);
   border-radius: 12px;
   background: var(--surface);
 }
 
-form[data-draft] textarea {
-  width: 100%;
+.settings-form textarea {
   font-family: var(--mono);
   font-size: 13px;
 }
 
-.level h3 {
-  margin: 0 0 12px;
+.settings-form :is(h3, .report, .answer-part) {
+  margin: 0;
 }
 
-/* One feature to a row: the switch, the address it dials, and one button. */
+.settings-form > .answer-part + .report {
+  margin-top: -16px;
+}
+
+.settings-form > [data-error]:empty {
+  display: none;
+}
+
 .feature-row {
   display: flex;
   align-items: center;
+  gap: 8px 24px;
+  flex-wrap: wrap;
+}
+
+/* What the server last said, at the right of the switches. */
+.server-lines {
+  margin-left: auto;
+  color: var(--mid);
+  font-size: 13px;
+}
+
+.server-lines p {
+  margin: 0;
+}
+
+.fields {
+  display: flex;
+  align-items: flex-start;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.fields > .field {
+  flex: 0 1 220px;
+}
+
+.fields > .token {
+  flex-basis: 280px;
+}
+
+.fields > .grow {
+  flex: 1 1 320px;
+}
+
+.fields.even > .field {
+  flex: 1 1 170px;
+}
+
+/* What is said at the left, what can be done at the right. */
+.form-end {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
   gap: 12px;
   flex-wrap: wrap;
-  margin: 8px 0 16px;
 }
 
-.feature-row input[type="text"] {
-  flex: 1 1 18rem;
-  min-width: 12rem;
+.form-end .said {
+  flex: 1 1 16rem;
+  margin: 0;
 }
 
-.feature-row input.token {
-  flex: 0 1 14rem;
-  min-width: 8rem;
+.form-end .said p {
+  margin: 0;
 }
 
 .report {
@@ -1629,7 +1859,7 @@ form[data-draft] textarea {
 }
 
 .switch-on .slider::after,
-.switch-inherited.switch-on .slider::after {
+.switch input:checked + .slider::after {
   transform: translateX(1.1rem);
 }
 
@@ -1723,38 +1953,55 @@ button.picker-option[aria-selected="true"] {
 /* ---- the Ask page ---- */
 
 .ask-form {
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 16px;
-  max-width: 60rem;
   padding: 16px 20px;
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  background: var(--surface);
+}
+
+.ask-form > :is(.ask-description, .wide, .row) {
+  grid-column: 1 / -1;
 }
 
 .ask-description {
-  margin: 0;
+  margin: 0 0 4px;
   white-space: pre-wrap;
 }
 
-.ask-field {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  font-size: 12px;
-}
-
-.ask-field textarea {
+.ask-form textarea {
   font-family: var(--mono);
+  font-size: 13px;
 }
 
 .ask-form .row {
   margin: 0;
 }
 
+.answer-head button {
+  height: 32px;
+  margin-left: auto;
+}
+
+.answer-part {
+  margin: 0 0 4px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
 .ask-block {
   max-height: 70vh;
   overflow-wrap: anywhere;
   white-space: pre-wrap;
+}
+
+@media (max-width: 960px) {
+  .ask-form,
+  .relation-form,
+  form.edit {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  form.edit > * {
+    grid-column: 1 / -1;
+  }
 }

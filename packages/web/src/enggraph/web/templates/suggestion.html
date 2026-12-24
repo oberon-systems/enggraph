@@ -27,7 +27,7 @@
     </div>
     <div>
       <dt>Kind</dt>
-      <dd>{{ row.kind or '-' }}</dd>
+      <dd>{% if row.kind %}<span class="chip static">{{ row.kind }}</span>{% else %}-{% endif %}</dd>
     </div>
     <div>
       <dt>Lever</dt>
@@ -39,11 +39,11 @@
     </div>
     <div>
       <dt>First seen</dt>
-      <dd>{{ row.first_seen or '-' }}</dd>
+      <dd>{{ ago(row.first_seen) }}</dd>
     </div>
     <div>
       <dt>Last seen</dt>
-      <dd>{{ row.last_seen or '-' }}</dd>
+      <dd>{{ ago(row.last_seen) }}</dd>
     </div>
   </dl>
 
@@ -63,7 +63,10 @@
           data-api="PATCH {{ api }}"
           data-then="goto:{{ here }}"
           data-error-in="#suggestion-error">
-      <textarea class="editor" name="detail">{{ row.detail or '' }}</textarea>
+      <label class="field wide">
+        <span>Detail</span>
+        <textarea class="editor" name="detail">{{ row.detail or '' }}</textarea>
+      </label>
     </form>
   {% else %}
     <div class="markdown">{{ markdown(row.detail) }}</div>
@@ -72,11 +75,11 @@
   {% if row.queries %}
     <section>
       <h2>Asked and not answered</h2>
-      <ul>
+      <div class="card asked">
         {% for asked in row.queries %}
-          <li><code>{{ asked }}</code></li>
+          <code>{{ asked }}</code>
         {% endfor %}
-      </ul>
+      </div>
     </section>
   {% endif %}
 

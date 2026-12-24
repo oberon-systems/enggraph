@@ -49,7 +49,7 @@
   {% set gated = settled.get('allowed') == False and not root %}
   {% set allowed = indexing.get('allowed', True) %}
   {% set in_force = 'default' if root else 'inherit' %}
-  <form data-api="PUT /api{{ path }}" data-draft="{{ path }}">
+  <form class="settings-form" data-api="PUT /api{{ path }}" data-draft="{{ path }}">
     <div data-error></div>
     <div class="feature-row">
       {% if root %}
@@ -59,11 +59,11 @@
         {{ switch('enabled', shown, 'disabled globally' if gated else (('inherited: ' if inherited and not root else 'status: ') ~ ('on' if shown else 'off')), inherited=inherited and not root, unset=inherited, disabled=gated, title='indexing is disabled, so this level is not asked at all' if gated else ('what a project that says nothing about itself does' if root else 'whether anything indexes this without being asked'), on='status: on', off='status: off') }}
       </span>
     </div>
-    <div class="filters">
-      <label class="field">
+    <div class="fields">
+      <label class="field grow">
         <span>When it indexes</span>
         <select name="mode">
-          <option value="">{{ 'the built-in default: off, every 60 minutes' if root else 'inherit from the level above' }}</option>
+          <option value="">{{ 'The built-in default: off, every 60 minutes' if root else 'Inherit from the level above' }}</option>
           {% for value, label in (('off', 'off - indexed when asked, and not otherwise'), ('periodic', 'periodic - every N minutes'), ('auto', 'auto - when a file changes, and every N minutes regardless')) %}
             <option value="{{ value }}" {% if indexing.get('mode') == value %}selected{% endif %}>{{ label }}</option>
           {% endfor %}
@@ -80,7 +80,7 @@
                value="{{ indexing.get('interval_minutes') if indexing.get('interval_minutes') is not none }}">
       </label>
       <label class="field">
-        <span>And no more often than, minutes</span>
+        <span title="A change starts no run sooner than this after the last one">At most once in, minutes</span>
         <input type="number"
                name="debounce_minutes"
                data-type="number"
@@ -90,12 +90,12 @@
                value="{{ indexing.get('debounce_minutes') if indexing.get('debounce_minutes') is not none }}">
       </label>
     </div>
-    <div class="row">
+    <div class="form-end">
+      {{ unsaved_note() }}
       <button type="button"
               data-api="PUT /api{{ path }}"
               data-draft="{{ path }}">{{ 'Back to the built-in defaults' if root else 'Inherit everything' }}</button>
       <button type="submit">Save</button>
-      {{ unsaved_note() }}
     </div>
   </form>
 {% endmacro %}
@@ -109,7 +109,7 @@
   {% set gated = settled.get('allowed') == False and not root %}
   {% set allowed = feature.get('allowed', True) %}
   {% set above = settled.get('inherited') or {} %}
-  <form data-api="PUT /api{{ path }}" data-draft="{{ path }}" data-probe="/api{{ probe }}">
+  <form class="settings-form" data-api="PUT /api{{ path }}" data-draft="{{ path }}" data-probe="/api{{ probe }}">
     <div data-error></div>
     <div class="feature-row">
       {% if root %}
@@ -118,31 +118,36 @@
       <span>
         {{ switch('enabled', shown, 'disabled globally' if gated else (('inherited from ' ~ (settled.get('origins') or {}).get('enabled', 'above') ~ ': ' if inherited and not root else 'status: ') ~ ('on' if shown else 'off')), inherited=inherited and not root, unset=inherited, disabled=gated, title='the feature is disabled, so this level is not asked at all' if gated else ('what a project that says nothing about itself does' if root else None), on='status: on', off='status: off') }}
       </span>
-      <input type="password"
-             name="server_key"
-             aria-label="Server token"
-             autocomplete="new-password"
-             class="token"
-             placeholder="token, if the server wants one"
-             data-probed
-             data-trim>
-      <input type="text"
-             name="server_url"
-             aria-label="Server URL"
-             placeholder="{{ 'server URL, or the one in the environment' if root and not above.get('server_url') else placeholder(settled, 'server_url') }}"
-             value="{{ feature.get('server_url') or '' }}"
-             data-probed
-             data-trim>
-      <button type="submit">Save</button>
-      {% if not inherited %}
-        <button type="button"
-                data-api="PUT /api{{ path }}"
-                data-draft="{{ path }}"
-                title="{{ 'clear this level, back to the built-in default' if root else 'clear this level, back to what the level above says' }}">Inherit</button>
-      {% endif %}
-      {{ unsaved_note() }}
+      {% if caller %}{{ caller() }}{% endif %}
     </div>
-    <div class="filters">
+    <div class="fields">
+      <label class="field grow">
+        <span>Server URL</span>
+        <input type="text"
+               name="server_url"
+               placeholder="{{ 'server URL, or the one in the environment' if root and not above.get('server_url') else placeholder(settled, 'server_url') }}"
+               value="{{ feature.get('server_url') or '' }}"
+               data-probed
+               data-trim>
+      </label>
+      <label class="field token">
+        <span>Server token</span>
+        <input type="password"
+               name="server_key"
+               autocomplete="new-password"
+               placeholder="only if the server wants one"
+               data-probed
+               data-trim>
+        {% if feature.get('key_set') == True %}
+          {% if feature.get('key_expired') == True %}
+            <small class="token-expired">token expired, please renew</small>
+          {% else %}
+            <small class="token-set">token set, renew by {{ day(feature.get('key_due')) }}</small>
+          {% endif %}
+        {% endif %}
+      </label>
+    </div>
+    <div class="fields even">
       <label class="field">
         <span>Files a claim</span>
         <input type="number" name="batch" data-type="number" min="1" max="64"
@@ -171,21 +176,26 @@
       </label>
       {% if root %}
         <label class="field">
-          <span>Work before re-reading these, seconds</span>
+          <span title="How long a pass works before it reads these settings again">Re-read these after, seconds</span>
           <input type="number" name="budget_seconds" data-type="number" min="5" max="3600"
                  placeholder="{{ placeholder(settled, 'budget_seconds') }}"
                  value="{{ feature.get('budget_seconds', '') if feature.get('budget_seconds') is not none }}">
         </label>
       {% endif %}
     </div>
-    <p class="muted">{{ url_in_force(settled, (feature.get('server_url') or '') != '') }}</p>
-    <p class="muted" data-probe-result hidden></p>
-    {% if feature.get('key_set') == True %}
-      {% if feature.get('key_expired') == True %}
-        <p class="token-expired">token expired, please renew</p>
-      {% else %}
-        <p class="token-set">token set, renew by {{ day(feature.get('key_due')) }}</p>
+    <div class="form-end">
+      <div class="said">
+        <p class="muted">{{ url_in_force(settled, (feature.get('server_url') or '') != '') }}</p>
+        <p class="muted" data-probe-result hidden></p>
+      </div>
+      {{ unsaved_note() }}
+      {% if not inherited %}
+        <button type="button"
+                data-api="PUT /api{{ path }}"
+                data-draft="{{ path }}"
+                title="{{ 'clear this level, back to the built-in default' if root else 'clear this level, back to what the level above says' }}">Inherit</button>
       {% endif %}
-    {% endif %}
+      <button type="submit">Save</button>
+    </div>
   </form>
 {% endmacro %}

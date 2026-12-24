@@ -1,39 +1,13 @@
 {% extends "base.html" %}
+{% from "macros.html" import modal_open, modal_close %}
 {% block main %}
   <div class="head">
     <h1>Skills</h1>
-    <button type="button" class="filled" data-toggle="#import-skill" data-alt="Close">Import</button>
+    <button type="button" class="filled" data-open="#import-skill">Import</button>
   </div>
   <p class="muted">
     What the MCP server hands to agents. Built-in skills come from <code>skills/</code> of this repository and are read-only; imported ones belong to everyone, an organization or a project. Which ones a project gets is switched on its Skills tab.
   </p>
-
-  <form id="import-skill" class="card" data-api="POST /api/skills" hidden>
-    <div class="filters">
-      <label class="field">
-        <span>Import into</span>
-        <select name="owner">
-          <option value="_global">global</option>
-          {% for name in owners %}
-            <option value="{{ name }}">{{ name }}</option>
-          {% endfor %}
-        </select>
-      </label>
-      <label class="field">
-        <span>SKILL.md</span>
-        <input type="file" accept=".md,text/markdown" data-into="#skill-content" data-skip>
-      </label>
-    </div>
-    <textarea class="editor"
-              id="skill-content"
-              name="content"
-              data-required
-              placeholder="---&#10;name: alpha&#10;description: ...&#10;---&#10;"></textarea>
-    <div data-error></div>
-    <div class="row">
-      <button type="submit" data-gated>Import</button>
-    </div>
-  </form>
 
   <div class="filters">
     <label class="field">
@@ -59,7 +33,7 @@
             <th>Owner</th>
             <th>Source</th>
             <th>Version</th>
-            <th title="characters of text">Size</th>
+            <th class="num" title="characters of text">Size</th>
             <th>Updated</th>
           </tr>
         </thead>
@@ -70,9 +44,9 @@
               <td>
                 {% if row.owner is none %}<span class="chip static">global</span>{% else %}{{ row.owner }}{% endif %}
               </td>
-              <td><span class="chip static">{{ 'built-in' if row.source == 'repo' else 'imported' }}</span></td>
-              <td class="muted id">{{ row.sha256[:12] }}</td>
-              <td class="num">{{ row.length }}</td>
+              <td><span class="chip static source-{{ row.source }}">{{ 'built-in' if row.source == 'repo' else 'imported' }}</span></td>
+              <td><code class="muted">{{ row.sha256[:12] }}</code></td>
+              <td class="num">{{ thousands(row.length) }}</td>
               <td class="muted">{{ minute(row.updated_at) }}</td>
             </tr>
           {% endfor %}
@@ -80,4 +54,36 @@
       </table>
     </div>
   {% endif %}
+
+  {{ modal_open('import-skill', 'Import a skill') }}
+    <form data-api="POST /api/skills">
+      <div data-error></div>
+      <label class="field">
+        <span>Import into</span>
+        <select name="owner">
+          <option value="_global">global</option>
+          {% for name in owners %}
+            <option value="{{ name }}">{{ name }}</option>
+          {% endfor %}
+        </select>
+      </label>
+      <label class="field">
+        <span>SKILL.md</span>
+        <input type="file" accept=".md,text/markdown" data-into="#skill-content" data-skip>
+        <small>Fills the text below, which can be edited first</small>
+      </label>
+      <label class="field">
+        <span>Text</span>
+        <textarea id="skill-content"
+                  name="content"
+                  rows="9"
+                  data-required
+                  placeholder="---&#10;name: alpha&#10;description: ...&#10;---&#10;"></textarea>
+      </label>
+      <div class="row">
+        <button type="button" data-close>Cancel</button>
+        <button type="submit" data-gated>Import</button>
+      </div>
+    </form>
+  {{ modal_close() }}
 {% endblock %}

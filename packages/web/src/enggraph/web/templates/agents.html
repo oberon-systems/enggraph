@@ -16,8 +16,8 @@
       <table class="grid">
         <thead>
           <tr>
+            <th>Agent</th>
             <th>Fingerprint</th>
-            <th>Name</th>
             <th>Labels</th>
             <th>Offers</th>
             <th>Registered</th>
@@ -27,14 +27,14 @@
         <tbody>
           {% for row in registrations %}
             <tr>
-              <td class="id"><code>{{ row.fingerprint }}</code></td>
               <td>
                 {{ row.name }}
                 {% if row.agent_state and row.agent_state != 'pending' %}
                   <span class="chip static">known, {{ row.agent_state }}</span>
                 {% endif %}
               </td>
-              <td>{{ (row.labels or []) | join(', ') }}</td>
+              <td><code>{{ row.fingerprint }}</code></td>
+              <td class="muted">{{ (row.labels or []) | join(', ') or 'none' }}</td>
               <td>
                 {% for export in row.exports %}
                   <div>
@@ -42,21 +42,22 @@
                   </div>
                 {% endfor %}
               </td>
-              <td class="muted">{{ minute(row.registered_at) }}</td>
-              <td>
-                {% if row.approved_at %}
-                  <span class="chip static">approved, not yet claimed</span>
-                {% else %}
-                  <button type="button"
-                          data-api="POST /api/agents/approve"
-                          data-body='{{ {"agent_id": row.agent_id, "fingerprint": row.fingerprint} | tojson }}'
-                          data-error-in="#agent-error">Approve</button>
-                {% endif %}
+              <td class="muted">{{ ago(row.registered_at) }}</td>
+              <td class="actions">
                 <button type="button"
                         class="danger"
                         data-api="POST /api/agents/refuse"
                         data-body='{{ {"agent_id": row.agent_id} | tojson }}'
                         data-error-in="#agent-error">Refuse</button>
+                {% if row.approved_at %}
+                  <span class="chip static">approved, not yet claimed</span>
+                {% else %}
+                  <button type="button"
+                          class="filled"
+                          data-api="POST /api/agents/approve"
+                          data-body='{{ {"agent_id": row.agent_id, "fingerprint": row.fingerprint} | tojson }}'
+                          data-error-in="#agent-error">Approve</button>
+                {% endif %}
               </td>
             </tr>
           {% endfor %}
@@ -70,11 +71,11 @@
     <div class="empty">No agent is approved yet.</div>
   {% endif %}
   {% for agent in agents %}
-    <section class="agent">
-      <div class="row">
+    <section class="table-card agent">
+      <div class="agent-head">
         <h3>{{ agent.name }}</h3>
-        <span class="chip static">{{ agent.state }}</span>
-        <span class="chip static">{{ 'connected' if agent.connected else 'not connected' }}</span>
+        <span class="chip static state-{{ agent.state }}">{{ agent.state }}</span>
+        <span class="chip static {{ 'state-connected' if agent.connected else 'state-away' }}">{{ 'connected' if agent.connected else 'not connected' }}</span>
         {% if agent.state == 'enabled' %}
           <button type="button"
                   data-api="POST /api/agents/state"
@@ -103,16 +104,27 @@
                 data-body='{{ {"agent_id": agent.id} | tojson }}'
                 data-error-in="#agent-error">Delete</button>
       </div>
-      <p class="muted">
-        <span class="id">{{ agent.id }}</span>
-        - version {{ agent.version or 'unknown' }}
-        - last seen {{ minute(agent.last_seen_at) if agent.last_seen_at else 'never' }}
-        - labels {{ (agent.labels or []) | join(', ') or 'none' }}
-      </p>
+      <dl class="facts">
+        <div>
+          <dt>Id</dt>
+          <dd>{{ agent.id }}</dd>
+        </div>
+        <div>
+          <dt>Version</dt>
+          <dd>{{ agent.version or 'unknown' }}</dd>
+        </div>
+        <div>
+          <dt>Last seen</dt>
+          <dd>{{ ago(agent.last_seen_at) }}</dd>
+        </div>
+        <div>
+          <dt>Labels</dt>
+          <dd>{{ (agent.labels or []) | join(', ') or 'none' }}</dd>
+        </div>
+      </dl>
       {% if not agent.exports %}
-        <div class="empty">This agent offers no directory.</div>
+        <p class="muted">This agent offers no directory.</p>
       {% else %}
-        <div class="table-card">
           <table class="grid">
             <thead>
               <tr>
@@ -128,19 +140,15 @@
                 <tr>
                   <td>{{ export.name }}</td>
                   <td><code>{{ export.host_path }}</code></td>
-                  <td><span class="chip static">{{ export.state }}</span></td>
+                  <td><span class="chip static state-{{ export.state }}">{{ export.state }}</span></td>
                   <td>
                     {% if export.bound_to %}
                       <a href="/projects/{{ export.bound_to }}">{{ export.bound_to }}</a>
+                    {% else %}
+                      <span class="muted">-</span>
                     {% endif %}
                   </td>
-                  <td>
-                    {% if export.state != 'approved' %}
-                      <button type="button"
-                              data-api="POST /api/agents/exports/decide"
-                              data-body='{{ {"agent_id": agent.id, "export": export.name, "decision": "approved"} | tojson }}'
-                              data-error-in="#agent-error">Approve</button>
-                    {% endif %}
+                  <td class="actions">
                     {% if export.state != 'refused' %}
                       <button type="button"
                               class="danger"
@@ -148,18 +156,19 @@
                               data-body='{{ {"agent_id": agent.id, "export": export.name, "decision": "refused"} | tojson }}'
                               data-error-in="#agent-error">Refuse</button>
                     {% endif %}
+                    {% if export.state != 'approved' %}
+                      <button type="button"
+                              class="filled"
+                              data-api="POST /api/agents/exports/decide"
+                              data-body='{{ {"agent_id": agent.id, "export": export.name, "decision": "approved"} | tojson }}'
+                              data-error-in="#agent-error">Approve</button>
+                    {% endif %}
                     {% if export.bound_to %}
                       <button type="button"
                               class="danger"
                               data-api="DELETE /api/agents/binding?project={{ export.bound_to }}"
                               data-error-in="#agent-error">Unbind</button>
                     {% elif export.state == 'approved' %}
-                      {% if export.same_path %}
-                        <button type="button"
-                                data-api="POST /api/agents/bind"
-                                data-body='{{ {"agent_id": agent.id, "export": export.name, "project": export.same_path} | tojson }}'
-                                data-error-in="#agent-error">Bind to {{ export.same_path }}</button>
-                      {% endif %}
                       <form class="inline"
                             data-api="POST /api/agents/bind"
                             data-body='{{ {"agent_id": agent.id, "export": export.name} | tojson }}'
@@ -167,15 +176,21 @@
                         <select name="type">
                           {% for kind in tree_types %}<option value="{{ kind }}">{{ kind }}</option>{% endfor %}
                         </select>
-                        <button type="submit">Bind as a new project</button>
+                        <button type="submit" class="outlined">Bind as a new project</button>
                       </form>
+                      {% if export.same_path %}
+                        <button type="button"
+                                class="filled"
+                                data-api="POST /api/agents/bind"
+                                data-body='{{ {"agent_id": agent.id, "export": export.name, "project": export.same_path} | tojson }}'
+                                data-error-in="#agent-error">Bind to {{ export.same_path }}</button>
+                      {% endif %}
                     {% endif %}
                   </td>
                 </tr>
               {% endfor %}
             </tbody>
           </table>
-        </div>
       {% endif %}
     </section>
   {% endfor %}

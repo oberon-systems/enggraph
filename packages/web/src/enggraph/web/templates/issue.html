@@ -28,6 +28,7 @@
             data-error-in="#issue-error">Delete</button>
   </div>
   <p class="record-id">{{ row.id }}</p>
+  {% if not editing %}
   <dl class="facts">
     <div>
       <dt>About</dt>
@@ -87,6 +88,7 @@
       </div>
     {% endif %}
   </dl>
+  {% endif %}
 
   <div id="issue-error"></div>
   {% if editing %}
@@ -95,7 +97,7 @@
           data-api="PATCH {{ api }}"
           data-then="goto:{{ here }}"
           data-error-in="#issue-error">
-      <label class="field">
+      <label class="field wide">
         <span>Title</span>
         <input name="title" value="{{ row.title }}">
       </label>
@@ -140,11 +142,14 @@
         <span>Plan id</span>
         <input name="plan_id" value="{{ row.plan_id or '' }}" data-trim>
       </label>
-      <label class="field">
+      <label class="field half">
         <span>Resolution</span>
         <input name="resolution" value="{{ row.resolution or '' }}">
       </label>
-      <textarea class="editor" name="detail">{{ row.detail or '' }}</textarea>
+      <label class="field wide">
+        <span>Detail</span>
+        <textarea class="editor" name="detail">{{ row.detail or '' }}</textarea>
+      </label>
     </form>
   {% else %}
     <form class="state" data-api="PATCH {{ api }}" data-error-in="#issue-error" data-submit-on-change>

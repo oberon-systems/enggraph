@@ -10,7 +10,7 @@
   </p>
 
   <section>
-    <div class="row">
+    <div class="head">
       <h2>Where the gaps are</h2>
       <label class="field">
         <span>Group by</span>
@@ -28,18 +28,24 @@
         <table class="grid">
           <thead>
             <tr>
-              <th>{{ by }}</th>
-              <th>Records</th>
-              <th>Hits</th>
+              <th>{{ by | capitalize }}</th>
+              <th class="num">Records</th>
+              <th class="num">Hits</th>
               <th>Most hit</th>
             </tr>
           </thead>
           <tbody>
             {% for group in groups %}
               <tr>
-                <td><code>{{ group.project ~ ':' if group.project is not none }}{{ group.key }}</code></td>
-                <td>{{ group.records }}</td>
-                <td>{{ group.hits }}</td>
+                <td>
+                  {% if by == 'kind' %}
+                    <span class="chip static">{{ group.key }}</span>
+                  {% else %}
+                    <code>{{ group.project ~ ':' if group.project is not none }}{{ group.key }}</code>
+                  {% endif %}
+                </td>
+                <td class="num">{{ group.records }}</td>
+                <td class="num">{{ group.hits }}</td>
                 <td>
                   {% for gap in group.top %}
                     <span>{{ ', ' if not loop.first }}<a href="/suggestions/{{ component(gap.id) }}">{{ gap.title }}</a> <span class="muted">({{ gap.hits }})</span></span>
@@ -113,7 +119,7 @@
               <th>About</th>
               <th>Kind</th>
               <th>Lever</th>
-              <th>Hits</th>
+              <th class="num">Hits</th>
               <th>Status</th>
               <th>Last seen</th>
             </tr>
@@ -131,8 +137,8 @@
                 <td>
                   {% if row.kind is none %}<span class="muted">-</span>{% else %}<span class="chip static">{{ row.kind }}</span>{% endif %}
                 </td>
-                <td class="muted">{{ row.lever or '-' }}</td>
-                <td>{{ row.hits }}</td>
+                <td>{{ row.lever or '-' }}</td>
+                <td class="num">{{ row.hits }}</td>
                 <td>
                   <form data-api="PATCH {{ address('/api/suggestion', id=row.id) }}"
                         data-error-in="#suggestions-error"
@@ -144,7 +150,7 @@
                     </select>
                   </form>
                 </td>
-                <td class="muted">{{ minute(row.last_seen) if row.last_seen else 'never' }}</td>
+                <td class="muted">{{ ago(row.last_seen) }}</td>
               </tr>
             {% endfor %}
           </tbody>

@@ -16,6 +16,7 @@
     <button type="button" class="danger" data-open="#drop-memory">Delete</button>
   </div>
   <p class="record-id">{{ row.id }}</p>
+  {% if not editing %}
   <dl class="facts">
     <div>
       <dt>About</dt>
@@ -37,28 +38,32 @@
   <p class="muted">
     The scope and the slug are this memory's identity. To file it against another project, delete it here and let the agent write it again where it belongs.
   </p>
+  {% endif %}
 
   <div id="memory-error"></div>
   {% if editing %}
     <form id="memory-text"
+          class="edit"
           data-api="PATCH {{ api }}"
           data-then="goto:{{ here }}"
           data-error-in="#memory-error">
-      <div class="filters">
-        <label class="field">
-          <span>Title</span>
-          <input type="text" name="title" value="{{ row.title }}">
-        </label>
-        <label class="field">
-          <span>Gist</span>
-          <input type="text" name="summary" value="{{ row.summary or '' }}">
-        </label>
-        <label class="field">
-          <span>Tags, comma separated</span>
-          <input type="text" name="tags" value="{{ row.tags | join(', ') }}">
-        </label>
-      </div>
-      <textarea class="editor" name="text">{{ row.text or '' }}</textarea>
+      <label class="field half">
+        <span>Title</span>
+        <input type="text" name="title" value="{{ row.title }}">
+      </label>
+      <label class="field half">
+        <span>Tags, comma separated</span>
+        <input type="text" name="tags" value="{{ row.tags | join(', ') }}">
+      </label>
+      <label class="field wide">
+        <span>Gist</span>
+        <input type="text" name="summary" value="{{ row.summary or '' }}">
+        <small>One line, shown in a listing</small>
+      </label>
+      <label class="field wide">
+        <span>Text</span>
+        <textarea class="editor" name="text">{{ row.text or '' }}</textarea>
+      </label>
     </form>
   {% else %}
     <div class="markdown">{{ markdown(row.text) }}</div>

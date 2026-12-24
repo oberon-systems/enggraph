@@ -1,5 +1,5 @@
-{% from "macros.html" import count, error_box, pager %}
-<div class="row">
+{% from "macros.html" import error_box, icon, pager %}
+<div class="row nodes-search">
   <form data-search>
     <input type="hidden" name="tab" value="nodes">
     {% if type %}<input type="hidden" name="type" value="{{ type }}">{% endif %}
@@ -18,10 +18,11 @@
   </form>
   {% if type %}
     <button type="button"
-            data-href="{{ address(here, tab='nodes', q=q, node=selected) }}">type: {{ type }} (clear)</button>
+            data-href="{{ address(here, tab='nodes', q=q, node=selected) }}">type: {{ type }}{{ icon('close') }}</button>
   {% endif %}
 </div>
 
+<div class="{{ 'beside' if selected }}">
 <div id="nodes">
   {% if not nodes['items'] %}
     <div class="empty">No node matches that.</div>
@@ -59,19 +60,20 @@
 {% if selected %}
   {% set panel = {'tab': 'nodes', 'type': type, 'q': q, 'offset': nodes.offset or None} %}
   <aside class="drawer">
-    <div class="row">
-      <h2>Node</h2>
+    <div class="node-head">
+      <h2>{{ node.name if node else selected }}</h2>
+      {% if node %}<span class="chip static">{{ node.type }}</span>{% endif %}
       <button type="button" data-href="{{ address(here, **panel) }}">Close</button>
     </div>
-    <code class="id">{{ selected }}</code>
+    <code class="path">{{ selected }}</code>
 
     {% if node_error %}{{ error_box(node_error) }}{% endif %}
     {% if node %}
       <dl>
-        <dt>Type</dt>
-        <dd>{{ node.type }}</dd>
-        <dt>File</dt>
-        <dd class="path">{{ node.file_path or '-' }}</dd>
+        {% if node.file_path and node.file_path != selected %}
+          <dt>File</dt>
+          <dd class="path">{{ node.file_path }}</dd>
+        {% endif %}
         <dt>Summary</dt>
         <dd>
           {% if node.summary %}{{ node.summary }}{% else %}<span class="muted">none</span>{% endif %}
@@ -91,9 +93,9 @@
 
     <h3>Knowledge</h3>
     {% if not known %}
-      <div class="empty">No record is about this node.</div>
+      <p class="muted">No record is about this node.</p>
     {% else %}
-      <ul>
+      <ul class="known">
         {% for record in known %}
           <li>
             {% set page = record_pages.get(record.record_project) %}
@@ -110,32 +112,23 @@
 
     <h3>Neighbours</h3>
     {% if not neighbors['items'] %}
-      <div class="empty">This node has no edges.</div>
+      <p class="muted">This node has no edges.</p>
     {% else %}
-      <div class="table-card">
-        <table class="grid">
-          <thead>
-            <tr>
-              <th>Direction</th>
-              <th>Relation</th>
-              <th>Node</th>
-            </tr>
-          </thead>
+      <table class="edges">
           <tbody>
             {% for edge in neighbors['items'] %}
               <tr>
-                <td>{{ edge.direction }}</td>
+                <td class="muted">{{ edge.direction }}</td>
                 <td>{{ edge.relation_type }}</td>
                 <td>
                   <button type="button"
-                          class="link"
+                          class="link path"
                           data-href="{{ address(here, **dict(panel, node=edge.node_id)) }}">{{ edge.node_id }}</button>
                 </td>
               </tr>
             {% endfor %}
           </tbody>
-        </table>
-      </div>
+      </table>
       {% if neighbors.total > 0 %}
         {% set last = [neighbors.offset + neighbors.limit, neighbors.total] | min %}
         <div class="pager">
@@ -151,3 +144,4 @@
     {% endif %}
   </aside>
 {% endif %}
+</div>

@@ -30,11 +30,11 @@
         <tbody>
           {% for file in files['items'] %}
             <tr>
-              <td class="path">{{ file.id }}</td>
+              <td class="path strong">{{ file.id }}</td>
               <td class="num">{{ count(file.entities) }}</td>
               <td class="summary">{{ file.summary or '' }}</td>
               <td>
-                {% if file.hash is none %}<span class="muted">no</span>{% else %}yes{% endif %}
+                <span class="chip static hashed-{{ 'no' if file.hash is none else 'yes' }}">{{ 'no' if file.hash is none else 'yes' }}</span>
               </td>
             </tr>
           {% endfor %}

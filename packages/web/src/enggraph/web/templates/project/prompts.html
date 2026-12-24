@@ -1,4 +1,4 @@
-{% from "macros.html" import pager %}
+{% from "macros.html" import pager, status_chip %}
 {% set kept = {'tab': 'prompts', 'status': status} %}
 <p class="muted">
   {% if project.type == 'organization' %}
@@ -7,7 +7,6 @@
     The execution prompts of the plans about {{ project.name }}.
   {% endif %}
   A prompt is written from its plan's page, and an active plan with none is not executed.
-  <a href="{{ address(here, tab='plans') }}">Plans of this project</a>
 </p>
 <div class="filters">
   <label class="field">
@@ -46,7 +45,7 @@
                 <a href="/plans/{{ component(prompt.plan_id) }}">{{ prompt.plan_title or prompt.plan_id }}</a>
               </td>
               {% if project.type == 'organization' %}<td>{{ prompt.project }}</td>{% endif %}
-              <td>{{ prompt.status }}</td>
+              <td>{{ status_chip(prompt.status) }}</td>
               <td class="muted">{{ ago(prompt.updated_at) }}</td>
             </tr>
           {% endfor %}

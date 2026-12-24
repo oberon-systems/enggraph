@@ -18,7 +18,10 @@
       <input type="hidden" name="tab" value="links">
       {% if depth != 1 %}<input type="hidden" name="depth" value="{{ depth }}">{% endif %}
       <input type="hidden" name="project" value="{{ project.name }}" data-skip>
-      {{ node_picker('trace', 'trace-options', '[name=project]', value=asked or '', required=False) }}
+      <label class="field node">
+        <span>Node</span>
+        {{ node_picker('trace', 'trace-options', '[name=project]', value=asked or '', required=False) }}
+      </label>
       <button type="submit">Trace</button>
     </form>
     {% if trace_error %}{{ error_box(trace_error) }}{% endif %}
@@ -63,7 +66,7 @@
        hx-trigger="reload"
        hx-select="#links-body"
        hx-swap="outerHTML">
-    <div class="row">
+    <div class="head">
       <h2>Links</h2>
       <label class="field">
         <span>Projects away</span>
@@ -85,7 +88,9 @@
             <tr>
               <th>From</th>
               <th>Relation</th>
+              <th>Kind</th>
               <th>To</th>
+              <th>Found by</th>
               <th>Node pairs</th>
             </tr>
           </thead>
@@ -93,13 +98,13 @@
             {% for edge in links.edges %}
               <tr>
                 <td><a href="{{ address('/projects/' ~ component(edge['from']), tab='links') }}">{{ edge['from'] }}</a></td>
-                <td>
-                  {{ edge.relation }}{% if edge.kind is not none %}<span class="kind"> {{ edge.kind }}</span>{% endif %}
-                </td>
+                <td>{{ edge.relation }}</td>
+                <td>{% if edge.kind is none %}<span class="muted">-</span>{% else %}<span class="chip static">{{ edge.kind }}</span>{% endif %}</td>
                 <td><a href="{{ address('/projects/' ~ component(edge.to), tab='links') }}">{{ edge.to }}</a></td>
+                <td>{{ 'hand' if edge.origin == 'declared' else 'the index run' }}</td>
                 <td>
                   <details>
-                    <summary>{{ count(edge.count) }} {{ edge.origin }}</summary>
+                    <summary>{{ count(edge.count) }}</summary>
                     <ul>
                       {% for sample in edge.samples %}
                         <li>
@@ -130,37 +135,40 @@
       </p>
     {% else %}
       <h2>Declare a relation</h2>
-      <form class="relation-form"
+      <form class="card relation-form"
             data-api="POST {{ api }}/links"
             data-then="say:#links-said,trigger:#links-body"
             data-error-in="#links-error">
-        {% macro own_end(field) %}
-          <div class="end">
-            <strong>{{ project.name }}</strong>
-            <input type="hidden" name="own" value="{{ project.name }}" data-skip>
-            {{ node_picker(field, 'own-node-options', '[name=own]', required=False) }}
-          </div>
+        {% macro end(label, field, side, own) %}
+          <label class="field">
+            <span>{{ label }}</span>
+            {% if own %}
+              <input value="{{ project.name }}" disabled>
+            {% else %}
+              <select name="{{ side }}" data-required>
+                <option value="">choose a project</option>
+                {% for one in others %}
+                  <option value="{{ one }}">{{ one }}</option>
+                {% endfor %}
+              </select>
+            {% endif %}
+          </label>
+          <label class="field">
+            <span>Node</span>
+            {% if own %}
+              {{ node_picker(field, 'own-node-options', '[name=own]', required=False) }}
+            {% else %}
+              {{ node_picker(field, 'far-node-options', '[name=' ~ side ~ ']', required=False) }}
+            {% endif %}
+          </label>
         {% endmacro %}
-        {% macro far_end(field, end) %}
-          <div class="end">
-            <select name="{{ end }}" data-required>
-              <option value="">choose a project</option>
-              {% for one in others %}
-                <option value="{{ one }}">{{ one }}</option>
-              {% endfor %}
-            </select>
-            {{ node_picker(field, 'far-node-options', '[name=' ~ end ~ ']', required=False) }}
-          </div>
-        {% endmacro %}
+        <input type="hidden" name="own" value="{{ project.name }}" data-skip>
         <input type="hidden" name="{{ 'to' if incoming else 'from' }}" value="{{ project.name }}">
-        <div class="row">
-          <span class="muted">from</span>
-          {{ far_end('source_id', 'from') if incoming else own_end('source_id') }}
-        </div>
-        <div class="row">
+        {{ end('From', 'source_id', 'from', not incoming) }}
+        <label class="field">
+          <span>Relation</span>
           <input name="relation"
                  list="link-relations"
-                 placeholder="relation"
                  value="{{ relations[0] }}"
                  data-required
                  data-trim>
@@ -169,15 +177,15 @@
               <option value="{{ value }}"></option>
             {% endfor %}
           </datalist>
+        </label>
+        {{ end('To', 'target_id', 'to', incoming) }}
+        <label class="field">
+          <span>Why</span>
+          <input name="note" placeholder="optional" data-omit-empty data-trim>
+        </label>
+        <div class="form-end">
           <button type="button"
                   data-href="{{ address(here, tab='links', depth=depth if depth != 1 else None, trace=asked, incoming=None if incoming else '1') }}">Swap ends</button>
-        </div>
-        <div class="row">
-          <span class="muted">to</span>
-          {{ own_end('target_id') if incoming else far_end('target_id', 'to') }}
-        </div>
-        <div class="row">
-          <input name="note" placeholder="why (optional)" data-omit-empty data-trim>
           <button type="submit" data-gated>Save</button>
         </div>
       </form>
@@ -195,22 +203,20 @@
               <th>Name</th>
               <th>Node</th>
               <th>Found by</th>
+              <th></th>
             </tr>
           </thead>
           <tbody>
             {% for row in links.provides %}
               <tr>
-                <td>{{ row.kind }}</td>
+                <td><span class="chip static">{{ row.kind }}</span></td>
                 <td><code>{{ row.name }}</code></td>
                 <td>{{ node_link(row.project, row.node_id) }}</td>
-                <td>
-                  {% if row.origin == 'auto' %}
-                    the index run
-                  {% elif organization %}
-                    hand
-                  {% else %}
-                    hand
+                <td>{{ 'the index run' if row.origin == 'auto' else 'hand' }}</td>
+                <td class="actions">
+                  {% if row.origin != 'auto' and not organization %}
                     <button type="button"
+                            class="danger"
                             data-api="DELETE {{ api }}/exports"
                             data-body='{{ {"kind": row.kind, "name": row.name} | tojson }}'
                             data-then="say:#links-said,trigger:#links-body"
@@ -228,14 +234,23 @@
             data-api="POST {{ api }}/exports"
             data-then="say:#links-said,trigger:#links-body"
             data-error-in="#links-error">
-        <select name="kind">
-          {% for value in kinds %}
-            <option>{{ value }}</option>
-          {% endfor %}
-        </select>
-        <input name="name" placeholder="name, as others write it" data-required data-trim>
+        <label class="field">
+          <span>Kind</span>
+          <select name="kind">
+            {% for value in kinds %}
+              <option>{{ value }}</option>
+            {% endfor %}
+          </select>
+        </label>
+        <label class="field provided">
+          <span>Name</span>
+          <input name="name" placeholder="as others write it" data-required data-trim>
+        </label>
         <input type="hidden" name="project" value="{{ project.name }}" data-skip>
-        {{ node_picker('node_id', 'export-node-options', '[name=project]', required=False) }}
+        <label class="field provided">
+          <span>Node</span>
+          {{ node_picker('node_id', 'export-node-options', '[name=project]', required=False) }}
+        </label>
         <button type="submit" data-gated>Add</button>
       </form>
       <p class="muted">
@@ -247,10 +262,11 @@
     {% if not links.unprovided and not links.ambiguous %}
       <div class="empty">Every name this project takes is linked.</div>
     {% else %}
+      <div class="card unlinked">
       {% for row in links.unprovided %}
         <p>
           {% if organization %}{{ row.project }}:{% endif %}
-          <span class="kind">{{ row.kind }}</span> {{ count(row.count) }} taken, provided by no indexed project:
+          <span class="chip static">{{ row.kind }}</span> {{ count(row.count) }} taken, provided by no indexed project:
           {% for name in row.names %}<span class="chip static">{{ name }}</span>{% endfor %}
           {{ ' ...' if row.count > row.names | length }}
         </p>
@@ -258,9 +274,10 @@
       {% for row in links.ambiguous %}
         <p>
           {% if organization %}{{ row.project }}:{% endif %}
-          <span class="kind">{{ row.kind }}</span> <code>{{ row.name }}</code> is provided by {{ row.candidates | join(', ') }}, so it is left unlinked rather than guessed.
+          <span class="chip static">{{ row.kind }}</span> <code>{{ row.name }}</code> is provided by {{ row.candidates | join(', ') }}, so it is left unlinked rather than guessed.
         </p>
       {% endfor %}
+      </div>
     {% endif %}
   </div>
 {% endif %}

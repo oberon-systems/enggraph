@@ -228,6 +228,8 @@
           if (modal !== null) {
             modal.hidden = true;
           }
+        } else if (then === "close") {
+          source.closest(".modal-backdrop").hidden = true;
         } else if (then === "reset" && source instanceof HTMLFormElement) {
           source.reset();
         } else if (then === "refresh") {
@@ -697,49 +699,33 @@
   function drawAnswer(into, sent, result) {
     const said = (value) => value.toLocaleString("en-US");
     const tokens = Math.ceil(result.chars / CHARS_PER_TOKEN);
-    const row = element("div", "row");
+    const head = element("div", "row answer-head");
+    head.append(element("h2", "", "Answer"));
     if (result.is_error) {
-      row.append(element("span", "bad", "tool error"));
+      head.append(element("span", "chip coverage-failed", "tool error"));
     }
-    row.append(
-      element(
-        "span",
-        "muted",
-        said(result.ms) +
-          " ms, " +
-          said(result.chars) +
-          " chars, about " +
-          said(tokens) +
-          " tokens, " +
-          result.content.length +
-          " block(s)",
-      ),
-    );
+    for (const fact of [
+      said(result.ms) + " ms",
+      said(result.chars) + " chars",
+      "about " + said(tokens) + " tokens",
+    ]) {
+      head.append(element("span", "chip", fact));
+    }
+    const copy = element("button", "", "Copy");
+    copy.type = "button";
+    copy.dataset.copy = result.content.map((block) => block.text).join("\n");
+    head.append(copy);
     into.replaceChildren(
-      element("h2", "", "Answer"),
-      row,
-      element("h3", "", "Request"),
+      head,
+      element("p", "answer-part", "Request"),
       element("pre", "source ask-block", JSON.stringify(sent, null, 2)),
     );
     result.content.forEach((block, index) => {
-      const head = element("div", "row");
-      const copy = element("button", "secondary copy", "Copy");
-      copy.type = "button";
-      copy.dataset.copy = block.text;
-      const title =
-        "Block " +
-        (index + 1) +
-        " of " +
-        result.content.length +
-        ", " +
-        block.type;
-      head.append(element("h3", "", title), copy);
-      const holder = element("div");
-      holder.append(
-        head,
+      const of = index + 1 + " of " + result.content.length;
+      into.append(
+        element("p", "answer-part", "Block " + of + ", " + block.type),
         element("pre", "source ask-block", pretty(block.text)),
       );
-      into.append(holder);
     });
   }
 
@@ -851,9 +837,13 @@
     if (target === null) {
       return;
     }
-    const copy = target.closest("[data-copy]");
+    const copy = target.closest("[data-copy], [data-copy-from]");
     if (copy !== null) {
-      navigator.clipboard.writeText(copy.dataset.copy).then(
+      const from = copy.dataset.copyFrom;
+      const text = from
+        ? document.querySelector(from).textContent
+        : copy.dataset.copy;
+      navigator.clipboard.writeText(text).then(
         () => (copy.textContent = "Copied"),
         () => (copy.textContent = "Copy"),
       );
@@ -877,17 +867,6 @@
         if (first !== null) {
           first.focus();
         }
-      }
-      return;
-    }
-    const toggler = target.closest("[data-toggle]");
-    if (toggler !== null) {
-      const shown = document.querySelector(toggler.dataset.toggle);
-      if (shown !== null) {
-        shown.hidden = !shown.hidden;
-        const other = toggler.dataset.alt;
-        toggler.dataset.alt = toggler.textContent;
-        toggler.textContent = other;
       }
       return;
     }
