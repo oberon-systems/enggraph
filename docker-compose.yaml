@@ -8,7 +8,7 @@ x-owner-url: &owner-url postgresql://${POSTGRES_USER:-user}:${POSTGRES_PASSWORD}
 
 services:
   postgres:
-    image: pgvector/pgvector:pg16@sha256:484e838076e04939d27d3e176e91c86eea96236126023be8d3059761122e579f
+    image: pgvector/pgvector:pg16@sha256:e6d8e5e37ceb25639628e11ca011b90ff6f2b7beb9c2698b2575f3b0038a4c30
     restart: unless-stopped
     # Sized from the stack budget: shared_buffers is a quarter of the limit.
     command: ["postgres", "-c", "shared_buffers=${PG_SHARED_BUFFERS:-512MB}"]
@@ -408,7 +408,7 @@ services:
   # Any OIDC issuer can replace it through AUTH_OIDC_ISSUER. Its data lives in
   # a database of its own on the same server, which `make backup` covers.
   rauthy-db:
-    image: pgvector/pgvector:pg16@sha256:484e838076e04939d27d3e176e91c86eea96236126023be8d3059761122e579f
+    image: pgvector/pgvector:pg16@sha256:e6d8e5e37ceb25639628e11ca011b90ff6f2b7beb9c2698b2575f3b0038a4c30
     restart: "no"
     profiles: [auth]
     cpus: 0.25
