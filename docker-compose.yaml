@@ -451,7 +451,7 @@ services:
         condition: service_completed_successfully
 
   rauthy:
-    image: ghcr.io/sebadob/rauthy:0.38.4@sha256:59681c630b6665947a28561fd25267741c6163663eb5ec7acd048bb2846fe51c
+    image: ghcr.io/sebadob/rauthy:0.38.5@sha256:21d2ecaa95c5dc47f40182d427ae3c3fb8645e0241cbf9833f904e5cd529f423
     restart: unless-stopped
     profiles: [auth]
     cpus: ${RAUTHY_CPUS:-0.25}
