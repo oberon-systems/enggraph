@@ -116,5 +116,32 @@
   },
   "constraintsV": "top",
   "constraintsH": "left",
+  "positionData": [
+    {
+      "x": 284,
+      "y": 17747.80000114441,
+      "width": 109.2249984741211,
+      "height": 16.80000114440918,
+      "x1": 0,
+      "y1": 0,
+      "x2": 109.2249984741211,
+      "y2": 16.80000114440918,
+      "fontStyle": "normal",
+      "textTransform": "none",
+      "fontSize": "13px",
+      "fontWeight": "400",
+      "textDecoration": "none",
+      "letterSpacing": "normal",
+      "fills": [
+        {
+          "fillColor": "#191c1b",
+          "fillOpacity": 1
+        }
+      ],
+      "direction": "ltr",
+      "fontFamily": "\"Roboto Mono\"",
+      "text": "src/schema.sql"
+    }
+  ],
   "pageId": "8735d186-df06-80d2-8009-23ca343fc956"
 }

@@ -116,5 +116,32 @@
   },
   "constraintsV": "top",
   "constraintsH": "left",
+  "positionData": [
+    {
+      "x": 737.3249998092651,
+      "y": 17531.600000023842,
+      "width": 38.337501525878906,
+      "height": 16,
+      "x1": 14.324999809265137,
+      "y1": 1.600000023841858,
+      "x2": 52.66250133514404,
+      "y2": 17.600000023841858,
+      "fontStyle": "normal",
+      "textTransform": "none",
+      "fontSize": "14px",
+      "fontWeight": "500",
+      "textDecoration": "none",
+      "letterSpacing": "normal",
+      "fills": [
+        {
+          "fillColor": "#3f4946",
+          "fillOpacity": 1
+        }
+      ],
+      "direction": "ltr",
+      "fontFamily": "Roboto",
+      "text": "nodes"
+    }
+  ],
   "pageId": "8735d186-df06-80d2-8009-23ca343fc956"
 }

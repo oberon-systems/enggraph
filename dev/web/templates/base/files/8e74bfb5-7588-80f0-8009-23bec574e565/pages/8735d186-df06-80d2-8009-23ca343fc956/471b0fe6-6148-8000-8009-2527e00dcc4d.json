@@ -116,5 +116,32 @@
   },
   "constraintsV": "top",
   "constraintsH": "left",
+  "positionData": [
+    {
+      "x": 64,
+      "y": 17455.600000023842,
+      "width": 33.6875,
+      "height": 16,
+      "x1": 0,
+      "y1": 1.600000023841858,
+      "x2": 33.6875,
+      "y2": 17.600000023841858,
+      "fontStyle": "normal",
+      "textTransform": "none",
+      "fontSize": "14px",
+      "fontWeight": "500",
+      "textDecoration": "none",
+      "letterSpacing": "normal",
+      "fills": [
+        {
+          "fillColor": "#3f4946",
+          "fillOpacity": 1
+        }
+      ],
+      "direction": "ltr",
+      "fontFamily": "Roboto",
+      "text": "Skills"
+    }
+  ],
   "pageId": "8735d186-df06-80d2-8009-23ca343fc956"
 }
