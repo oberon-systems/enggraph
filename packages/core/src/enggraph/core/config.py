@@ -253,6 +253,7 @@ INTERPRETER_EXTENSIONS = {
     "ksh": ".sh",
     "node": ".js",
     "nodejs": ".js",
+    "openrc-run": ".sh",
     "python": ".py",
     "python2": ".py",
     "python3": ".py",

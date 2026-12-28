@@ -80,11 +80,13 @@ def test_a_script_is_selected_by_its_shebang(tmp_path: Path) -> None:
     (tmp_path / "bin").mkdir()
     (tmp_path / "bin" / "deploy").write_text("#!/usr/bin/env python3\nx = 1\n")
     (tmp_path / "bin" / "setup").write_text("#!/bin/bash -e\necho ok\n")
+    (tmp_path / "bin" / "service").write_text("#!/sbin/openrc-run\nstart() { :; }\n")
     (tmp_path / "bin" / "blob").write_text("no shebang here\n")
     (tmp_path / "bin" / "odd").write_text("#!/usr/bin/awk -f\n{ print }\n")
-    assert selected(tmp_path) == ["bin/deploy", "bin/setup"]
+    assert selected(tmp_path) == ["bin/deploy", "bin/service", "bin/setup"]
     tree = DirTree("alpha", str(tmp_path))
     assert parse_name(tree, "bin/deploy") == "bin/deploy.py"
+    assert parse_name(tree, "bin/service") == "bin/service.sh"
     assert parse_name(tree, "bin/setup") == "bin/setup.sh"
 
 
