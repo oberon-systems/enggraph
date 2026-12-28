@@ -1,3 +1,37 @@
+## v3.4.0 (2026-12-28)
+
+### Features
+
+- **web**: every dashboard page after the mockups
+- **web**: Roboto and Roboto Mono served by the dashboard
+- **web**: Material look of the dashboard after the mockups
+
+### Bug Fixes
+
+- **web**: a node search collects its matches first
+- **api**: search_text reaches every tree and says why not
+- **core**: a model summary follows its file
+- **mcp**: an inherited method resolves to its nearest base
+- **mcp**: get_context names a directory in why
+- **indexer**: a self call reaches its own class or a base
+- **indexer**: openrc-run scripts are indexed as shell
+- **indexer**: entities follow the order of the file
+
+### Build
+
+- **penpot**: mockups exported again from the closed stack
+- **penpot**: mockups of the remaining dashboard pages
+- **penpot**: base mockups of the dashboard
+- **penpot**: penpot-local-stack 0.1.9 for the dashboard mockups
+- **deps**: Bump the agent group in /packages/agent with 2 updates
+- **deps**: Bump pgvector/pgvector from pg16 to pg16
+- **deps**: Bump ruby/setup-ruby
+- **deps**: Bump https://github.com/djlint/djLint
+- **deps**: Bump https://github.com/rbubley/mirrors-prettier
+- **deps**: Bump sebadob/rauthy
+- **deps**: Bump https://github.com/hadolint/hadolint
+- **deps**: Bump https://github.com/astral-sh/ruff-pre-commit
+
 ## v3.3.0 (2026-12-19)
 
 ### Features
