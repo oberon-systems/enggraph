@@ -107,3 +107,14 @@ def test_only_a_remote_module_keeps_a_placeholder() -> None:
     assert has_placeholder("tfmodule:example.com/alpha/infra", "main.tf")
     assert not has_placeholder("config.yaml", "main.tf")
     assert not has_placeholder("parents:root.hcl", "live/terragrunt.hcl")
+
+
+def test_blocks_come_out_in_the_order_of_the_file() -> None:
+    """Tree-sitter keeps its captures in a set, so their own order is chance."""
+    names = [f"resource.web.n{number}" for number in range(40)]
+    content = "".join(
+        f'resource "web" "{name.rpartition(".")[2]}" {{\n  size = 1\n}}\n'
+        for name in names
+    )
+    found = [one["name"] for one in HCLParser().get_entities(content, "main.tf")]
+    assert found == names

@@ -125,8 +125,12 @@ class CodeParser:
         return self.parser.parse(content.encode("utf-8")).root_node
 
     def capture_nodes(self, query: Query, root: Node) -> dict[str, list[Node]]:
-        """Run a query and return its captures keyed by capture name."""
-        return QueryCursor(query).captures(root)
+        """Run a query and return its captures by name, each in source order."""
+        # Tree-sitter hands each list over in the order of node addresses.
+        return {
+            name: sorted(nodes, key=lambda node: (node.start_byte, -node.end_byte))
+            for name, nodes in QueryCursor(query).captures(root).items()
+        }
 
     def capture_texts(self, query: Query, root: Node) -> Iterator[tuple[str, str]]:
         """Yield (capture name, captured text) pairs for a query."""
