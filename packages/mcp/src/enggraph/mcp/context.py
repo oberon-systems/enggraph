@@ -252,7 +252,8 @@ def shorten(node_id: str) -> str:
     """Name a seed by the tail of its id: the entry beside it has the path."""
     cut = node_id.find("::")
     path = node_id if cut == -1 else node_id[:cut]
-    slash = path.rfind("/")
+    # A directory id ends with the slash, which its name keeps.
+    slash = path.rfind("/", 0, -1)
     return (path if slash == -1 else path[slash + 1 :]) + node_id[len(path) :]
 
 

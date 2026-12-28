@@ -169,6 +169,13 @@ def test_a_path_is_shortened_to_its_basename_and_keeps_the_symbol() -> None:
     assert shorten("top.py") == "top.py"
 
 
+def test_a_directory_is_shortened_to_its_own_name() -> None:
+    """Its id ends with a slash, and what follows that names nothing."""
+    assert shorten("src/pay/") == "pay/"
+    assert shorten("src/") == "src/"
+    assert shorten("./") == "./"
+
+
 KEPT = [entry("a", file_path="src/a.ts", start_line=10, end_line=20)]
 
 
