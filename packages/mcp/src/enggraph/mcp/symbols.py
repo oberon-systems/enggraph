@@ -18,6 +18,7 @@ MAX_SYMBOL_HOPS = 3
 DEFAULT_IMPACT_DEPTH = 3
 TEST_HOPS = 2
 MAX_RESOLVED = 10
+MAX_BASE_HOPS = 10
 EDGES_PER_STEP = 50
 MAX_GRAPH_ROWS = 200
 # How many symbols of the resolved files a walk starts from.
@@ -293,6 +294,29 @@ RESOLVE_NAME = """SELECT n.project, n.id, n.name, n.type, n.file_path, n.summary
                  n.project, n.file_path, n.id
         LIMIT $5"""
 
+INHERITED = """WITH RECURSIVE up AS (
+         SELECT s.project, s.id AS heir, s.id, 0 AS depth
+           FROM UNNEST($1::text[], $2::text[]) AS s(project, id)
+         UNION
+         SELECT u.project, u.heir, e.target_id::text, u.depth + 1
+           FROM up AS u
+           JOIN edges AS e
+             ON e.project = u.project AND e.source_id = u.id
+            AND e.relation_type = ANY ($4::text[])
+          WHERE u.depth < $5
+       )
+       SELECT n.project, n.id, n.name, n.type, n.file_path, n.summary,
+              n.metadata ->> 'summary_source' AS summary_source,
+              p.name AS owner, u.heir, u.depth
+         FROM up AS u
+         JOIN edges AS e
+           ON e.project = u.project AND e.source_id = u.id
+          AND e.relation_type = ANY ($6::text[])
+         JOIN nodes AS n ON n.project = e.project AND n.id = e.target_id
+         JOIN nodes AS p ON p.project = u.project AND p.id = u.id
+        WHERE regexp_replace(ltrim(n.name, '.'), '[(][)]$', '') = $3
+        ORDER BY n.project, u.heir, u.depth, n.id"""
+
 STEP = """SELECT DISTINCT ON (w.project, step.id)
             w.project, step.id, w.id AS via, step.relation, step.confidence,
             n.name, n.type, n.file_path,
@@ -337,6 +361,43 @@ FILE_NODES = """SELECT DISTINCT ON (n.project, n.file_path)
       ORDER BY n.project, n.file_path, n.id"""
 
 
+def inherited_member(
+    members: list[str], owner: str, name: str, file_path: str | None
+) -> tuple[list[db.Row], str] | None:
+    """Return the method a class takes from its nearest base, and what to say.
+
+    None when the graph holds no class of that name.
+    """
+    found = db.query(RESOLVE_NAME, [members, owner, None, file_path, MAX_RESOLVED])
+    classes = [row for row in found if row["type"] not in CALLABLE_TYPES]
+    if not classes:
+        return None
+    rows = db.query(
+        INHERITED,
+        [
+            [one["project"] for one in classes],
+            [one["id"] for one in classes],
+            name,
+            INHERITS,
+            MAX_BASE_HOPS,
+            MEMBERSHIP,
+        ],
+    )
+    nearest: dict[tuple[str, str], int] = {}
+    kept: dict[tuple[str, str], db.Row] = {}
+    for row in rows:
+        depth = row.pop("depth")
+        if nearest.setdefault((row["project"], row.pop("heir")), depth) == depth:
+            kept.setdefault((row["project"], row["id"]), row)
+    if not kept:
+        return [], f'Neither "{owner}" nor a base of it in the graph has a "{name}".'
+    bases = ", ".join(dict.fromkeys(f'"{row["owner"]}"' for row in kept.values()))
+    return (
+        list(kept.values())[:MAX_RESOLVED],
+        f'"{owner}" inherits "{name}"; answering for the one of {bases}.',
+    )
+
+
 def resolve_symbol(
     members: list[str], ref: dict[str, str | None], file_path: str | None
 ) -> tuple[list[Hit], list[str]]:
@@ -350,14 +411,22 @@ def resolve_symbol(
         )
         if ref["owner"] is not None and rows:
             owned = [row for row in rows if row["owner"] == ref["owner"]]
+            taken = None
+            if not owned:
+                taken = inherited_member(
+                    members, ref["owner"], str(ref["name"]), file_path
+                )
             if owned:
                 rows = owned
+            elif taken is not None:
+                rows = taken[0]
+                notes.append(taken[1])
             else:
                 notes.append(
                     f'No "{ref["name"]}" is linked to "{ref["owner"]}" in the graph; '
                     f'answering for every node named "{ref["name"]}".'
                 )
-    if not rows:
+    if not rows and not notes:
         named = ref["path"] if ref["path"] is not None else ref["name"]
         notes.append(
             f'No node resolves "{named}"; the extractor may not '
