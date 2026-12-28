@@ -56,7 +56,9 @@ def nodes(
     offset: int,
 ) -> dict[str, Any]:
     """Page through the nodes of a project."""
-    rows = db.query(sql.NODES, [name, pattern(q), kind, file, limit, offset])
+    named = pattern(q)
+    statement = sql.NODES if named is None else sql.NODES_NAMED
+    rows = db.query(statement, [name, named, kind, file, limit, offset])
     return paged(rows, limit, offset)
 
 

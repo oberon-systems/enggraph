@@ -216,6 +216,26 @@ NODES = """
    ORDER BY id
    LIMIT $5 OFFSET $6"""
 
+# NODES with a pattern, matched in full before the page is cut: with the LIMIT
+# in sight the planner may read the whole project in id order to find a few.
+NODES_NAMED = """
+  WITH matched AS MATERIALIZED (
+    SELECT id, ctid AS place
+      FROM nodes
+     WHERE project = $1
+       AND (name ILIKE $2 OR id ILIKE $2)
+       AND ($3::text IS NULL OR type = $3)
+       AND ($4::text IS NULL OR file_path = $4)
+  ),
+  page AS MATERIALIZED (
+    SELECT place FROM matched ORDER BY id LIMIT $5 OFFSET $6
+  )
+  SELECT n.id, n.name, n.type, n.file_path, n.summary,
+         (SELECT count(*) FROM matched) AS total
+    FROM page AS p
+    JOIN nodes AS n ON n.ctid = p.place
+   ORDER BY n.id"""
+
 NODE = """
   SELECT id, name, type, file_path, summary, metadata, created_at
     FROM nodes

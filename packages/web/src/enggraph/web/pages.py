@@ -333,7 +333,7 @@ def node_options(request: Request) -> HTMLResponse:
     options = ['<option value="./">the whole tree</option>']
     if project.strip() != "" and typed not in ("", "./"):
         found = db.query(
-            sql.NODES,
+            sql.NODES_NAMED,
             [project.strip(), nodes.pattern(typed), None, None, NODE_MATCHES, 0],
         )
         template = templates.from_string(
