@@ -22,6 +22,7 @@ from psycopg2.extensions import cursor as Cursor
 
 from enggraph.core import db, embedjobs, gitlinks, jobs, queue, storage
 from enggraph.core.config import EMBED_DIM
+from enggraph.core.nodetext import ENTITY, FILE, Node
 
 DATABASE_URL = os.environ.get("EVAL_DATABASE_URL")
 PACKAGES = Path(__file__).resolve().parents[2]
@@ -215,6 +216,78 @@ def test_a_constant_cuts_no_entity_and_is_owed_no_summary(cursor: Cursor) -> Non
     assert [line for line, _ in storage.entity_starts(cursor, project, "a.py")] == [1]
     assert storage.list_entities_without_llm_summary(cursor, project) == [run]
     assert jobs.owed_entities(cursor, project, False, ("", ""), 10) == [run]
+
+
+def test_a_model_summary_is_owed_again_once_its_file_changed(
+    cursor: Cursor, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Its file and what that holds, but not what a person wrote or another file."""
+    project = f"alpha-{uuid.uuid4().hex[:8]}"
+    storage.ensure_project(cursor, project, f"/srv/{project}")
+    monkeypatch.setattr(jobs.nodetext, "read", lambda *_: ("text", ""))
+    run = {"name": "run", "type": "function", "line": "3", "end_line": "9"}
+    paths = ["a.sh", "b.sh", "own.sh"]
+    for path in paths:
+        storage.upsert_file_node(cursor, project, path, path)
+        storage.upsert_file_hash(cursor, project, path, "1" * 32, "r")
+    storage.upsert_entity_node(cursor, project, "a.sh", run)
+    cursor.execute(
+        'UPDATE nodes SET metadata = metadata || \'{"summary_source": "manual"}\''
+        " WHERE project = %s AND id = 'own.sh';",
+        (project,),
+    )
+
+    def owed() -> list[str]:
+        start = ("", "")
+        files = jobs.owed_files(cursor, project, False, start, 10)
+        entities = jobs.owed_entities(cursor, project, False, start, 10)
+        return [node_id for node_id, _ in [*files, *entities]]
+
+    def describe() -> None:
+        nodes = [
+            Node(one, kind, one.partition("::")[0])
+            for one, kind in (("a.sh", FILE), ("b.sh", FILE), ("a.sh::run", ENTITY))
+        ]
+        jobs.note_hashes(cursor, project, nodes)
+        for node in nodes:
+            text = "Builds the release image and pushes it."
+            assert jobs.apply_summary(cursor, project, node, text, "d")[0]
+
+    assert owed() == ["a.sh", "b.sh", "a.sh::run"]
+    describe()
+    assert owed() == []
+    assert jobs.unstamped(cursor, project, 10) == []
+    storage.upsert_file_hash(cursor, project, "a.sh", "2" * 32, "r")
+    storage.upsert_file_hash(cursor, project, "own.sh", "2" * 32, "r")
+    assert owed() == ["a.sh", "a.sh::run"]
+    describe()
+    assert owed() == []
+
+
+def test_a_summary_of_a_text_read_before_the_last_index_is_owed(
+    cursor: Cursor,
+) -> None:
+    """The file moved while the model answered, so the answer is already old."""
+    project = f"alpha-{uuid.uuid4().hex[:8]}"
+    storage.ensure_project(cursor, project, f"/srv/{project}")
+    storage.upsert_file_node(cursor, project, "a.sh", "a")
+    storage.upsert_file_hash(cursor, project, "a.sh", "1" * 32, "r")
+    node = Node("a.sh", FILE, "a.sh")
+    jobs.note_hashes(cursor, project, [node])
+    storage.upsert_file_hash(cursor, project, "a.sh", "2" * 32, "r")
+    jobs.apply_summary(cursor, project, node, "Builds the release image.", "d")
+    assert jobs.owed_files(cursor, project, False, ("", ""), 10) == [("a.sh", "a.sh")]
+
+
+def test_a_model_summary_without_a_hash_is_found(cursor: Cursor) -> None:
+    """Written before the hash was kept, so nobody knows what it describes."""
+    project = f"alpha-{uuid.uuid4().hex[:8]}"
+    storage.ensure_project(cursor, project, f"/srv/{project}")
+    storage.upsert_file_node(cursor, project, "a.sh", "a")
+    storage.upsert_file_hash(cursor, project, "a.sh", "1" * 32, "r")
+    assert storage.save_llm_summary(cursor, project, "a.sh", "Builds an image.")
+    assert jobs.owed_files(cursor, project, False, ("", ""), 10) == []
+    assert jobs.unstamped(cursor, project, 10) == [("a.sh", "a.sh", "file")]
 
 
 def test_an_entity_its_parser_spanned_is_owed_a_summary(cursor: Cursor) -> None:

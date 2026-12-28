@@ -48,6 +48,10 @@ TASK_CODE = ("s", "a", "r", "h", "t", "w", "o", "x", "n", "k", "f", "u")
 SEPARATOR = "\x1f"
 # A filtered listing looks no further back than this many jobs.
 MAX_LISTED_JOBS = 2000
+# Model summaries that name no file hash, looked at again by one job.
+UNSTAMPED_PER_JOB = 500
+# How long the hashes a batch was read at wait for its answers.
+READ_HASH_SECONDS = 86_400
 
 _LIB = """
 local unpack = unpack or table.unpack
@@ -516,20 +520,30 @@ def window_fields(window: Window) -> dict[str, str]:
 def owed_files(
     cursor: Cursor, project: str, refresh: bool, after: tuple[str, str], limit: int
 ) -> list[tuple[str, str]]:
-    """Return (node_id, file_path) of up to `limit` owed files, past `after`."""
+    """Return (node_id, file_path) of up to `limit` owed files, past `after`.
+
+    A model summary is owed again once its file is indexed with another hash.
+    The hashes are set apart so they are joined once, not looked up per node.
+    """
     wanted = ["auto", "llm"] if refresh else ["auto"]
     cursor.execute(
         """
+        WITH held AS MATERIALIZED (
+            SELECT file_path, hash FROM indexed_files WHERE project = %s
+        )
         SELECT n.id, n.file_path
           FROM nodes AS n
+          LEFT JOIN held AS i ON i.file_path = n.file_path
          WHERE n.project = %s AND n.type = 'file' AND n.file_path IS NOT NULL
-           AND COALESCE(n.metadata ->> 'summary_source', 'auto') = ANY(%s)
+           AND (COALESCE(n.metadata ->> 'summary_source', 'auto') = ANY(%s)
+                OR (n.metadata ->> 'summary_source' = 'llm'
+                    AND i.hash <> n.metadata ->> 'summary_file_hash'))
            AND (COALESCE((n.metadata ->> 'skip')::int, 0) & %s) = 0
            AND (n.file_path, n.id) > (%s, %s)
          ORDER BY n.file_path, n.id
          LIMIT %s;
         """,
-        (project, wanted, SKIP_SUMMARIZE, after[0], after[1], limit),
+        (project, project, wanted, SKIP_SUMMARIZE, after[0], after[1], limit),
     )
     return [(str(node_id), str(path)) for node_id, path in cursor.fetchall()]
 
@@ -537,24 +551,65 @@ def owed_files(
 def owed_entities(
     cursor: Cursor, project: str, refresh: bool, after: tuple[str, str], limit: int
 ) -> list[tuple[str, str]]:
-    """Return (node_id, file_path) of up to `limit` owed entities, past `after`."""
+    """Return (node_id, file_path) of up to `limit` owed entities, past `after`.
+
+    All of a changed file are: the cache answers for those whose text is as it was.
+    """
     wanted = ["auto", "llm"] if refresh else ["auto"]
     cursor.execute(
         """
+        WITH held AS MATERIALIZED (
+            SELECT file_path, hash FROM indexed_files WHERE project = %s
+        )
         SELECT n.id, n.file_path
           FROM nodes AS n
+          LEFT JOIN held AS i ON i.file_path = n.file_path
          WHERE n.project = %s AND n.file_path IS NOT NULL
            AND n.type NOT IN ('file', 'directory') AND n.type <> ALL(%s)
            AND (n.id ~ '@L[0-9]+$' OR n.metadata ? 'line')
-           AND COALESCE(n.metadata ->> 'summary_source', 'auto') = ANY(%s)
+           AND (COALESCE(n.metadata ->> 'summary_source', 'auto') = ANY(%s)
+                OR (n.metadata ->> 'summary_source' = 'llm'
+                    AND i.hash <> n.metadata ->> 'summary_file_hash'))
            AND (COALESCE((n.metadata ->> 'skip')::int, 0) & %s) = 0
            AND (n.file_path, n.id) > (%s, %s)
          ORDER BY n.file_path, n.id
          LIMIT %s;
         """,
-        (project, VALUE_TYPES, wanted, SKIP_SUMMARIZE, after[0], after[1], limit),
+        (
+            project,
+            project,
+            VALUE_TYPES,
+            wanted,
+            SKIP_SUMMARIZE,
+            after[0],
+            after[1],
+            limit,
+        ),
     )
     return [(str(node_id), str(path)) for node_id, path in cursor.fetchall()]
+
+
+def unstamped(cursor: Cursor, project: str, limit: int) -> list[tuple[str, str, str]]:
+    """Return (node_id, file_path, type) of model summaries of an unknown file text.
+
+    Written before the hash was kept, they are read again a portion at a time.
+    """
+    cursor.execute(
+        """
+        SELECT n.id, n.file_path, n.type
+          FROM nodes AS n
+          JOIN indexed_files AS i
+            ON i.project = n.project AND i.file_path = n.file_path
+         WHERE n.project = %s AND n.type <> 'directory' AND n.type <> ALL(%s)
+           AND (n.type = 'file' OR n.id ~ '@L[0-9]+$' OR n.metadata ? 'line')
+           AND n.metadata ->> 'summary_source' = 'llm'
+           AND NOT n.metadata ? 'summary_file_hash'
+           AND (COALESCE((n.metadata ->> 'skip')::int, 0) & %s) = 0
+         LIMIT %s;
+        """,
+        (project, VALUE_TYPES, SKIP_SUMMARIZE, limit),
+    )
+    return [(str(one), str(path), str(kind)) for one, path, kind in cursor.fetchall()]
 
 
 Owed = list[tuple[str, str, str, int]]
@@ -618,7 +673,18 @@ def next_owed(
         for node_id, path in entities
         if node_id not in seen
     )
-    return owed, window, len(entities) < left
+    done = len(entities) < left
+    if done and not refresh:
+        room = min(left - len(entities), UNSTAMPED_PER_JOB)
+        held = {node_id for node_id, *_ in owed}
+        owed.extend(
+            (node_id, FILE, path, nodetext.FILE_RANK)
+            if kind == FILE
+            else (node_id, nodetext.ENTITY, path, nodetext.ENTITY_RANK)
+            for node_id, path, kind in unstamped(cursor, project, room)
+            if node_id not in held
+        )
+    return owed, window, done
 
 
 def owed_nodes(
@@ -929,10 +995,36 @@ def claim_batch(
     return [_decode(raw) for raw in rows]
 
 
+def note_hashes(cursor: Cursor, project: str, nodes: list[Node]) -> None:
+    """Keep the indexed hash of each node's file until its summary is written.
+
+    Taken before the text is read, so an edit between the two owes it again.
+    """
+    paths = [node.file_path for node in nodes if node.kind != DIRECTORY]
+    if not paths:
+        return
+    cursor.execute(
+        "SELECT file_path, hash FROM indexed_files "
+        "WHERE project = %s AND file_path = ANY(%s);",
+        (project, paths),
+    )
+    hashes = {str(path): str(digest) for path, digest in cursor.fetchall()}
+    held = {
+        node.node_id: hashes[node.file_path]
+        for node in nodes
+        if node.kind != DIRECTORY and node.file_path in hashes
+    }
+    if held:
+        name = queue.key("sum", "hashes", project)
+        queue.client().hset(name, mapping=held)
+        queue.client().expire(name, READ_HASH_SECONDS)
+
+
 def read_task_content(
     cursor: Cursor, project: str, tasks: list[dict[str, Any]], input_chars: int
 ) -> dict[int, tuple[str, str]]:
     """Read the text of the claimed tasks: (text, why there is none)."""
+    note_hashes(cursor, project, [task_node(task) for task in tasks])
     return {
         int(task["task_id"]): nodetext.read(
             cursor, project, task_node(task), input_chars
@@ -1089,7 +1181,14 @@ def apply_summary(
         # from the cache for ever, so it is listed as failed instead.
         mark(cursor, project, node, NOT_USEFUL)
         return False, NOT_USEFUL
-    input_hash = digest if node.kind == DIRECTORY and digest else None
-    if not save_llm_summary(cursor, project, node.node_id, summary, input_hash):
+    input_hash = file_hash = None
+    if node.kind == DIRECTORY:
+        input_hash = digest or None
+    else:
+        name = queue.key("sum", "hashes", project)
+        file_hash = queue.client().hget(name, node.node_id)
+    if not save_llm_summary(
+        cursor, project, node.node_id, summary, input_hash, file_hash
+    ):
         return False, "node is gone or carries a manual summary"
     return True, None

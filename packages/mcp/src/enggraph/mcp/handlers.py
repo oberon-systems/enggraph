@@ -2376,11 +2376,19 @@ def save_node_summary(args: Args, scope: dict[str, Any]) -> Result:
     with db.transaction() as client:
         client.query(
             """INSERT INTO nodes (project, id, name, type, summary, metadata)
-             VALUES ($1, $2, $3, $4, $5, '{"summary_source": "manual"}'::jsonb)
+             SELECT $1::text, $2::text, $3::text, $4::text, $5::text,
+                    jsonb_strip_nulls(jsonb_build_object(
+                      'summary_source', 'manual',
+                      'summary_file_hash', (
+                        SELECT i.hash
+                          FROM nodes AS n
+                          JOIN indexed_files AS i
+                            ON i.project = n.project AND i.file_path = n.file_path
+                         WHERE n.project = $1::text AND n.id = $2::text
+                      )))
              ON CONFLICT (project, id) DO UPDATE SET
                summary = EXCLUDED.summary,
-               metadata = nodes.metadata
-                 || '{"summary_source": "manual"}'::jsonb""",
+               metadata = nodes.metadata || EXCLUDED.metadata""",
             [scope["project"], node_id, name, "file", summary],
         )
         client.query(SAVE_SUMMARY_WORDS, [scope["project"], node_id])
@@ -2402,13 +2410,20 @@ def get_node_summary(args: Args, scope: dict[str, Any]) -> Result:
     """Return the summary of a node, in every member that has one."""
     node_id = require_string(args, "node_id")
     rows = db.query(
-        """SELECT project, id, summary, file_path, type,
-                  metadata ->> 'summary_source' AS summary_source
-           FROM nodes
-          WHERE project = ANY ($1) AND id = $2
-          ORDER BY project""",
+        """SELECT n.project, n.id, n.summary, n.file_path, n.type,
+                  n.metadata ->> 'summary_source' AS summary_source,
+                  i.hash <> n.metadata ->> 'summary_file_hash' AS summary_stale
+           FROM nodes AS n
+           LEFT JOIN indexed_files AS i
+             ON i.project = n.project AND i.file_path = n.file_path
+          WHERE n.project = ANY ($1) AND n.id = $2
+          ORDER BY n.project""",
         [scope["members"], node_id],
     )
+    for row in rows:
+        # Said only when the file was indexed again since the summary.
+        if row.pop("summary_stale"):
+            row["summary_stale"] = True
     commits.annotate(rows, None)
     return json_result(member_rows(rows, scope))
 

@@ -1142,30 +1142,31 @@ def save_llm_summary(
     node_id: str,
     summary: str,
     input_hash: str | None = None,
+    file_hash: str | None = None,
 ) -> bool:
     """Replace a generated summary with the model's. Returns whether it was.
 
     A summary written through `save_node_summary` is marked manual and is not
     touched. Everything else is, which is what lets the backfill improve a
     summary a plain index run wrote from the head of the file. `input_hash`
-    records what a directory was described from, so it is described again
-    only once that changes.
+    records what a directory was described from and `file_hash` the indexed
+    hash of the file a node was, so it is described again only once that changes.
     """
     cursor.execute(
         """
         UPDATE nodes
            SET summary = %s,
-               metadata = metadata
-                   || '{"summary_source": "llm"}'::JSONB
-                   || CASE WHEN %s::text IS NULL THEN '{}'::JSONB
-                      ELSE JSONB_BUILD_OBJECT('summary_input', %s::text) END
+               metadata = metadata || JSONB_STRIP_NULLS(JSONB_BUILD_OBJECT(
+                   'summary_source', 'llm',
+                   'summary_input', %s::text,
+                   'summary_file_hash', %s::text))
          WHERE project = %s AND id = %s
            AND COALESCE(metadata ->> 'summary_source', 'auto') <> 'manual';
         """,
         (
             summary,
             input_hash,
-            input_hash,
+            file_hash,
             project,
             truncate(node_id, MAX_NODE_ID_LENGTH),
         ),
