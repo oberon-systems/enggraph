@@ -75,6 +75,7 @@ from enggraph.indexer.codegraph import (
     c_callers,
     csharp_callers,
     describe_entities,
+    heirs,
     importers,
     is_own_code,
     jvm_callers,
@@ -570,7 +571,7 @@ def index_own_code(
             previous,
             changed,
             lambda paths: (
-                importers(cursor, project, paths)
+                heirs(cursor, project, paths, importers(cursor, project, paths))
                 | package_mates(paths, readable)
                 | php_callers(cursor, project, paths)
                 | rust_callers(cursor, project, paths)

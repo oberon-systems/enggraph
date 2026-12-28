@@ -637,6 +637,96 @@ def test_a_self_call_picks_the_method_of_the_callers_class(store: Store) -> None
     assert ("a.py::One@L1", "a.py::.go()@L2") in store.relations("method")
 
 
+BASE = """class Base:
+    def parse(self):
+        self.root()
+
+    def root(self):
+        pass
+"""
+HEIRS = """from base import Base
+
+
+class Plain(Base):
+    def read(self):
+        self.parse()
+
+
+class Own(Base):
+    def parse(self):
+        super().parse()
+
+    def read(self):
+        self.parse()
+
+
+class Lone:
+    def read(self):
+        self.parse()
+"""
+
+
+def test_a_self_call_reaches_the_class_or_its_base_and_no_other(store: Store) -> None:
+    """The only parse() of the file is another class's, which means nothing."""
+    index(store, {"base.py": BASE, "heirs.py": HEIRS})
+    assert store.relations("calls") == {
+        ("base.py::.parse()@L2", "base.py::.root()@L5"),
+        ("heirs.py::.read()@L5", "base.py::.parse()@L2"),
+        ("heirs.py::.parse()@L10", "base.py::.parse()@L2"),
+        ("heirs.py::.read()@L13", "heirs.py::.parse()@L10"),
+    }
+
+
+def test_a_self_call_climbs_bases_linked_later(store: Store) -> None:
+    """A base of a base stands in a file read after the one calling."""
+    files = {
+        "a.py": "from b import B\n\n\nclass A(B):\n    def go(self):\n"
+        "        self.up()\n",
+        "b.py": "from c import C\n\nclass B(C):\n    pass\n",
+        "c.py": "class C:\n    def up(self):\n        pass\n",
+    }
+    index(store, files)
+    assert store.relations("calls") == {("a.py::.go()@L5", "c.py::.up()@L2")}
+    write_file(None, PROJECT, "c.py", "import os\n\n" + files["c.py"])
+    dirty = to_relink(
+        sorted(files),
+        set(files),
+        {"c.py"},
+        lambda paths: codegraph.heirs(
+            None, PROJECT, paths, codegraph.importers(None, PROJECT, paths)
+        ),
+    )
+    assert dirty == set(files)
+    link_files(None, PROJECT, sorted(files), dirty)
+    assert store.relations("calls") == {("a.py::.go()@L5", "c.py::.up()@L4")}
+
+
+def test_a_bare_call_never_means_a_method(store: Store) -> None:
+    """`open()` is the builtin, whatever class of the file or an import has one."""
+    source = (
+        "from other import Door\n\n"
+        "class Box:\n    def close(self):\n        pass\n\n"
+        "def main():\n    close()\n    open()\n    Door()\n"
+    )
+    other = "class Door:\n    def open(self):\n        pass\n"
+    index(store, {"a.py": source, "other.py": other})
+    assert store.relations("calls") == {("a.py::main()@L7", "other.py::Door@L1")}
+
+
+def test_a_typescript_this_call_climbs_to_its_base(store: Store) -> None:
+    """`this` and `super` mean the class and its bases there as well."""
+    base = "export class Base {\n  save(): void {}\n}\n"
+    heir = (
+        'import { Base } from "./base";\n\n'
+        "class Other {\n  save(): void {}\n}\n"
+        "export class Heir extends Base {\n  go(): void {\n    this.save();\n  }\n}\n"
+    )
+    index(store, {"src/base.ts": base, "src/heir.ts": heir})
+    assert store.relations("calls") == {
+        ("src/heir.ts::.go()@L7", "src/base.ts::.save()@L2")
+    }
+
+
 def test_an_unknown_base_becomes_a_placeholder(store: Store) -> None:
     """A base the tree does not declare still gets an edge to stand on."""
     index(store, {"a.py": "class Thing(Exception):\n    pass\n"})

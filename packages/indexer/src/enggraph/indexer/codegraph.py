@@ -144,9 +144,11 @@ STRUCTURE = ["contains", "method"]
 LINKS = ["imports_from", "calls", "inherits", "reads", "handled_by", "mounts"]
 SYMBOL_TYPES = ["function", "method", "class", "interface"]
 TYPE_KINDS = frozenset({"class", "interface"})
-# A call through one of these, or a bare one, means a symbol of the caller's
-# own file or class first.
-SELF_RECEIVERS = frozenset({"", "this", "self", "cls"})
+# A call through one of these means a method of the caller's class or its bases.
+SELF_RECEIVERS = frozenset({"this", "self", "cls"})
+SUPER_RECEIVER = re.compile(r"super(\(.*\))?", re.DOTALL)
+# The languages whose names are resolved by a class of their own.
+TYPED_LANGUAGES = (is_rust, is_jvm, is_csharp, is_ruby, is_c_family)
 EXTRACTED = {"confidence": "EXTRACTED", "weight": 1.0}
 INFERRED = {"confidence": "INFERRED", "weight": 0.8}
 # How many paths one route is listed under when its router is mounted many times.
@@ -312,6 +314,28 @@ def package_mates(rel_paths: set[str], files: list[str]) -> set[str]:
     }
 
 
+def heirs(
+    cursor: Cursor, project: str, rel_paths: set[str], importing: set[str]
+) -> set[str]:
+    """Return the importing files and those whose classes inherit from any of these.
+
+    A self call reaches a method of a base its file never imports. The languages
+    resolved by a class of their own find such files by name.
+    """
+    below: dict[str, set[str]] = defaultdict(set)
+    for heir, base in sourced_edges(cursor, project, SOURCE_CODE, "inherits"):
+        path = heir.partition("::")[0]
+        if not any(typed(path) for typed in TYPED_LANGUAGES):
+            below[base.partition("::")[0]].add(path)
+    reached = {truncate(one, MAX_NODE_ID_LENGTH) for one in rel_paths} | importing
+    frontier = list(reached)
+    while frontier:
+        found = below.get(frontier.pop(), set()) - reached
+        reached |= found
+        frontier.extend(found)
+    return reached
+
+
 def php_callers(cursor: Cursor, project: str, rel_paths: set[str]) -> set[str]:
     """Return the files whose references name what these PHP files declare.
 
@@ -385,19 +409,74 @@ class SymbolTable:
             method: owner
             for owner, method in sourced_edges(cursor, project, SOURCE_CODE, "method")
         }
+        self.bases: dict[str, list[str]] = defaultdict(list)
+        for heir, base in sourced_edges(cursor, project, SOURCE_CODE, "inherits"):
+            self.bases[heir].append(base)
 
     def named(self, rel_path: str, name: str) -> list[str]:
         """Return the symbols of one file a name may mean."""
         return self.by_file.get(rel_path, {}).get(name, [])
 
-    def resolve_in(self, files: set[str], name: str) -> tuple[str | None, bool]:
-        """Resolve a name among these files; the flag says it was ambiguous."""
+    def resolve_in(
+        self, files: set[str], name: str, bare: bool = False
+    ) -> tuple[str | None, bool]:
+        """Resolve a name among these files; the flag says it was ambiguous.
+
+        A `bare` name never means a method.
+        """
         candidates = {
-            target for path in sorted(files) for target in self.named(path, name)
+            target
+            for path in sorted(files)
+            for target in self.named(path, name)
+            if not (bare and target in self.owner)
         }
         if len(candidates) > 1:
             return None, True
         return (next(iter(candidates)) if candidates else None), False
+
+    def holder(self, caller: str) -> str | None:
+        """Return the class a caller belongs to, itself when it is one."""
+        if caller in self.owner:
+            return self.owner[caller]
+        return caller if self.kind.get(caller) in TYPE_KINDS else None
+
+    def own(self, holder: str, name: str, home: set[str]) -> list[str]:
+        """Return the methods of that name one class declares itself."""
+        return [
+            one
+            for path in sorted({self.file_of.get(holder, ""), *home})
+            for one in self.named(path, name)
+            if self.owner.get(one) == holder
+        ]
+
+    def member(
+        self, holder: str, name: str, home: set[str], above: bool = False
+    ) -> tuple[str | None, bool]:
+        """Find a method in a class or its nearest base; `above` skips the class.
+
+        Bases are asked in the order written, each with its own before the next.
+        """
+        seen: set[str] = set()
+        waiting = [holder]
+        while waiting:
+            one = waiting.pop()
+            if one in seen:
+                continue
+            seen.add(one)
+            found = [] if above and one == holder else self.own(one, name, home)
+            if found:
+                return (found[0], False) if len(found) == 1 else (None, True)
+            waiting.extend(reversed(self.bases.get(one, [])))
+        return None, False
+
+    def climbs(self, caller: str, name: str, receiver: str, home: set[str]) -> bool:
+        """Say whether a call can only mean a method of the caller's bases."""
+        holder = self.holder(caller)
+        if holder is None:
+            return False
+        if SUPER_RECEIVER.fullmatch(receiver):
+            return True
+        return receiver in SELF_RECEIVERS and not self.own(holder, name, home)
 
     def resolve_call(
         self,
@@ -410,23 +489,25 @@ class SymbolTable:
     ) -> tuple[str | None, bool]:
         """Resolve a call to one symbol; the flag says it was ambiguous.
 
-        A bare or self call means a symbol of the file, or of the `home` files
-        it sees without an import, the one in the caller's class when several
-        share the name. Otherwise the files this one imports are asked, and
-        its own symbols last.
+        A self or super call in a class means a method of it or of its bases,
+        and nothing else. A bare call means a symbol of the file, or of the
+        `home` files it sees without an import, that is no method. Otherwise
+        the files this one imports are asked, and its own symbols last.
         """
+        near = home or {rel_path}
+        above = SUPER_RECEIVER.fullmatch(receiver) is not None
+        holder = self.holder(caller)
+        if holder is not None and (above or receiver in SELF_RECEIVERS):
+            return self.member(holder, name, near, above)
         local = [
             target
-            for path in sorted(home or {rel_path})
+            for path in sorted(near)
             for target in self.named(path, name)
+            if receiver or self.owner.get(target) in (None, caller)
         ]
-        if receiver in SELF_RECEIVERS and local:
-            if len(local) == 1:
-                return local[0], False
-            owner = self.owner.get(caller, caller)
-            same = [one for one in local if self.owner.get(one) == owner]
-            return (same[0], False) if len(same) == 1 else (None, True)
-        target, ambiguous = self.resolve_in(imported, name)
+        if local and (not receiver or receiver in SELF_RECEIVERS):
+            return (local[0], False) if len(local) == 1 else (None, True)
+        target, ambiguous = self.resolve_in(imported, name, bare=not receiver)
         if target is not None or ambiguous:
             return target, ambiguous
         return (local[0], False) if len(local) == 1 else (None, False)
@@ -2326,6 +2407,11 @@ def link_files(
     if cpp is not None:
         cpp.index_members()
 
+    for rel_path in ordered:
+        for source_id in table.ids_by_file.get(rel_path, []):
+            table.bases.pop(source_id, None)
+    # Self calls no method of the class answers: they wait for every base.
+    inherited: list[tuple[str, str, str, str, set[str]]] = []
     dropped = 0
     for rel_path, references in references_by_file(cursor, project, ordered):
         go = is_go(rel_path)
@@ -2343,6 +2429,7 @@ def link_files(
             if is_cpp(rel_path)
             else None
         )
+        untyped = typed is None and not is_rust(rel_path)
         home = go_visible(rel_path, packages) if go else {rel_path}
         file_id = truncate(rel_path, MAX_NODE_ID_LENGTH)
         edges: dict[tuple[str, str, str], dict[str, object]] = {}
@@ -2409,6 +2496,13 @@ def link_files(
         for source_id, kind, name, receiver in references:
             if kind not in (CALLS, INHERITS, HANDLED_BY):
                 continue
+            if (
+                kind == CALLS
+                and untyped
+                and table.climbs(source_id, name, receiver, home)
+            ):
+                inherited.append((rel_path, source_id, name, receiver, home))
+                continue
             target, ambiguous, name = resolve(source_id, kind, name, receiver)
             if kind == HANDLED_BY:
                 if target is not None:
@@ -2424,6 +2518,7 @@ def link_files(
                 ensure_external_node(cursor, project, target, "external_symbol")
             if target != source_id:
                 edges[(source_id, target, "inherits")] = EXTRACTED
+                table.bases[source_id].append(target)
         if routers.ids_by_file.get(rel_path):
             mounted: dict[tuple[str, str], set[str]] = defaultdict(set)
             for source_id, kind, name, receiver in references:
@@ -2478,5 +2573,23 @@ def link_files(
             [(*key, meta) for key, meta in edges.items()],
         )
         written += len(edges)
+    climbed: set[tuple[str, str]] = set()
+    for rel_path, source_id, name, receiver, home in inherited:
+        target, ambiguous = table.resolve_call(
+            rel_path, name, receiver, source_id, set(), home
+        )
+        dropped += ambiguous
+        if target is not None and target != source_id:
+            climbed.add((source_id, target))
+    if climbed:
+        replace_edges_from(
+            cursor,
+            project,
+            SOURCE_CODE,
+            ["calls"],
+            [],
+            [(*pair, "calls", INFERRED) for pair in sorted(climbed)],
+        )
+    written += len(climbed)
     record_route_paths(cursor, project)
     return written, dropped
