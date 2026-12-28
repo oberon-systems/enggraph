@@ -8,6 +8,7 @@ worker's answer or its expired lease.
 
 from __future__ import annotations
 
+import time
 from collections.abc import Iterator
 from contextlib import contextmanager
 from unittest.mock import MagicMock
@@ -862,7 +863,7 @@ def test_failures_list_both_queues_for_one_project(
     }
 
 
-def test_grep_reads_each_project_in_turn_until_the_limit(
+def test_grep_shares_the_limit_between_the_projects(
     client: TestClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """A plain pattern is fixed text, a loose one a regex over its words."""
@@ -877,7 +878,11 @@ def test_grep_reads_each_project_in_turn_until_the_limit(
         fixed: bool = False,
     ) -> list[dict]:
         asked.append((project, pattern, lines, path, limit, fixed))
-        return [{"project": project, "path": "a.yaml", "line": 1, "text": "x"}]
+        lines_found = 5 if project == "alpha" else 1
+        return [
+            {"project": project, "path": "a.yaml", "line": number, "text": "x"}
+            for number in range(1, lines_found + 1)
+        ]
 
     monkeypatch.setattr(workerapi.textsearch, "grep", grep)
     monkeypatch.setattr(
@@ -889,13 +894,19 @@ def test_grep_reads_each_project_in_turn_until_the_limit(
     monkeypatch.setattr(workerapi.trees, "of", lambda project: served())
     answer = client.post(
         "/grep",
-        json={"projects": ["alpha", "beta", "gamma"], "pattern": "web-01", "limit": 2},
+        json={
+            "projects": ["alpha", "_settings", "beta", "gamma"],
+            "pattern": "web-01",
+            "limit": 4,
+        },
         headers=AUTH,
     )
     assert answer.status_code == 200
     assert answer.json()["truncated"] is True
-    assert [one[0] for one in asked] == ["alpha", "beta"]
-    assert asked[0][1:] == ("web-01", ["build/"], None, 2, True)
+    found = [(one["project"], one["line"]) for one in answer.json()["matches"]]
+    assert found == [("alpha", 1), ("alpha", 2), ("beta", 1), ("gamma", 1)]
+    assert sorted(one[0] for one in asked) == ["alpha", "beta", "gamma"]
+    assert asked[0][1:] == ("web-01", ["build/"], None, 4, True)
 
     asked.clear()
     client.post(
@@ -1105,7 +1116,8 @@ def test_a_search_over_slow_trees_stops_at_its_deadline(
     assert answer.json() == {
         "matches": [],
         "truncated": True,
-        "unread": ["alpha", "beta"],
+        "unavailable": [],
+        "not_reached": ["alpha", "beta"],
     }
     assert asked == []
 
@@ -1126,12 +1138,65 @@ def test_a_search_starts_no_tree_its_agent_timeout_would_overrun(
     assert answer.json() == {
         "matches": [],
         "truncated": True,
-        "unread": ["alpha", "beta"],
+        "unavailable": [],
+        "not_reached": ["alpha", "beta"],
     }
     assert asked == []
 
 
-def test_a_tree_whose_agent_times_out_is_named_unread(
+@pytest.mark.parametrize(
+    ("held", "limit", "kept"),
+    [
+        ([9, 1, 9], 7, [3, 1, 3]),
+        ([1, 9], 4, [1, 3]),
+        ([9, 9, 9], 2, [1, 1, 0]),
+        ([2, 0], 5, [2, 0]),
+        ([], 5, []),
+    ],
+)
+def test_what_a_project_leaves_goes_to_the_others(
+    held: list[int], limit: int, kept: list[int]
+) -> None:
+    """The limit is filled whenever there are matches to fill it."""
+    found = [[{"at": at}] * count for at, count in enumerate(held)]
+    share = workerapi.fair_share(found, limit)
+    assert [share.count({"at": at}) for at in range(len(held))] == kept
+
+
+def test_a_slow_tree_leaves_what_there_was_no_time_for(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Asking again helps for those, and not for a tree without an agent."""
+
+    class Tree:
+        def __init__(self, project: str) -> None:
+            self.project = project
+
+        def available(self) -> bool:
+            return self.project != "beta"
+
+    def grep(*_: object, **__: object) -> list[dict[str, object]]:
+        time.sleep(0.2)
+        return []
+
+    monkeypatch.setattr(workerapi, "GREP_TREES", 1)
+    monkeypatch.setattr(
+        workerapi, "GREP_SECONDS", workerapi.agenthub.OP_SECONDS["grep"] + 0.1
+    )
+    monkeypatch.setattr(workerapi.trees, "of", Tree)
+    monkeypatch.setattr(workerapi, "resolve", lambda *_: Selection(None, ()))
+    monkeypatch.setattr(workerapi.textsearch, "grep", grep)
+    body = {"projects": ["beta", "alpha", "gamma"], "pattern": "x"}
+    answer = client.post("/grep", headers=AUTH, json=body)
+    assert answer.json() == {
+        "matches": [],
+        "truncated": True,
+        "unavailable": ["beta"],
+        "not_reached": ["gamma"],
+    }
+
+
+def test_a_tree_whose_agent_times_out_is_named_unavailable(
     client: TestClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """One slow agent leaves the other trees' matches in the answer."""
@@ -1156,7 +1221,8 @@ def test_a_tree_whose_agent_times_out_is_named_unread(
     assert answer.json() == {
         "matches": [{"project": "beta", "path": "a.txt", "line": 1, "text": "x"}],
         "truncated": False,
-        "unread": ["alpha"],
+        "unavailable": ["alpha"],
+        "not_reached": [],
     }
 
 
@@ -1177,7 +1243,12 @@ def test_a_search_names_the_trees_nobody_read(
     monkeypatch.setattr(workerapi.textsearch, "grep", lambda *_, **__: [])
     body = {"projects": ["alpha", "beta"], "pattern": "x"}
     answer = client.post("/grep", headers=AUTH, json=body)
-    assert answer.json() == {"matches": [], "truncated": False, "unread": ["beta"]}
+    assert answer.json() == {
+        "matches": [],
+        "truncated": False,
+        "unavailable": ["beta"],
+        "not_reached": [],
+    }
 
 
 def test_a_body_that_does_not_read_is_answered_with_where_and_not_what(

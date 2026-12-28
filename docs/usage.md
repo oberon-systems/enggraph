@@ -478,8 +478,12 @@ search_text(pattern: "retry_(count|limit)", regex: true, path: "**/*.py")
 `loose` ignores what separates the words of the pattern, `regex` takes it as
 a regular expression, and `path` narrows the files by a glob. The trees are
 read as the indexer reads them: the ignore lines, the default skip list and
-the deny list leave the same files out. Projects are read in turn until the
-limit is met.
+the deny list leave the same files out. Several projects share the limit.
+
+No match in a tree nobody read is not "not there", so the answer names those
+trees. `unavailable` lists the projects no host agent answers for: start the
+agent. `not_reached` lists those there was no time left for: ask for them one
+by one.
 
 `paths` in the answer lists the indexed files and directories that the pattern
 names, with the node id, the path and the summary if there is one. A pattern

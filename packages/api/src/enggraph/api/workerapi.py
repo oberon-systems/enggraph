@@ -21,6 +21,7 @@ import threading
 import time
 import uuid
 from collections.abc import Iterator
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from datetime import datetime
 from typing import Annotated, Any
@@ -66,6 +67,7 @@ from enggraph.core import (
     trees,
 )
 from enggraph.core.config import (
+    BUILTIN_NAME_PREFIX,
     EMBED_CHUNK_CHARS,
     EMBED_LOOP_ENABLED,
     EMBED_MODEL,
@@ -137,6 +139,8 @@ MAX_RANGES = 200
 MAX_GREP_PROJECTS = 200
 # The longest a search over many trees runs before it answers with what it has.
 GREP_SECONDS = 120
+# Trees one search reads at a time: each costs its agent a core.
+GREP_TREES = 4
 # A name is a project, a type or a worker; a word a model's name.
 MAX_NAME = 255
 MAX_WORD = 255
@@ -1373,51 +1377,89 @@ class GrepRequest(BaseModel):
     limit: int = Field(default=50, ge=1, le=MAX_GREP_LINES)
 
 
+def fair_share(found: list[list[dict[str, Any]]], limit: int) -> list[dict[str, Any]]:
+    """Cut the matches of several projects to `limit`, each getting an even part.
+
+    What a project leaves of its part goes to the others, the first ones first.
+    """
+    taken = [0] * len(found)
+    left = limit
+    while left > 0:
+        open_ = [at for at, hits in enumerate(found) if taken[at] < len(hits)]
+        if not open_:
+            break
+        part = max(1, left // len(open_))
+        for at in open_[:left]:
+            more = min(part, len(found[at]) - taken[at])
+            taken[at] += more
+            left -= more
+    return [hit for at, hits in enumerate(found) for hit in hits[: taken[at]]]
+
+
 @api.post("/grep")
 def post_grep(request: GrepRequest) -> dict[str, Any]:
     """Find lines in the indexed trees, as the indexer selects their files.
 
     Plain text by default; `regex` takes the pattern as one, and `loose`
-    matches a name whatever separates its words. Projects are searched in
-    turn until the limit is met, so the order of `projects` is the priority.
+    matches a name whatever separates its words. Matches come in the order of
+    `projects`, which share the limit. No match in a tree nobody read is not
+    "not there", so those are named: `unavailable` has no agent to answer, and
+    `not_reached` is what there was no time left for.
     """
     pattern = (
         textsearch.loose_pattern(request.pattern) if request.loose else request.pattern
     )
     if not pattern:
         raise HTTPException(status_code=422, detail="nothing to search for")
-    found: list[dict[str, Any]] = []
-    # Named in the answer: no match in a tree nobody read is not "not there".
-    unread: list[str] = []
-    deadline = time.monotonic() + GREP_SECONDS
-    for at, project in enumerate(request.projects):
-        # A tree starts only while its agent's whole timeout still fits.
-        if time.monotonic() + agenthub.OP_SECONDS["grep"] > deadline:
-            unread += request.projects[at:]
-            return {"matches": found, "truncated": True, "unread": unread}
-        if not trees.of(project).available():
-            unread.append(project)
-            continue
-        with transaction() as cursor:
-            levels = resolve(cursor, project).levels
-        lines = [line for level in levels for line in level.document.splitlines()]
+    # A built-in project holds records and has no tree.
+    projects = [
+        one for one in request.projects if not one.startswith(BUILTIN_NAME_PREFIX)
+    ]
+    # A tree starts only while its agent's whole timeout still fits.
+    last_start = time.monotonic() + GREP_SECONDS - agenthub.OP_SECONDS["grep"]
+    unavailable: set[str] = set()
+    not_reached: set[str] = set()
+
+    def search(project: str) -> list[dict[str, Any]]:
+        if time.monotonic() > last_start:
+            not_reached.add(project)
+            return []
         try:
-            hits = textsearch.grep(
+            if not trees.of(project).available():
+                unavailable.add(project)
+                return []
+            return textsearch.grep(
                 project,
                 pattern,
-                lines,
+                ignored[project],
                 request.path.strip() or None,
-                request.limit - len(found),
+                request.limit,
                 fixed=not (request.regex or request.loose),
             )
         except trees.TreeUnavailable:
-            unread.append(project)
-            continue
-        found.extend(hits)
-        if len(found) >= request.limit:
-            break
-    truncated = len(found) >= request.limit
-    return {"matches": found, "truncated": truncated, "unread": unread}
+            unavailable.add(project)
+            return []
+
+    with transaction() as cursor:
+        ignored = {
+            project: [
+                line
+                for level in resolve(cursor, project).levels
+                for line in level.document.splitlines()
+            ]
+            for project in projects
+        }
+    with ThreadPoolExecutor(max_workers=GREP_TREES) as readers:
+        found = list(readers.map(search, projects))
+    matches = fair_share(found, request.limit)
+    # A tree stops at the limit, so one that filled it may hold more.
+    cut = len(matches) < sum(map(len, found)) or len(matches) >= request.limit
+    return {
+        "matches": matches,
+        "truncated": cut or bool(not_reached),
+        "unavailable": [one for one in projects if one in unavailable],
+        "not_reached": [one for one in projects if one in not_reached],
+    }
 
 
 @api.post("/jobs", status_code=201)

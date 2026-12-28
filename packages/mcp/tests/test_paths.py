@@ -206,7 +206,12 @@ def grepped(monkeypatch: pytest.MonkeyPatch, **args: Any) -> tuple[str, list[Any
     monkeypatch.setattr(
         handlers,
         "grep_trees",
-        lambda ask: {"matches": [], "truncated": False, "unread": []},
+        lambda ask: {
+            "matches": [],
+            "truncated": False,
+            "unavailable": [],
+            "not_reached": [],
+        },
     )
     answer = handlers.search_text({"pattern": "web", "project": "*", **args}, None)
     return answer["content"][0]["text"], asked
