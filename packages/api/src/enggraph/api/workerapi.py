@@ -1621,6 +1621,9 @@ def post_lease(job_id: RowId, request: LeaseRequest) -> dict[str, Any]:
         for task in claimed:
             node = jobs.task_node(task)
             text, reason = texts.get(int(task["task_id"]), ("", jobs.NO_FILE))
+            if reason == jobs.NODE_GONE:
+                jobs.settle_task(int(task["task_id"]))
+                continue
             if not text:
                 jobs.fail_and_mark(
                     cursor,

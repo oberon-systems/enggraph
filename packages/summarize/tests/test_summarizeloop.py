@@ -53,6 +53,7 @@ def queue(monkeypatch: pytest.MonkeyPatch) -> MagicMock:
     """Stand in for `jobs`, so the loop is tested without a database."""
     fake = MagicMock()
     fake.NO_FILE = "not in the tree, re-index the project"
+    fake.NODE_GONE = "an index run dropped it"
     fake.fail_spent.return_value = 0
     fake.task_node.side_effect = jobs.task_node
     monkeypatch.setattr(summarizeloop, "jobs", fake)
@@ -375,6 +376,23 @@ def test_a_file_with_no_text_fails_with_the_reason_and_is_not_skipped(
     assert args[3].file_path == "pkg/tests/__init__.py"
     assert args[4] == "the file is empty"
     queue.skip_tasks.assert_not_called()
+
+
+def test_a_file_the_index_dropped_leaves_the_queue_and_is_no_failure(
+    queue: MagicMock,
+) -> None:
+    """Thousands of excluded files once read as thousands of errors."""
+    queue.settle_cached.return_value = []
+    queue.claim_batch.return_value = [
+        {"task_id": 7, "file_path": "src/gone.json", "content_hash": ""}
+    ]
+    queue.read_task_content.return_value = {7: ("", queue.NODE_GONE)}
+    ready, settled = SummarizeLoop().take_batch(
+        MagicMock(), {"id": 3, "input_chars": 2000}, "beta", "token", 4
+    )
+    assert (ready, settled) == ([], 1)
+    queue.settle_task.assert_called_once_with(7)
+    queue.fail_and_mark.assert_not_called()
 
 
 def test_a_paused_project_is_not_pushed(monkeypatch: pytest.MonkeyPatch) -> None:

@@ -285,6 +285,10 @@ class SummarizeLoop:
             task_id = int(task["task_id"])
             node = jobs.task_node(task)
             text, reason = texts.get(task_id, ("", jobs.NO_FILE))
+            if reason == jobs.NODE_GONE:
+                jobs.settle_task(task_id)
+                settled += 1
+                continue
             if not text:
                 state = jobs.fail_and_mark(
                     cursor,
