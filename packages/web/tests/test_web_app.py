@@ -80,6 +80,13 @@ def test_the_stylesheet_is_served(client: TestClient) -> None:
     assert client.get("/static/styles.css").status_code == 200
 
 
+def test_a_page_never_runs_with_an_older_script(client: TestClient) -> None:
+    """Hold that a changed script has a new address and is asked about again."""
+    page = client.get("/gamma/delta").text
+    assert f"/static/app.js?v={pages.assets_version()}" in page
+    assert client.get("/static/app.js").headers["cache-control"] == "no-cache"
+
+
 def test_every_font_of_the_stylesheet_is_served(client: TestClient) -> None:
     """Hold that every font of the stylesheet is served as a font."""
     fonts = re.findall(r'url\("(.+?)"\)', client.get("/static/fonts.css").text)

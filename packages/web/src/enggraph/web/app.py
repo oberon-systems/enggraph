@@ -151,6 +151,10 @@ async def shield(request: Request, call_next: Next) -> Response:
     answer = await call_next(request)
     for name, value in SHIELD_HEADERS.items():
         answer.headers[name] = value
+    if request.url.path.startswith("/static/"):
+        # Kept, but asked about every time: an old script beside a new page
+        # broke the page until its cache ran out.
+        answer.headers["Cache-Control"] = "no-cache"
     return answer
 
 

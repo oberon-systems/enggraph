@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import logging
 import re
 from collections.abc import Callable
@@ -159,6 +160,14 @@ def field_kind(schema: dict[str, Any]) -> str:
     return "json" if kind == "object" else "text"
 
 
+def assets_version() -> str:
+    """Name the scripts and styles served now, so a browser drops older ones."""
+    digest = hashlib.sha256()
+    for path in sorted((HERE / "static").glob("*.*s")):
+        digest.update(path.read_bytes())
+    return digest.hexdigest()[:12]
+
+
 templates = Environment(
     loader=FileSystemLoader(HERE / "templates"),
     autoescape=select_autoescape(["html"]),
@@ -172,6 +181,7 @@ templates.globals.update(
     instant=instant,
     field_kind=field_kind,
     principal=PRINCIPAL.get,
+    assets=assets_version(),
 )
 
 router = APIRouter()
