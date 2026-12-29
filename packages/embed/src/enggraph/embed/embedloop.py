@@ -43,6 +43,7 @@ from enggraph.core.identifiers import truncate
 from enggraph.core.storage import (
     NodeGone,
     entity_starts,
+    existing_nodes,
     get_db_connection,
     list_readable_projects,
     replace_file_embeddings,
@@ -310,6 +311,13 @@ class EmbedLoop:
         project = task["project"]
         rel_path = task["file_path"]
         node_id = truncate(rel_path, MAX_NODE_ID_LENGTH)
+        with conn.cursor() as cursor:
+            known = existing_nodes(cursor, project, [node_id])
+        conn.commit()
+        if not known:
+            # Queued before an index run dropped it: nothing would hold a vector.
+            embedjobs.drop_task(project, rel_path)
+            return True
         # A lock file is done as an empty one is: its pins are nodes, and its
         # text would only crowd vector search.
         locked = posixpath.basename(rel_path).lower() in LOCK_FILE_NAMES

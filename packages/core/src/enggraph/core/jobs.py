@@ -32,6 +32,7 @@ from enggraph.core.storage import (
     SKIP_SUMMARIZE,
     VALUE_TYPES,
     clear_skip,
+    existing_nodes,
     mark_skip,
     save_llm_summary,
 )
@@ -40,6 +41,7 @@ from enggraph.core.summary_text import content_key, useful
 # A file the graph names but the tree does not hold: the graph is ahead of
 # the tree, and re-indexing is what settles it.
 NO_FILE = "not in the tree, re-index the project"
+NODE_GONE = "an index run dropped it"
 EMPTY_FILE = nodetext.EMPTY_FILE
 SPENT = "attempts spent"
 STATES = ("pending", "leased", "done", "failed", "skipped")
@@ -1024,12 +1026,14 @@ def read_task_content(
     cursor: Cursor, project: str, tasks: list[dict[str, Any]], input_chars: int
 ) -> dict[int, tuple[str, str]]:
     """Read the text of the claimed tasks: (text, why there is none)."""
-    note_hashes(cursor, project, [task_node(task) for task in tasks])
+    nodes = {int(task["task_id"]): task_node(task) for task in tasks}
+    known = existing_nodes(cursor, project, [one.node_id for one in nodes.values()])
+    note_hashes(cursor, project, list(nodes.values()))
     return {
-        int(task["task_id"]): nodetext.read(
-            cursor, project, task_node(task), input_chars
-        )
-        for task in tasks
+        task_id: nodetext.read(cursor, project, node, input_chars)
+        if node.node_id in known
+        else ("", NODE_GONE)
+        for task_id, node in nodes.items()
     }
 
 

@@ -864,6 +864,11 @@ def upsert_file_node(
     )
 
 
+# One statement over every id of a large prune took more memory than the
+# database is given.
+DROP_BATCH = 5000
+
+
 def drop_dependents(cursor: Cursor, project: str) -> int:
     """Delete what hangs on the nodes the last DELETE returned; count the nodes.
 
@@ -871,29 +876,39 @@ def drop_dependents(cursor: Cursor, project: str) -> int:
     nodes are gone, so a chunk written under a node's lock is seen.
     """
     ids = [str(row[0]) for row in cursor.fetchall()]
-    if ids:
+    for start in range(0, len(ids), DROP_BATCH):
+        some = ids[start : start + DROP_BATCH]
         cursor.execute(
             "DELETE FROM edges WHERE project = %s "
             "AND (source_id = ANY(%s) OR target_id = ANY(%s));",
-            (project, ids, ids),
+            (project, some, some),
         )
         cursor.execute(
             "DELETE FROM chunks WHERE project = %s AND node_id = ANY(%s);",
-            (project, ids),
+            (project, some),
         )
         cursor.execute(
             "DELETE FROM summary_words WHERE project = %s AND node_id = ANY(%s);",
-            (project, ids),
+            (project, some),
         )
         cursor.execute(
             "DELETE FROM route_paths WHERE project = %s AND node_id = ANY(%s);",
-            (project, ids),
+            (project, some),
         )
         cursor.execute(
             "DELETE FROM node_git_links WHERE project = %s AND node_id = ANY(%s);",
-            (project, ids),
+            (project, some),
         )
     return len(ids)
+
+
+def existing_nodes(cursor: Cursor, project: str, node_ids: list[str]) -> set[str]:
+    """Return which of the ids named are still nodes of the project."""
+    cursor.execute(
+        "SELECT id FROM nodes WHERE project = %s AND id = ANY(%s);",
+        (project, node_ids),
+    )
+    return {str(row[0]) for row in cursor.fetchall()}
 
 
 def clear_file_artifacts(cursor: Cursor, project: str, rel_path: str) -> None:

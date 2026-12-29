@@ -299,6 +299,7 @@ def test_a_lock_file_is_finished_unread_and_without_chunks(
     read = MagicMock()
     monkeypatch.setattr(embedloop.trees, "of", read)
     monkeypatch.setattr(embedloop, "entity_starts", lambda *args: [])
+    monkeypatch.setattr(embedloop, "existing_nodes", lambda *args: {"known"})
     finished: list[tuple[str, bool]] = []
     monkeypatch.setattr(
         embedloop.embedjobs,
@@ -319,3 +320,21 @@ def test_a_lock_file_is_finished_unread_and_without_chunks(
     embedder.assert_not_called()
     assert stored == [[]]
     assert finished == [("crates/Cargo.lock", True)]
+
+
+def test_a_file_the_index_dropped_leaves_the_queue_unembedded(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Thousands of excluded files must not be sent to the model first."""
+    monkeypatch.setattr(embedloop, "existing_nodes", lambda *args: set())
+    dropped: list[tuple[str, str]] = []
+    monkeypatch.setattr(
+        embedloop.embedjobs, "drop_task", lambda *args: dropped.append(args)
+    )
+    read, embedder = MagicMock(), MagicMock()
+    monkeypatch.setattr(embedloop.trees, "of", read)
+    task = {"project": "alpha", "file_path": "src/gone.json"}
+    assert EmbedLoop().embed_file(MagicMock(), embedder, task, TARGET)
+    read.assert_not_called()
+    embedder.embed.assert_not_called()
+    assert dropped == [("alpha", "src/gone.json")]

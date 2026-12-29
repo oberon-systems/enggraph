@@ -666,6 +666,26 @@ def test_summary_words_follow_a_summary_and_leave_with_the_node(
     assert summary_words(cursor, alpha) == ["src/a.py"]
 
 
+def test_a_large_drop_goes_in_batches_and_misses_nothing(
+    cursor: Cursor, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """One statement over every id took more memory than the database has."""
+    monkeypatch.setattr(storage, "DROP_BATCH", 2)
+    alpha = f"alpha-{uuid.uuid4().hex[:8]}"
+    storage.ensure_project(cursor, alpha, f"/srv/{alpha}")
+    paths = [f"src/{name}.py" for name in "abcde"]
+    for path in paths:
+        storage.upsert_file_node(cursor, alpha, path, f"Reads {path}")
+    storage.refresh_summary_words(cursor, alpha)
+    cursor.execute(
+        "DELETE FROM nodes WHERE project = %s AND id <> 'src/c.py' RETURNING id;",
+        (alpha,),
+    )
+    assert storage.drop_dependents(cursor, alpha) == 4
+    assert summary_words(cursor, alpha) == ["src/c.py"]
+    assert storage.existing_nodes(cursor, alpha, paths) == {"src/c.py"}
+
+
 def test_a_project_is_filled_a_batch_at_a_time(cursor: Cursor) -> None:
     """Recorded as filled by the batch that finds nothing more to write."""
     alpha = f"alpha-{uuid.uuid4().hex[:8]}"
