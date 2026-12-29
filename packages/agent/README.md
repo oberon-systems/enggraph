@@ -59,7 +59,8 @@ through a link out, so a directory swapped for a link is not followed.
 
 The watch holds one inotify watch per directory. A directory it cannot read is
 skipped and logged, and the rest of the tree stays watched. It asks for a full
-pass with `resync` after each connect and after an overflow.
+pass with `resync` when it starts and after an overflow. It outlives the socket:
+what changed while the stack was away is reported by name on the next one.
 
 ### Commits
 

@@ -8,7 +8,7 @@ use tokio::sync::mpsc;
 use tokio::time::timeout;
 use tokio_tungstenite::tungstenite::Message;
 
-use super::Watch;
+use super::{Owed, Watch};
 use crate::libs::exports::Export;
 use crate::libs::git::tests as git;
 
@@ -210,4 +210,21 @@ async fn a_repository_above_the_export_is_watched_for_its_head() {
     git::git(&repo, &["checkout", "-q", "-b", "beta"]);
 
     head_until(&mut incoming).await;
+}
+
+#[test]
+fn what_finds_no_room_is_kept_and_merged() {
+    let (out, mut incoming) = mpsc::channel(1);
+    let mut owed = Owed::default();
+    owed.note("alpha", "one.py".into());
+    assert!(owed.flush(&out));
+    owed.note("alpha", "two.py".into());
+    assert!(owed.flush(&out));
+    owed.note("alpha", "three.py".into());
+    incoming.try_recv().unwrap();
+    assert!(owed.flush(&out));
+
+    let frame: Value =
+        serde_json::from_str(incoming.try_recv().unwrap().to_text().unwrap()).unwrap();
+    assert_eq!(frame["paths"], json!(["three.py", "two.py"]));
 }

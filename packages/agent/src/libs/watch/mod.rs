@@ -66,24 +66,31 @@ impl Owed {
         }
     }
 
+    // What finds no room waits here, merged, however long nobody takes it.
     fn flush(&mut self, out: &mpsc::Sender<Message>) -> bool {
-        let mut open = true;
-        for export in self.resync.drain() {
+        for export in std::mem::take(&mut self.resync) {
             self.paths.remove(&export);
-            open = open && out.blocking_send(Message::text(resync(&export))).is_ok();
+            if !offer(out, resync(&export)) {
+                self.resync.insert(export);
+            }
         }
         for export in std::mem::take(&mut self.heads) {
-            open = open && out.blocking_send(Message::text(moved(&export))).is_ok();
+            if !offer(out, moved(&export)) {
+                self.heads.insert(export);
+            }
         }
-        for (export, paths) in self.paths.drain() {
-            let paths: Vec<String> = paths.into_iter().collect();
-            open = open
-                && out
-                    .blocking_send(Message::text(changed(&export, &paths)))
-                    .is_ok();
+        for (export, paths) in std::mem::take(&mut self.paths) {
+            let listed: Vec<String> = paths.iter().cloned().collect();
+            if !offer(out, changed(&export, &listed)) {
+                self.paths.insert(export, paths);
+            }
         }
-        open
+        !out.is_closed()
     }
+}
+
+fn offer(out: &mpsc::Sender<Message>, frame: String) -> bool {
+    out.try_send(Message::text(frame)).is_ok()
 }
 
 fn skipped(path: &str, skip: &HashSet<String>) -> bool {

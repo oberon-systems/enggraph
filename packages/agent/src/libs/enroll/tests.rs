@@ -17,7 +17,9 @@ use tokio_tungstenite::tungstenite::Message;
 use tokio_tungstenite::{accept_hdr_async, WebSocketStream};
 use url::Url;
 
-use super::{supervise, Agent, Step, ANNOUNCE_EVERY, ANNOUNCE_UNSETTLED, CLAIM_POLL};
+use super::{
+    supervise, Agent, Changes, Step, ANNOUNCE_EVERY, ANNOUNCE_UNSETTLED, CLAIM_POLL, RESEND,
+};
 use crate::libs::api::{unix_now, Api, Claim, Signed};
 use crate::libs::config::Config;
 use crate::libs::error::AgentError;
@@ -615,4 +617,58 @@ async fn a_refresh_keeps_the_watch_so_the_new_socket_owes_no_resync() {
 
     assert_eq!(heard["type"], "changed");
     assert_eq!(heard["paths"], json!(["app.py"]));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_change_made_while_the_stack_was_away_is_reported_by_its_path() {
+    let dir = tempfile::tempdir().unwrap();
+    let tree = dir.path().join("epsilon");
+    fs::create_dir(&tree).unwrap();
+    let (listener, stack) = listening().await;
+    let export = format!(
+        "[[project]]\nname = \"epsilon\"\npath = {:?}\n",
+        tree.display().to_string()
+    );
+    let path = write_config(&dir, &stack, &export);
+    StateStore::new(&state_dir(dir.path()))
+        .save(&enrolled(3600))
+        .unwrap();
+    let mut agent = Agent::new(&config(&dir, &stack), FakeApi::default()).unwrap();
+
+    let serving = async {
+        let (mut first, _) = accepted(&listener).await;
+        frame(&mut first).await;
+        drop(first);
+        fs::write(tree.join("app.py"), "one\n").unwrap();
+        let (mut second, _) = accepted(&listener).await;
+        loop {
+            let heard = frame(&mut second).await;
+            if heard["type"] == "changed" {
+                return heard;
+            }
+        }
+    };
+    let heard = tokio::select! {
+        served = timeout(WAIT, serving) => served.unwrap(),
+        () = supervise(&mut agent, &path) => unreachable!(),
+    };
+
+    assert_eq!(heard["paths"], json!(["app.py"]));
+}
+
+#[tokio::test]
+async fn only_what_was_just_sent_is_said_again_on_the_next_socket() {
+    let mut changes = Changes::start(&[], &[]);
+    let long_ago = tokio::time::Instant::now()
+        .checked_sub(RESEND + Duration::from_secs(1))
+        .unwrap();
+    changes.sent.push_back((long_ago, Message::text("resync")));
+    changes
+        .sent
+        .push_back((tokio::time::Instant::now(), Message::text("changed")));
+
+    changes.unsettle();
+
+    assert_eq!(changes.again, [Message::text("changed")]);
+    assert!(changes.sent.is_empty());
 }

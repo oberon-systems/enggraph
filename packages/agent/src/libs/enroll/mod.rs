@@ -1,3 +1,4 @@
+use std::collections::VecDeque;
 use std::path::Path;
 use std::time::Duration;
 
@@ -26,6 +27,8 @@ const ANNOUNCE_UNSETTLED: Duration = Duration::from_secs(15);
 const LASTED: Duration = Duration::from_secs(60);
 // Past this, a blocked socket holds file operations back rather than filling memory.
 const OUTGOING_FRAMES: usize = 64;
+// A change sent this shortly before the socket went may never have been read.
+const RESEND: Duration = Duration::from_secs(2 * 60);
 
 #[derive(Clone)]
 pub struct Signer {
@@ -44,10 +47,12 @@ enum Held {
     Lasted(Duration),
 }
 
-/// The watch and what it heard, kept across a planned reconnect so it owes no resync.
+/// The watch and what it heard, kept across a reconnect so it owes no resync.
 struct Changes {
     _watch: Watch,
     heard: mpsc::Receiver<Message>,
+    sent: VecDeque<(Instant, Message)>,
+    again: VecDeque<Message>,
     exports: Vec<Export>,
     skip: Vec<String>,
 }
@@ -58,6 +63,8 @@ impl Changes {
         Self {
             _watch: Watch::start(exports, skip, out),
             heard,
+            sent: VecDeque::new(),
+            again: VecDeque::new(),
             exports: exports.to_vec(),
             skip: skip.to_vec(),
         }
@@ -65,6 +72,33 @@ impl Changes {
 
     fn watches(&self, exports: &[Export], skip: &[String]) -> bool {
         self.exports == exports && self.skip == skip
+    }
+
+    async fn next(&mut self) -> Option<Message> {
+        match self.again.pop_front() {
+            Some(message) => Some(message),
+            None => self.heard.recv().await,
+        }
+    }
+
+    // Noted before it is sent: a send that fails has it said again too.
+    fn note(&mut self, message: Message) {
+        while self
+            .sent
+            .front()
+            .is_some_and(|(at, _)| at.elapsed() > RESEND)
+        {
+            self.sent.pop_front();
+        }
+        self.sent.push_back((Instant::now(), message));
+    }
+
+    fn unsettle(&mut self) {
+        let unread = std::mem::take(&mut self.sent)
+            .into_iter()
+            .filter(|(at, _)| at.elapsed() <= RESEND)
+            .map(|(_, message)| message);
+        self.again = unread.chain(std::mem::take(&mut self.again)).collect();
     }
 }
 
@@ -335,18 +369,17 @@ pub async fn supervise<A: Api>(agent: &mut Agent<A>, config_path: &Path) {
     }
 }
 
-// Only a refresh puts the watch back: after any other end the gap is unknown.
+// The watch outlives the socket: what it hears meanwhile is said once there is another.
 async fn hold<A: Api>(
     agent: &mut Agent<A>,
     config_path: &Path,
     kept: &mut Option<Changes>,
 ) -> Held {
-    let kept_watch = kept.take();
     let Some(signer) = agent.signer() else {
         return Held::Replaced;
     };
     let opened = Connection::open(&agent.stack_url, &signer, &agent.exports).await;
-    let mut connection = match opened {
+    let connection = match opened {
         Ok(connection) => connection,
         Err(err) => {
             tracing::warn!(error = %err, "could not connect to the stack");
@@ -354,13 +387,28 @@ async fn hold<A: Api>(
         }
     };
     tracing::info!("connected to the stack");
+    let skip = connection.limits().skip_dirs.clone();
+    let mut changes = match kept.take() {
+        Some(changes) if changes.watches(&agent.exports, &skip) => changes,
+        _ => Changes::start(&agent.exports, &skip),
+    };
+    let held = converse(agent, config_path, connection, &mut changes).await;
+    if matches!(held, Held::Lasted(_)) {
+        changes.unsettle();
+    }
+    *kept = Some(changes);
+    held
+}
+
+async fn converse<A: Api>(
+    agent: &mut Agent<A>,
+    config_path: &Path,
+    mut connection: Connection,
+    changes: &mut Changes,
+) -> Held {
     let limits = connection.limits();
     let (out, mut outgoing) = mpsc::channel(OUTGOING_FRAMES);
     let server = Server::new(&agent.exports, limits.clone(), out);
-    let mut changes = match kept_watch {
-        Some(changes) if changes.watches(&agent.exports, &limits.skip_dirs) => changes,
-        _ => Changes::start(&agent.exports, &limits.skip_dirs),
-    };
     let since = Instant::now();
     let mut announced_at = Instant::now();
     let mut refresh_at = agent.refresh_at();
@@ -388,7 +436,8 @@ async fn hold<A: Api>(
                     return Held::Lasted(since.elapsed());
                 }
             }
-            Some(message) = changes.heard.recv() => {
+            Some(message) = changes.next() => {
+                changes.note(message.clone());
                 if let Err(err) = connection.send(message).await {
                     tracing::warn!(error = %err, "lost the socket");
                     return Held::Lasted(since.elapsed());
@@ -398,7 +447,7 @@ async fn hold<A: Api>(
                 let changed = agent.reload(config_path);
                 if changed {
                     server.set_exports(&agent.exports);
-                    changes = Changes::start(&agent.exports, &limits.skip_dirs);
+                    *changes = Changes::start(&agent.exports, &limits.skip_dirs);
                 }
                 if changed || !agent.announced || announced_at.elapsed() >= agent.announce_every() {
                     match agent.announce().await {
@@ -416,11 +465,8 @@ async fn hold<A: Api>(
             }
             () = sleep_until(refresh_at) => match agent.refresh().await {
                 // This socket hangs on the old generation, so it goes before the new one signs.
-                Ok(refreshed) => {
+                Ok(_) => {
                     connection.close().await;
-                    if refreshed {
-                        *kept = Some(changes);
-                    }
                     return Held::Replaced;
                 }
                 Err(err) => {
