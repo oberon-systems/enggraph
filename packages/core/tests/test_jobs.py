@@ -24,13 +24,11 @@ class Graph:
         files: list[str],
         entities: list[tuple[str, str]] | None = None,
         cached: list[tuple[str, str]] | None = None,
-        unstamped: list[tuple[str, str]] | None = None,
     ) -> None:
-        """Take the file paths, (entity id, path) pairs, cache rows and old files."""
+        """Take the file paths, (entity id, path) pairs and cache rows."""
         self.files = files
         self.entities = entities or []
         self.cached = cached or []
-        self.unstamped = unstamped or []
         self.sent: list[str] = []
         self.params: list[tuple[Any, ...]] = []
 
@@ -44,9 +42,6 @@ class Graph:
         sql = self.sent[-1]
         if "FROM cached_summaries" in sql:
             return self.cached
-        if "NOT n.metadata ? 'summary_file_hash'" in sql:
-            limit = self.params[-1][-1]
-            return [(*row, "file") for row in self.unstamped][:limit]
         if "n.type = 'file'" in sql:
             return self.page([(path, path) for path in self.files])
         if "n.type NOT IN ('file', 'directory')" in sql:
@@ -111,7 +106,7 @@ def test_the_owed_statements_honour_the_skip_bit(marks: list[Any]) -> None:
     cursor = graph()
     jobs.owed_nodes(cursor, "beta", False)
     owed = [sql for sql in cursor.sent if "FROM nodes AS n" in sql]
-    assert len(owed) == 3
+    assert len(owed) == 2
     assert all("'skip'" in sql for sql in owed)
     assert all(SKIP_SUMMARIZE in params for params in cursor.params[:1])
 
@@ -352,17 +347,3 @@ def test_a_fill_reads_a_window_and_never_what_it_took_before(
     before = len(cursor.sent)
     assert jobs.top_up(cast(Cursor, cursor), job_id) == 0
     assert len(cursor.sent) == before
-
-
-def test_old_summaries_are_read_again_a_portion_after_the_rest(
-    clock: list[float], marks: list[Any], monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """Every one costs a read, so a job takes a few once nothing else is owed."""
-    monkeypatch.setattr(jobs, "UNSTAMPED_PER_JOB", 2)
-    old = [(f"old{number}.py", f"old{number}.py") for number in range(5)]
-    job_id = open_job("a.py", unstamped=old)
-    claimed = jobs.claim_batch(job_id, 9, "t", "w", 60, 3)
-    assert [task["file_path"] for task in claimed] == ["a.py", "old0.py", "old1.py"]
-    monkeypatch.setattr(jobs, "SUMMARY_JOB_WINDOW", 1)
-    owed = jobs.owed_nodes(graph("a.py", unstamped=old), "beta", False)
-    assert [node_id for node_id, *_ in owed] == ["a.py"]

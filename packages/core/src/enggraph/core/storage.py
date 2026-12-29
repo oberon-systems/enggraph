@@ -1373,7 +1373,24 @@ def put_cached_summary(
 def upsert_file_hash(
     cursor: Cursor, project: str, rel_path: str, file_hash: str, revision: str
 ) -> None:
-    """Store the content hash of a file and the revision of the parser that read it."""
+    """Store the content hash of a file and the revision of the parser that read it.
+
+    A model summary older than the hash kept beside it is of the text before
+    this one, so it takes the hash being replaced and is owed again.
+    """
+    cursor.execute(
+        """
+        UPDATE nodes AS n
+           SET metadata = n.metadata
+                          || JSONB_BUILD_OBJECT('summary_file_hash', i.hash)
+          FROM indexed_files AS i
+         WHERE i.project = %s AND i.file_path = %s AND i.hash <> %s
+           AND n.project = i.project AND n.file_path = i.file_path
+           AND n.metadata ->> 'summary_source' = 'llm'
+           AND NOT n.metadata ? 'summary_file_hash';
+        """,
+        (project, rel_path, file_hash),
+    )
     cursor.execute(
         """
         INSERT INTO indexed_files (project, file_path, hash, updated_at)

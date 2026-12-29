@@ -256,7 +256,6 @@ def test_a_model_summary_is_owed_again_once_its_file_changed(
     assert owed() == ["a.sh", "b.sh", "a.sh::run"]
     describe()
     assert owed() == []
-    assert jobs.unstamped(cursor, project, 10) == []
     storage.upsert_file_hash(cursor, project, "a.sh", "2" * 32, "r")
     storage.upsert_file_hash(cursor, project, "own.sh", "2" * 32, "r")
     assert owed() == ["a.sh", "a.sh::run"]
@@ -279,15 +278,19 @@ def test_a_summary_of_a_text_read_before_the_last_index_is_owed(
     assert jobs.owed_files(cursor, project, False, ("", ""), 10) == [("a.sh", "a.sh")]
 
 
-def test_a_model_summary_without_a_hash_is_found(cursor: Cursor) -> None:
-    """Written before the hash was kept, so nobody knows what it describes."""
+def test_a_summary_older_than_the_hash_is_owed_once_its_file_changes(
+    cursor: Cursor,
+) -> None:
+    """An unchanged file is left alone, however old its summary is."""
     project = f"alpha-{uuid.uuid4().hex[:8]}"
     storage.ensure_project(cursor, project, f"/srv/{project}")
     storage.upsert_file_node(cursor, project, "a.sh", "a")
     storage.upsert_file_hash(cursor, project, "a.sh", "1" * 32, "r")
     assert storage.save_llm_summary(cursor, project, "a.sh", "Builds an image.")
+    storage.upsert_file_hash(cursor, project, "a.sh", "1" * 32, "r")
     assert jobs.owed_files(cursor, project, False, ("", ""), 10) == []
-    assert jobs.unstamped(cursor, project, 10) == [("a.sh", "a.sh", "file")]
+    storage.upsert_file_hash(cursor, project, "a.sh", "2" * 32, "r")
+    assert jobs.owed_files(cursor, project, False, ("", ""), 10) == [("a.sh", "a.sh")]
 
 
 def test_an_entity_its_parser_spanned_is_owed_a_summary(cursor: Cursor) -> None:

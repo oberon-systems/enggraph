@@ -50,8 +50,6 @@ TASK_CODE = ("s", "a", "r", "h", "t", "w", "o", "x", "n", "k", "f", "u")
 SEPARATOR = "\x1f"
 # A filtered listing looks no further back than this many jobs.
 MAX_LISTED_JOBS = 2000
-# Model summaries that name no file hash, looked at again by one job.
-UNSTAMPED_PER_JOB = 500
 # How long the hashes a batch was read at wait for its answers.
 READ_HASH_SECONDS = 86_400
 
@@ -591,29 +589,6 @@ def owed_entities(
     return [(str(node_id), str(path)) for node_id, path in cursor.fetchall()]
 
 
-def unstamped(cursor: Cursor, project: str, limit: int) -> list[tuple[str, str, str]]:
-    """Return (node_id, file_path, type) of model summaries of an unknown file text.
-
-    Written before the hash was kept, they are read again a portion at a time.
-    """
-    cursor.execute(
-        """
-        SELECT n.id, n.file_path, n.type
-          FROM nodes AS n
-          JOIN indexed_files AS i
-            ON i.project = n.project AND i.file_path = n.file_path
-         WHERE n.project = %s AND n.type <> 'directory' AND n.type <> ALL(%s)
-           AND (n.type = 'file' OR n.id ~ '@L[0-9]+$' OR n.metadata ? 'line')
-           AND n.metadata ->> 'summary_source' = 'llm'
-           AND NOT n.metadata ? 'summary_file_hash'
-           AND (COALESCE((n.metadata ->> 'skip')::int, 0) & %s) = 0
-         LIMIT %s;
-        """,
-        (project, VALUE_TYPES, SKIP_SUMMARIZE, limit),
-    )
-    return [(str(one), str(path), str(kind)) for one, path, kind in cursor.fetchall()]
-
-
 Owed = list[tuple[str, str, str, int]]
 
 
@@ -675,18 +650,7 @@ def next_owed(
         for node_id, path in entities
         if node_id not in seen
     )
-    done = len(entities) < left
-    if done and not refresh:
-        room = min(left - len(entities), UNSTAMPED_PER_JOB)
-        held = {node_id for node_id, *_ in owed}
-        owed.extend(
-            (node_id, FILE, path, nodetext.FILE_RANK)
-            if kind == FILE
-            else (node_id, nodetext.ENTITY, path, nodetext.ENTITY_RANK)
-            for node_id, path, kind in unstamped(cursor, project, room)
-            if node_id not in held
-        )
-    return owed, window, done
+    return owed, window, len(entities) < left
 
 
 def owed_nodes(
