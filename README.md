@@ -326,9 +326,10 @@ codebase.
 A re-index is authoritative: it reports how many files it selected and how many
 of them a node was written for, and names the ones it had to leave out. Both
 producers skip a file whose content has not changed since the last run, so a
-re-index is cheap. What a file is compared against is its content and the
-revision of the parsers reading it, so upgrading this project re-parses the
-trees its parsers now read differently, without being asked to.
+re-index is cheap. A file is compared by its content alone, so upgrading this
+project re-indexes nothing by itself. A file an older parser read is queued the
+first time an MCP answer is built from it, and that answer says so under
+`old_parser`; it is read again within seconds, without the rest of its project.
 The dashboard's **Fresh** button distrusts both caches and re-parses everything,
 for when a graph looks incomplete rather than merely old.
 It is `POST /index` with `fresh`, which is also what the API takes from any

@@ -824,3 +824,84 @@ def test_a_commit_is_kept_per_node_and_shown_while_it_holds(
     storage.clear_file_artifacts(cursor, project, "a.py")
     cursor.execute("SELECT node_id FROM node_git_links WHERE project = %s;", (project,))
     assert cursor.fetchall() == [("a.py",)]
+
+
+class Kept:
+    """A connection whose commits stay inside the test's transaction."""
+
+    def __init__(self, connection: Connection) -> None:
+        """Take the connection the fixture rolls back."""
+        self.connection = connection
+
+    def cursor(self) -> Cursor:
+        """Open a cursor on the same transaction."""
+        return self.connection.cursor()
+
+    def commit(self) -> None:
+        """Leave the transaction open."""
+
+    def rollback(self) -> None:
+        """Fail: nothing here is expected to be undone as a whole."""
+        raise AssertionError("the re-read failed")
+
+    def close(self) -> None:
+        """Leave the connection to the fixture."""
+
+
+def test_an_old_file_is_read_again_without_the_rest_of_its_project(
+    cursor: Cursor, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Its entities, edges and revision are today's; its neighbours keep theirs."""
+    from enggraph.core import trees
+    from enggraph.indexer import codegraph, indexer
+
+    project = f"alpha-{uuid.uuid4().hex[:8]}"
+    texts = {
+        "a.py": "def run():\n    return 1\n",
+        "b.py": "from a import run\n\n\ndef main():\n    return run()\n",
+        "deploy.yaml": "kind: Service\nmetadata:\n  name: alpha\n",
+        "changed.py": "def new():\n    return 2\n",
+    }
+    read: list[str] = []
+
+    class Held:
+        def available(self) -> bool:
+            return True
+
+        def is_file(self, rel_path: str) -> bool:
+            return rel_path in texts
+
+        def read(self, rel_path: str) -> tuple[str | None, str]:
+            read.append(rel_path)
+            return texts.get(rel_path), ""
+
+    monkeypatch.setattr(trees, "of", lambda name: Held())
+    monkeypatch.setattr(indexer, "get_db_connection", lambda: Kept(cursor.connection))
+    storage.ensure_project(cursor, project, f"/srv/{project}")
+    for rel_path, text in texts.items():
+        storage.upsert_file_node(cursor, project, rel_path, "old")
+        digest = "0" * 32 if rel_path == "changed.py" else indexer.compute_hash(text)
+        storage.upsert_file_hash(cursor, project, rel_path, digest, "old")
+
+    done = indexer.reread_files(project, ["b.py", "a.py", "deploy.yaml", "changed.py"])
+    assert sorted(done) == ["a.py", "b.py", "deploy.yaml"]
+    assert storage.parsed_revisions(cursor, project, list(texts)) == {
+        "a.py": codegraph.file_revision("a.py"),
+        "b.py": codegraph.file_revision("b.py"),
+        "changed.py": "old",
+        "deploy.yaml": codegraph.file_revision("deploy.yaml"),
+    }
+    cursor.execute(
+        "SELECT source_id, target_id FROM edges "
+        "WHERE project = %s AND relation_type = 'calls';",
+        (project,),
+    )
+    [(caller, called)] = cursor.fetchall()
+    assert caller.startswith("b.py::main")
+    assert called.startswith("a.py::run")
+
+    read.clear()
+    assert indexer.reread_files(project, ["deploy.yaml", "gone.yaml"]) == [
+        "deploy.yaml"
+    ]
+    assert set(read) == {"deploy.yaml"}

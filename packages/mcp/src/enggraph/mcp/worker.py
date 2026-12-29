@@ -24,6 +24,8 @@ RANGES_TIMEOUT = 10
 # Above the worker API's GREP_SECONDS, which it answers within with what it has.
 GREP_TIMEOUT = 150
 DROP_TIMEOUT = 600
+# An answer waits this long at most to learn what an older parser read.
+PARSED_TIMEOUT = 3
 MAX_RANGES = 200
 URI_SAFE = "-_.!~*'()"
 
@@ -103,6 +105,14 @@ def grep_trees(ask: dict[str, Any]) -> dict[str, Any]:
             "search over their text cannot run"
         )
     return post("/grep", ask, GREP_TIMEOUT)
+
+
+def outdated_files(files: dict[str, list[str]]) -> dict[str, dict[str, Any]]:
+    """Return the files an older parser read, by project, once they are queued."""
+    outdated: dict[str, dict[str, Any]] = post(
+        "/content/parsed", {"files": files}, PARSED_TIMEOUT
+    )["outdated"]
+    return outdated
 
 
 def drop_project(project: str) -> None:

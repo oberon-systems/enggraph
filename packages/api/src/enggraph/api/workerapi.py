@@ -51,6 +51,7 @@ from enggraph.api import (
     agenthub,
     indexjobs,
     listcache,
+    rereads,
     schedule,
     serverloop,
     stats,
@@ -1401,6 +1402,24 @@ def post_content_ranges(request: RangesRequest) -> dict[str, Any]:
     return {"ranges": textsearch.read_ranges(wanted)}
 
 
+class ParsedRequest(BaseModel):
+    """The files an answer was built from, by project."""
+
+    files: dict[
+        Annotated[str, Field(max_length=MAX_NAME)],
+        Annotated[
+            list[Annotated[str, Field(max_length=MAX_PATH)]],
+            Field(max_length=MAX_RANGES),
+        ],
+    ] = Field(max_length=MAX_GREP_PROJECTS)
+
+
+@api.post("/content/parsed")
+def post_content_parsed(request: ParsedRequest) -> dict[str, Any]:
+    """Name the files an older parser read, and queue them to be read again."""
+    return {"outdated": rereads.check(request.files)}
+
+
 class GrepRequest(BaseModel):
     """A literal or regex search over the trees of some projects."""
 
@@ -1881,6 +1900,7 @@ def create_app() -> FastAPI:
 
         Scheduler().start()
         GitLoop().start()
+        rereads.RereadLoop().start()
     return app
 
 

@@ -173,7 +173,7 @@ def test_a_heading_is_described_by_its_section(
 
 
 def test_the_link_revision_covers_every_resolver() -> None:
-    """A fix to any resolver moves it, so the next run links everything again."""
+    """A fix to any resolver marks the code files it linked as read the old way."""
     out: list[str] = []
     registry._fold(codegraph.__name__, "link_files", set(), out)
     folded = {one.split("\0", 1)[0] for one in out}
@@ -223,27 +223,26 @@ def link_run(
     return (linked[0] if linked else None), written
 
 
-@pytest.mark.parametrize("stored", ["0123456789abcdef", None])
-def test_a_moved_link_revision_links_every_file_again(
-    monkeypatch: pytest.MonkeyPatch, stored: str | None
+def test_a_project_never_linked_links_every_file(
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """No file changed, yet the code linking them did, or it was never recorded."""
-    linked, written = link_run(monkeypatch, stored)
+    """The first link failed, or none ran."""
+    linked, written = link_run(monkeypatch, None)
     assert linked == {"a.py", "b.py"}
     assert written == [codegraph.link_revision()]
 
 
-def test_the_same_link_revision_links_nothing_unchanged(
-    monkeypatch: pytest.MonkeyPatch,
+@pytest.mark.parametrize("stored", ["0123456789abcdef", codegraph.link_revision()])
+def test_newer_linking_code_links_nothing_by_itself(
+    monkeypatch: pytest.MonkeyPatch, stored: str
 ) -> None:
-    """An incremental run stays incremental while the linking code holds."""
-    linked, _ = link_run(monkeypatch, codegraph.link_revision())
-    assert linked == set()
+    """A release that fixed a resolver relinked every file of every project."""
+    assert link_run(monkeypatch, stored) == (set(), [])
 
 
 def test_a_failed_link_keeps_the_old_revision(monkeypatch: pytest.MonkeyPatch) -> None:
     """The next run tries again rather than taking the stale edges for current."""
-    _, written = link_run(monkeypatch, "0123456789abcdef", fails=True)
+    _, written = link_run(monkeypatch, None, fails=True)
     assert written == []
 
 
@@ -270,13 +269,11 @@ def test_a_file_never_stored_is_read(stored: dict[str, Any]) -> None:
     )
 
 
-def test_a_file_is_current_only_under_the_same_revision(
-    stored: dict[str, Any],
-) -> None:
-    """Its own parser changing reads it again; nothing else does."""
+def test_a_file_is_current_while_its_text_is(stored: dict[str, Any]) -> None:
+    """A newer parser reads nothing by itself: a release re-indexed every tree."""
     stored["row"] = (compute_hash(COMPOSE), "r1")
     assert stored_current(None, "alpha", PATH, COMPOSE, "r1")[0] is True
-    assert stored_current(None, "alpha", PATH, COMPOSE, "r2")[0] is False
+    assert stored_current(None, "alpha", PATH, COMPOSE, "r2")[0] is True
     assert stored_current(None, "alpha", PATH, COMPOSE + "x", "r1")[0] is False
 
 
@@ -381,24 +378,34 @@ def links_run(
     return recorded, written
 
 
-@pytest.mark.parametrize("stored", ["0123456789abcdef", None])
-def test_an_unchanged_tree_records_its_links_when_their_code_moved(
-    monkeypatch: pytest.MonkeyPatch, stored: str | None
+def test_an_unchanged_tree_never_recorded_records_its_links(
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """A fix to a reader reaches a tree nothing moved in."""
-    recorded, written = links_run(monkeypatch, stored, moved=False)
+    """The first record failed, or none ran."""
+    recorded, written = links_run(monkeypatch, None, moved=False)
     assert recorded
     assert written == [indexer.project_links_revision()]
 
 
-def test_an_unchanged_tree_keeps_its_links_while_their_code_holds(
-    monkeypatch: pytest.MonkeyPatch,
+@pytest.mark.parametrize("stored", ["0123456789abcdef", "current"])
+def test_an_unchanged_tree_keeps_its_links_whatever_code_wrote_them(
+    monkeypatch: pytest.MonkeyPatch, stored: str
 ) -> None:
-    """The run where nothing moved stays cheap."""
-    recorded, written = links_run(
-        monkeypatch, indexer.project_links_revision(), moved=False
-    )
-    assert (recorded, written) == (False, [])
+    """The run where nothing moved stays cheap, after a release too."""
+    assert links_run(monkeypatch, stored, moved=False) == (False, [])
+
+
+def test_a_file_is_outdated_by_its_parser_or_by_what_links_it() -> None:
+    """What was stored before linking counted goes by its project's revision."""
+    now = codegraph.link_revision()
+    code, plain = "src/a.py", "compose.yaml"
+    assert not codegraph.outdated(code, codegraph.file_revision(code), "older")
+    assert not codegraph.outdated(code, revision_for(code), now)
+    assert codegraph.outdated(code, revision_for(code), "older")
+    assert codegraph.outdated(code, "0123456789abcdef", now)
+    assert not codegraph.outdated(plain, revision_for(plain), "older")
+    assert codegraph.outdated(plain, "0123456789abcdef", now)
+    assert not codegraph.outdated(plain, None, now)
 
 
 def test_a_moved_tree_records_its_links_whatever_the_revision(

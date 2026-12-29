@@ -10,7 +10,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 from enggraph.core import authn, db, jsjson, queue
-from enggraph.mcp import collate, commits, paths, provenance
+from enggraph.mcp import collate, commits, oldparser, paths, provenance
 from enggraph.mcp.context import (
     DEFAULT_SEEDS,
     DEFAULT_TOKEN_BUDGET,
@@ -2662,7 +2662,11 @@ def call_tool(
         check_access(principal, name, args, session_project)
         provenance.ORIGIN.set(provenance.origin_of(name))
         provenance.KEEP_SOURCE.set(name in provenance.SOURCE_KEPT)
-        return dispatch(name, args, session_project)
+        result = dispatch(name, args, session_project)
+        if name in provenance.TREE_TOOLS:
+            named = args.get("project") or session_project
+            return oldparser.mark(result, named if isinstance(named, str) else None)
+        return result
     except Exception as error:  # noqa: BLE001 - reported through the result
         said = message(error)
         LOG.warning("Tool %s failed: %s", name, said)

@@ -1496,6 +1496,36 @@ def get_file_entities(
     return [{"id": row[0], "name": row[1], "type": row[2]} for row in cursor.fetchall()]
 
 
+def entities_named(
+    cursor: Cursor, project: str, names: list[str]
+) -> list[tuple[str, str, str]]:
+    """Return (name, id, file path) of the entities of a project under these names."""
+    if not names:
+        return []
+    cursor.execute(
+        """
+        SELECT name, id, file_path FROM nodes
+         WHERE project = %s AND name = ANY(%s)
+           AND type <> 'file' AND file_path IS NOT NULL
+         ORDER BY file_path, id;
+        """,
+        (project, names),
+    )
+    return [(str(row[0]), str(row[1]), str(row[2])) for row in cursor.fetchall()]
+
+
+def parsed_revisions(
+    cursor: Cursor, project: str, rel_paths: list[str]
+) -> dict[str, str]:
+    """Return the parser revision stored for each of these files that has one."""
+    cursor.execute(
+        "SELECT file_path, revision FROM parsed_files "
+        "WHERE project = %s AND file_path = ANY(%s);",
+        (project, rel_paths),
+    )
+    return {str(row[0]): str(row[1]) for row in cursor.fetchall()}
+
+
 def insert_edge(
     cursor: Cursor,
     project: str,

@@ -9,7 +9,8 @@ from __future__ import annotations
 import hashlib
 import logging
 import posixpath
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from functools import cache
 from importlib.resources import files
 
@@ -37,6 +38,7 @@ from enggraph.core.storage import (
     count_project_links,
     ensure_external_node,
     ensure_project,
+    entities_named,
     entity_lines,
     files_linking_into,
     get_db_connection,
@@ -75,6 +77,7 @@ from enggraph.indexer.codegraph import (
     c_callers,
     csharp_callers,
     describe_entities,
+    file_revision,
     heirs,
     importers,
     is_own_code,
@@ -94,7 +97,6 @@ from enggraph.indexer.parsers import (
     CodeParser,
     get_parser,
     inventory,
-    revision_for,
 )
 from enggraph.indexer.parsers.registry import fingerprint
 from enggraph.indexer.resolution import (
@@ -140,9 +142,9 @@ def stored_current(
 ) -> tuple[bool, str]:
     """Say whether a file is as the graph holds it, and return its content hash.
 
-    Content alone is not enough: a parser that renames its nodes would leave
-    the old ones behind, so the revision of the parser reading it must match
-    too. A hash stored the old way is adopted rather than read again.
+    The content alone decides: a file an older parser read is read again once
+    somebody asks for it, through `reread_files`, or by a fresh run. A hash
+    stored the old way is adopted rather than read again.
     """
     file_hash = compute_hash(content)
     stored = get_file_hash(cursor, project, rel_path)
@@ -155,7 +157,7 @@ def stored_current(
             return False, file_hash
         adopt_legacy_hash(cursor, project, rel_path, legacy, file_hash, revision)
         return True, file_hash
-    return digest == file_hash and stored_revision == revision, file_hash
+    return digest == file_hash, file_hash
 
 
 def index_file(
@@ -376,14 +378,14 @@ def refresh_project_links(
     rel_paths: list[str],
     moved: bool,
 ) -> bool:
-    """Record what a project provides and takes when its tree or that code moved.
+    """Record what a project provides and takes when its tree moved, or never was.
 
-    Return whether they were recorded; a failure keeps the old revision, so
-    the next run tries again.
+    Return whether they were recorded. Newer code alone records nothing: it is
+    used from the next run that finds the tree moved.
     """
-    revision = project_links_revision()
-    if not moved and get_project_link_revision(cursor, project) == revision:
+    if not moved and get_project_link_revision(cursor, project) is not None:
         return False
+    revision = project_links_revision()
     try:
         provided, taken = record_project_links(cursor, project, tree, rel_paths)
         matched, ambiguous = count_project_links(cursor, project)
@@ -517,6 +519,22 @@ def rust_crates(tree: Tree, rel_paths: list[str]) -> list[RustCrate]:
     return crates
 
 
+def code_dependents(
+    cursor: Cursor, project: str, paths: set[str], readable: list[str]
+) -> set[str]:
+    """Return the code files whose references may resolve into one of these."""
+    return (
+        heirs(cursor, project, paths, importers(cursor, project, paths))
+        | package_mates(paths, readable)
+        | php_callers(cursor, project, paths)
+        | rust_callers(cursor, project, paths)
+        | jvm_callers(cursor, project, paths)
+        | csharp_callers(cursor, project, paths)
+        | ruby_callers(cursor, project, paths)
+        | c_callers(cursor, project, paths)
+    )
+
+
 def index_own_code(
     conn: Connection,
     project: str,
@@ -537,7 +555,7 @@ def index_own_code(
     """
     with conn.cursor() as cursor:
         previous = {one for one in indexed_paths(cursor, project) if is_own_code(one)}
-        linked_by = get_link_revision(cursor, project)
+        never_linked = get_link_revision(cursor, project) is None
     readable: list[str] = []
     changed: set[str] = set()
     symbols = 0
@@ -547,7 +565,7 @@ def index_own_code(
             gaps[rel_path] = reason
             continue
         readable.append(rel_path)
-        revision = revision_for(rel_path)
+        revision = file_revision(rel_path)
         with conn.cursor() as cursor:
             current, file_hash = stored_current(
                 cursor, project, rel_path, content, revision
@@ -570,17 +588,8 @@ def index_own_code(
             readable,
             previous,
             changed,
-            lambda paths: (
-                heirs(cursor, project, paths, importers(cursor, project, paths))
-                | package_mates(paths, readable)
-                | php_callers(cursor, project, paths)
-                | rust_callers(cursor, project, paths)
-                | jvm_callers(cursor, project, paths)
-                | csharp_callers(cursor, project, paths)
-                | ruby_callers(cursor, project, paths)
-                | c_callers(cursor, project, paths)
-            ),
-            fresh or linked_by != link_revision(),
+            lambda paths: code_dependents(cursor, project, paths, readable),
+            fresh or never_linked,
         )
         modules = go_modules(tree, readable) if any(map(is_go, dirty)) else {}
         crates = rust_crates(tree, readable) if any(map(is_rust, dirty)) else []
@@ -588,7 +597,8 @@ def index_own_code(
             edges, dropped = link_files(
                 cursor, project, discovered, dirty, modules, crates
             )
-            set_link_revision(cursor, project, link_revision())
+            if len(dirty) == len(readable):
+                set_link_revision(cursor, project, link_revision())
             conn.commit()
         except Exception:
             conn.rollback()
@@ -604,6 +614,172 @@ def index_own_code(
         dropped,
     )
     return symbols, edges, bool(changed) or set(readable) != previous
+
+
+def unchanged_text(
+    cursor: Cursor, project: str, tree: Tree, rel_path: str
+) -> tuple[str, str] | None:
+    """Return the text and hash of a file the graph holds as it is on the tree.
+
+    One written to since is left to the run its change owes, which queues its
+    vectors and summaries too.
+    """
+    stored = get_file_hash(cursor, project, rel_path)
+    content, _ = tree.read(rel_path)
+    if stored is None or content is None or stored[0] != compute_hash(content):
+        return None
+    return content, stored[0]
+
+
+@contextmanager
+def one_file(cursor: Cursor, rel_path: str, done: list[str]) -> Iterator[None]:
+    """Add a file to `done`, or undo what was written of it and go on without it."""
+    cursor.execute("SAVEPOINT one_file;")
+    try:
+        yield
+    except Exception:
+        cursor.execute("ROLLBACK TO SAVEPOINT one_file;")
+        LOG.exception("Failed to read %s again", rel_path)
+        return
+    cursor.execute("RELEASE SAVEPOINT one_file;")
+    done.append(rel_path)
+
+
+def reread_code(
+    conn: Connection, project: str, tree: Tree, asked: list[str], known: list[str]
+) -> list[str]:
+    """Extract the asked code files again and link them and what leans on them."""
+    done: list[str] = []
+    with conn.cursor() as cursor:
+        for rel_path in asked:
+            held = unchanged_text(cursor, project, tree, rel_path)
+            if held is None:
+                continue
+            with one_file(cursor, rel_path, done):
+                write_file(cursor, project, rel_path, held[0])
+                upsert_file_hash(
+                    cursor, project, rel_path, held[1], file_revision(rel_path)
+                )
+        if done:
+            readable = [one for one in known if is_own_code(one)]
+            paths = set(done)
+            dirty = paths | code_dependents(cursor, project, paths, readable)
+            modules = go_modules(tree, readable) if any(map(is_go, dirty)) else {}
+            crates = rust_crates(tree, readable) if any(map(is_rust, dirty)) else []
+            link_files(cursor, project, known, dirty, modules, crates)
+    conn.commit()
+    return done
+
+
+def reread_native(
+    conn: Connection, project: str, tree: Tree, asked: list[str], known: list[str]
+) -> list[str]:
+    """Parse the asked files again and link them and the files pointing into them."""
+    done: list[str] = []
+    relink: set[str] = set()
+    with conn.cursor() as cursor:
+        for rel_path in asked:
+            held = unchanged_text(cursor, project, tree, rel_path)
+            if held is None:
+                continue
+            parse_as = parse_name(tree, rel_path)
+            relink |= files_linking_into(cursor, project, rel_path)
+            with one_file(cursor, rel_path, done):
+                index_file(cursor, project, rel_path, held[0], parse_as)
+                upsert_file_hash(
+                    cursor,
+                    project,
+                    rel_path,
+                    held[1],
+                    file_revision(parse_as or rel_path),
+                )
+        texts: dict[str, tuple[str, str]] = {}
+        names: set[str] = set()
+        for rel_path in sorted({*done, *relink}):
+            if is_own_code(rel_path):
+                continue
+            content, _ = tree.read(rel_path)
+            if content is None:
+                continue
+            parse_as = parse_name(tree, rel_path)
+            texts[rel_path] = (content, parse_as)
+            parser = get_parser(parse_as or rel_path)
+            if parser is not None:
+                names |= {
+                    one["target"]
+                    for one in parser.get_relations(content, rel_path)
+                    if one["scope"] != "file"
+                }
+        symbols: dict[str, list[str]] = {}
+        for name, node_id, rel_path in entities_named(cursor, project, sorted(names)):
+            if not is_own_code(rel_path):
+                symbols.setdefault(name, []).append(node_id)
+        known_files = set(known)
+        notes = NoteIndex(known_files)
+        for rel_path, (content, parse_as) in texts.items():
+            link_file(
+                cursor,
+                project,
+                rel_path,
+                content,
+                known_files,
+                symbols,
+                get_file_entities(cursor, project, rel_path),
+                parse_as,
+                notes,
+            )
+    conn.commit()
+    return done
+
+
+def reread_files(project: str, asked: list[str]) -> list[str]:
+    """Read a few files again with the parsers of today; return those that were.
+
+    Nothing else of the tree is read: the rest of the graph is taken as the
+    last run left it, and what no longer has an edge is pruned by the next one.
+    """
+    tree = trees.of(project)
+    if not tree.available():
+        raise Refusal(trees.unserved(project))
+    conn = get_db_connection()
+    try:
+        with conn.cursor() as cursor:
+            known = sorted(indexed_paths(cursor, project))
+        conn.commit()
+        held = set(known)
+        wanted = [one for one in dict.fromkeys(asked) if one in held]
+        done: list[str] = []
+        for read, paths in (
+            (reread_code, [one for one in wanted if is_own_code(one)]),
+            (reread_native, [one for one in wanted if not is_own_code(one)]),
+        ):
+            if not paths:
+                continue
+            try:
+                done += read(conn, project, tree, paths, known)
+            except Exception:
+                conn.rollback()
+                LOG.exception("Failed to read %d file(s) again", len(paths))
+        if done:
+            with conn.cursor() as cursor:
+                hierarchy.refresh_landings(cursor, project, done)
+                refresh_file_summary_words(
+                    cursor,
+                    project,
+                    done,
+                    sorted({hierarchy.parent_of(one) for one in done}),
+                )
+                inherit_communities(cursor, project, done)
+                nodes = [
+                    entity["id"]
+                    for rel_path in done
+                    for entity in get_file_entities(cursor, project, rel_path)
+                ]
+            conn.commit()
+            queue.nodes_changed(project, [*done, *nodes])
+        return done
+    finally:
+        conn.close()
 
 
 def clear_legacy_producer(conn: Connection, project: str) -> bool:
@@ -737,7 +913,7 @@ def scan_and_build_graph(
                     continue
 
                 parse_as = parse_name(tree, rel_path)
-                revision = revision_for(parse_as or rel_path)
+                revision = file_revision(parse_as or rel_path)
                 current, file_hash = stored_current(
                     cursor, project, rel_path, content, revision
                 )

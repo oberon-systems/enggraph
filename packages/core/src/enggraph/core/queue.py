@@ -70,10 +70,12 @@ def forget_project(project: str) -> int:
         key("sum", "idle", project),
         *scan(key("cleared", "*", project)),
         key("index", "running", project),
+        key("index", "asked", project),
         *(key("git", part, project) for part in ("head", "files", "off")),
     ]
     client().srem(key("git", "projects"), project)
     client().srem(key("git", "heads"), project)
+    client().srem(key("index", "asked"), project)
     client().hdel(key("index", "dirty"), project)
     running = client().hget(key("sum", "running"), project)
     if running:
@@ -122,6 +124,16 @@ def summary_changed(project: str, node_id: str) -> None:
     except valkey.ValkeyError:
         LOG.warning("Could not mark the summary of %s in %s", node_id, project)
     wake_summaries(project)
+
+
+def nodes_changed(project: str, node_ids: list[str]) -> None:
+    """Tell the embedding loop alone that these nodes' summaries changed."""
+    if not node_ids:
+        return
+    try:
+        client().sadd(key("embed", project, "summaries"), *node_ids)
+    except valkey.ValkeyError:
+        LOG.warning("Could not mark %d summaries of %s", len(node_ids), project)
 
 
 def producer_cleared(project: str, source: str) -> bool:

@@ -8,6 +8,7 @@ project, so a file that did not change is never read again.
 
 from __future__ import annotations
 
+import hashlib
 import posixpath
 import re
 from collections import defaultdict
@@ -101,7 +102,7 @@ from enggraph.indexer.parsers.languages import (
     RUST_SELF,
     RUST_VALUE,
 )
-from enggraph.indexer.parsers.registry import fingerprint
+from enggraph.indexer.parsers.registry import fingerprint, revision_for
 from enggraph.indexer.resolution import (
     C_INCLUDE_DIR,
     RUBY_EXTENSION,
@@ -367,6 +368,26 @@ def php_callers(cursor: Cursor, project: str, rel_paths: set[str]) -> set[str]:
 def link_revision() -> str:
     """Fingerprint the code that links references: link_files and all it names."""
     return fingerprint(__name__, "link_files")
+
+
+def file_revision(parse_as: str) -> str:
+    """Return the revision of all that reads one file, the linking of code included."""
+    parser = revision_for(parse_as)
+    if not is_own_code(parse_as):
+        return parser
+    return hashlib.sha256(f"{parser}{link_revision()}".encode("ascii")).hexdigest()[:16]
+
+
+def outdated(parse_as: str, stored: str | None, linked_by: str | None) -> bool:
+    """Say whether a file was read by an older parser, or linked by older code.
+
+    A file stored before the linking counted holds its parser's revision alone,
+    and was linked by what its project was.
+    """
+    if stored is None or stored == file_revision(parse_as):
+        return False
+    known = stored == revision_for(parse_as) and is_own_code(parse_as)
+    return not (known and linked_by in (None, link_revision()))
 
 
 def to_relink(
