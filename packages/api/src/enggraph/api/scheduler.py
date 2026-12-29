@@ -18,11 +18,12 @@ from collections.abc import Callable, Iterable
 from datetime import UTC, datetime, timedelta
 
 import pathspec
+import valkey
 from psycopg2.extensions import connection as Connection
 from psycopg2.extensions import cursor as Cursor
 
 from enggraph.api import indexjobs, schedule
-from enggraph.core import features, trees
+from enggraph.core import features, queue, trees
 from enggraph.core.config import (
     FEATURE_INDEXING,
     SCHEDULER_STARTS_PER_TICK,
@@ -41,6 +42,8 @@ LOG = logging.getLogger(__name__)
 # How long a watch that died is left dead before it is tried again: it rarely
 # dies of anything a retry fixes, so retrying is worth doing rarely.
 WATCH_RETRY_SECONDS = 600
+# The projects changed and not run since, kept past a restart of this process.
+DIRTY = queue.key("index", "dirty")
 
 
 def readers(projects: Iterable[str]) -> dict[str, str]:
@@ -114,8 +117,8 @@ class Watcher:
             if self.selected(project, rel_path):
                 self._mark(project, rel_path)
         except trees.TreeUnavailable:
-            # Its agent left: the rest of the watch goes on, and it resyncs on return.
-            LOG.info("Could not ask about %s of %s", rel_path, project)
+            # Its agent left before it could be asked: the run finds out.
+            self._mark(project, rel_path)
 
     def _run(self) -> None:
         try:
@@ -156,12 +159,30 @@ class Scheduler:
             self._watcher.stop()
 
     def mark(self, project: str, rel_path: str = "") -> None:
-        """Record that a watched file of a project changed, naming the first."""
+        """Record that a watched file of a project changed, naming the first.
+
+        The first is kept in Valkey too: a restart before the run would lose it,
+        and the agent does not say it twice.
+        """
+        now = datetime.now(UTC)
         with self._lock:
             first = project not in self._dirty
-            self._dirty[project] = datetime.now(UTC)
+            self._dirty[project] = now
         if first:
+            try:
+                queue.client().hset(DIRTY, project, now.isoformat())
+            except valkey.ValkeyError:
+                LOG.warning("Could not keep that %s changed", project)
             LOG.info("%s of %s changed; a run is owed", rel_path or "A file", project)
+
+    def recall(self) -> None:
+        """Take back the changes an earlier process heard and never indexed."""
+        kept = queue.client().hgetall(DIRTY)
+        with self._lock:
+            for project, at in kept.items():
+                self._dirty.setdefault(project, datetime.fromisoformat(at))
+        if kept:
+            LOG.info("%d project(s) changed before the restart", len(kept))
 
     def run(self) -> None:
         """Clear what a dead process left behind, then tick until stopped.
@@ -181,6 +202,7 @@ class Scheduler:
         while True:
             try:
                 if not swept:
+                    self.recall()
                     self.sweep_orphans()
                     self.report_unbound()
                     swept = True
@@ -206,6 +228,7 @@ class Scheduler:
                 job_id,
                 project,
             )
+            self.mark(project)
 
     def report_unbound(self) -> None:
         """Name the trees nothing reads: they keep their graph and get no run."""
@@ -342,5 +365,9 @@ class Scheduler:
             return
         with self._lock:
             self._dirty.pop(project, None)
+        try:
+            queue.client().hdel(DIRTY, project)
+        except valkey.ValkeyError:
+            LOG.warning("Could not forget that %s changed", project)
         LOG.info("Indexing %s as job %d (%s)", project, view["id"], reason)
         indexjobs.run_in_background(view["id"], project, root_path, None, False)

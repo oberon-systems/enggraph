@@ -257,7 +257,35 @@ def test_an_agent_going_away_does_not_end_the_watch(
 
     monkeypatch.setattr(watcher, "selected", gone)
     watcher._heard("alpha", "a.py")
-    assert marked == []
+    assert marked == [("alpha", "a.py")]
+
+
+def test_a_change_heard_before_a_restart_is_still_owed(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The agent does not say it twice, so the next process has to know."""
+    scheduler.Scheduler().mark("alpha", "a.py")
+    ticker = scheduler.Scheduler()
+    ticker.recall()
+    assert "alpha" in ticker._dirty
+
+    monkeypatch.setattr(indexjobs, "open_run", lambda *args, **kwargs: {"id": 3})
+    monkeypatch.setattr(indexjobs, "run_in_background", lambda *args: None)
+    ticker._begin(MagicMock(), "alpha", "/srv/alpha", "changed")
+    after = scheduler.Scheduler()
+    after.recall()
+    assert after._dirty == {}
+
+
+def test_a_run_a_restart_killed_is_owed_again(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Its change was taken off the list when it started."""
+    monkeypatch.setattr(scheduler, "get_db_connection", MagicMock)
+    monkeypatch.setattr(indexjobs, "fail_orphaned", lambda *_: [(7, "alpha")])
+    ticker = scheduler.Scheduler()
+    ticker.sweep_orphans()
+    assert "alpha" in ticker._dirty
 
 
 def test_a_changed_gitignore_owes_a_run_and_is_read_again(

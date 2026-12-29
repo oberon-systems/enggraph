@@ -74,6 +74,7 @@ def forget_project(project: str) -> int:
     ]
     client().srem(key("git", "projects"), project)
     client().srem(key("git", "heads"), project)
+    client().hdel(key("index", "dirty"), project)
     running = client().hget(key("sum", "running"), project)
     if running:
         names.extend(scan(key("sum", "job", running) + "*"))

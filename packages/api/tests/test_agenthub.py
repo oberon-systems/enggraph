@@ -195,7 +195,7 @@ def test_events_for_exports_an_agent_does_not_hold_are_not_kept(stand: Stand) ->
     for number in range(8):
         socket.connection.event({"type": "resync", "export": f"export-{number}"})
     socket.connection.event({"type": "resync", "export": "alpha-export"})
-    assert stand.hub.owed == {("agent-1", "alpha-export")}
+    assert stand.hub.owed == {("agent-1", "alpha-export"): None}
     stand.detach(socket)
     assert stand.hub.exports == {}
 
@@ -374,14 +374,24 @@ def test_events_reach_who_listens(stand: Stand) -> None:
     ]
 
 
-def test_what_nobody_heard_is_owed_as_a_full_pass(stand: Stand) -> None:
-    """An agent reconnecting before the watch stands must not be lost."""
+def test_what_nobody_heard_is_owed_by_its_paths(stand: Stand) -> None:
+    """A restart must not turn one changed file into a full pass."""
     socket = stand.attach(ok({}))
     assert socket.connection is not None
-    socket.connection.event({"type": "changed", "export": "alpha-export", "paths": []})
+    for path in ("b.py", "a.py"):
+        socket.connection.event(
+            {"type": "changed", "export": "alpha-export", "paths": [path]}
+        )
+    socket.connection.event(
+        {"type": "changed", "export": "beta-export", "paths": ["c.py"]}
+    )
+    socket.connection.event({"type": "resync", "export": "beta-export"})
     heard: list[tuple[str, str, list[str] | None]] = []
     stop = stand.hub.subscribe(lambda *event: heard.append(event))
-    assert heard == [("agent-1", "alpha-export", None)]
+    assert heard == [
+        ("agent-1", "alpha-export", ["a.py", "b.py"]),
+        ("agent-1", "beta-export", None),
+    ]
     stop()
     assert stand.hub.listeners == []
 

@@ -34,8 +34,10 @@ MAX_DATA_BYTES = 512 * 1024 * 1024
 MAX_ENTRIES = 2_000_000
 # Characters of one JSON answer over all its batches, however few its entries.
 MAX_ANSWER_CHARS = MAX_DATA_BYTES
-# Full passes remembered for one agent while nobody listens: its exports at most.
+# Exports remembered for one agent while nobody listens: its exports at most.
 MAX_OWED_EACH = 256
+# Paths remembered for one export meanwhile; past it a full pass is owed instead.
+MAX_OWED_PATHS = 1000
 EXPORT_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}")
 BUSY = "busy"
 BUSY_ATTEMPTS = 8
@@ -228,8 +230,8 @@ class Hub:
         self.connections: dict[str, Connection] = {}
         self.listeners: list[Listener] = []
         self.head_listeners: list[HeadListener] = []
-        # What was heard while nobody listened, owed as a full pass.
-        self.owed: set[tuple[str, str]] = set()
+        # What was heard while nobody listened: the paths, or None for a full pass.
+        self.owed: dict[tuple[str, str], set[str] | None] = {}
         # The exports each connected agent announced, where that is known.
         self.exports: dict[str, set[str]] = {}
 
@@ -318,14 +320,22 @@ class Hub:
         return cast("bytes", self._run(source, op, args))
 
     def event(self, agent_id: str, export: str, paths: list[str] | None) -> None:
-        """Tell the listeners, or remember it as a full pass when there are none."""
+        """Tell the listeners, or remember it when there are none."""
         with self.lock:
             listeners = list(self.listeners)
             mine = sum(1 for owner, _ in self.owed if owner == agent_id)
             if not listeners and mine < MAX_OWED_EACH:
-                self.owed.add((agent_id, export))
+                self._owe((agent_id, export), paths)
         for listener in listeners:
             listener(agent_id, export, paths)
+
+    def _owe(self, export: tuple[str, str], paths: list[str] | None) -> None:
+        """Add to what an export owes. The lock is held by the caller."""
+        held = self.owed.get(export, set())
+        if paths is None or held is None or len(held | set(paths)) > MAX_OWED_PATHS:
+            self.owed[export] = None
+        else:
+            self.owed[export] = held | set(paths)
 
     def moved(self, agent_id: str, export: str) -> None:
         """Tell who listens that the repository of an export moved its HEAD."""
@@ -347,13 +357,13 @@ class Hub:
         return unsubscribe
 
     def subscribe(self, listener: Listener) -> Callable[[], None]:
-        """Hear events from now on, starting with the full passes that are owed."""
+        """Hear events from now on, starting with what is owed."""
         with self.lock:
             self.listeners.append(listener)
-            owed = sorted(self.owed)
+            owed = sorted(self.owed.items(), key=lambda one: one[0])
             self.owed.clear()
-        for agent_id, export in owed:
-            listener(agent_id, export, None)
+        for (agent_id, export), paths in owed:
+            listener(agent_id, export, None if paths is None else sorted(paths))
 
         def unsubscribe() -> None:
             with self.lock:

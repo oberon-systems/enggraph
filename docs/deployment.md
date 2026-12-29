@@ -544,8 +544,9 @@ refused project loses its binding. A token bound to an agent on the Tokens page
 makes `describe_project(path)` look among that host's bound projects first.
 
 An agent that goes offline stops the project's runs and removes nothing from its
-graph. Text search and file text answer nothing until the agent returns. A
-reconnecting agent owes the project a full pass, which reads only what changed.
+graph. Text search and file text answer nothing until the agent returns. The
+agent goes on watching meanwhile, and reports by name what changed once it is
+connected again. A full pass is owed only when the agent itself was restarted.
 
 Files in the denied list are never read through an agent. A selected one such
 as `.env.example` has no node in a project first indexed through an agent. A
