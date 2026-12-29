@@ -52,6 +52,7 @@ from enggraph.api import (
     indexjobs,
     listcache,
     schedule,
+    serverloop,
     stats,
     textsearch,
 )
@@ -1872,6 +1873,7 @@ def create_app() -> FastAPI:
     if STATS_LOOP_ENABLED:
         # Whatever serves the dashboard keeps the gauges it reads fresh.
         stats.StatsLoop().start()
+        serverloop.ServerLoop().start()
     if SCHEDULER_ENABLED:
         # Imported here: only the service that holds the sockets schedules runs.
         from enggraph.api.gitloop import GitLoop
