@@ -5,7 +5,8 @@ it. Doing that per request kept the database busy and the queues page from
 loading, and so did one pass over all projects every minute: the graph was
 read from disk all day. The writers of what is counted ask for a recount of
 their project, the loop recounts those every STATS_REFRESH_SECONDS and every
-project every STATS_FULL_SECONDS, and a request reads the numbers from Valkey.
+project every STATS_FULL_SECONDS, restarts included, and a request reads the
+numbers from Valkey.
 A project written to without a pause is recounted no more often than keeps
 its counts under STATS_MAX_SHARE of the time.
 """
@@ -32,6 +33,9 @@ from enggraph.core.storage import (
 )
 
 LOG = logging.getLogger(__name__)
+
+# Held for as long as the last count of every project is good.
+FULL = queue.key("stats", "full")
 
 EMPTY_EMBEDDING = {
     "chunks": 0,
@@ -105,7 +109,7 @@ def refreshed_at() -> float | None:
 
 
 class StatsLoop:
-    """Count every project now, then what changed every STATS_REFRESH_SECONDS."""
+    """Count what changed, and every project once the last full count is old."""
 
     def __init__(
         self,
@@ -117,7 +121,7 @@ class StatsLoop:
         self._every = max(5, every)
         self._full = max(self._every, full)
         self._share = min(1.0, max(0.001, share))
-        self._full_at = 0.0
+        self._full_at: float | None = None
         self._again: set[str] = set()
         self._next: dict[str, float] = {}
         self._stop = threading.Event()
@@ -139,8 +143,12 @@ class StatsLoop:
         due, everything = queue.owed_recounts()
         owed = due | self._again
         self._again = owed
+        if self._full_at is None:
+            held = queue.standing(FULL)
+            self._full_at = time.monotonic() + (held[1] if held else 0)
         if everything or time.monotonic() >= self._full_at:
             counted = refresh()
+            queue.client().set(FULL, 1, ex=self._full)
             self._full_at = time.monotonic() + self._full
             self._again = due
             return counted

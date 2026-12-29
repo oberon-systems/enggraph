@@ -358,7 +358,7 @@ Jobs and tasks live in Valkey, not in the database. A job holds at most
 as it drains, so memory does not grow with the size of a project. A finished
 task is kept only in the job's counts, and a finished job keeps those counts
 for a week (`SUMMARY_JOB_TTL_SECONDS`).
-The push loop opens a new job for a project at most once every ten minutes
+The push loop opens a new job for a project at most once an hour
 (`SUMMARIZE_REOPEN_SECONDS`), however often it ticks. A job lost to eviction
 or a restart is opened again over what the graph still owes.
 

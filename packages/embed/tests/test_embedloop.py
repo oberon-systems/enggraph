@@ -24,7 +24,7 @@ def loop(monkeypatch: pytest.MonkeyPatch) -> EmbedLoop:
     pace = MagicMock(tick_seconds=10, budget_seconds=60)
     monkeypatch.setattr(embedloop.features, "resolve", lambda *args: pace)
     running = EmbedLoop()
-    running._swept = time.monotonic()
+    running._forgot = time.monotonic()
     monkeypatch.setattr(running, "_drain", lambda conn, enabled: None)
     alive = MagicMock()
     alive.available.return_value = True
@@ -35,18 +35,31 @@ def loop(monkeypatch: pytest.MonkeyPatch) -> EmbedLoop:
 def test_a_project_switched_on_is_enqueued_without_waiting_for_the_sweep(
     loop: EmbedLoop, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Five minutes of an empty queue read as a queue that had stopped."""
-    swept: list[set[str]] = []
+    """And neither a tick, a pause nor a restart sweeps a project again."""
+    swept: list[str] = []
     enabled = {"beta": TARGET}
     monkeypatch.setattr(loop, "_enabled", lambda cursor: dict(enabled))
     monkeypatch.setattr(
-        loop, "_sweep", lambda conn, projects: swept.append(set(projects))
+        embedloop.embedjobs,
+        "enqueue_project",
+        lambda cursor, project, *_: swept.append(project) or 0,
     )
     loop.tick()
     enabled["eta"] = TARGET
     loop.tick()
+    held = dict(enabled)
+    enabled.clear()
     loop.tick()
-    assert swept == [{"beta"}, {"eta"}]
+    enabled.update(held)
+    loop.tick()
+    EmbedLoop()._sweep(MagicMock(), enabled)
+    assert swept == ["beta", "eta"]
+
+    enabled["eta"] = TARGET._replace(chunk_chars=900)
+    loop.tick()
+    embedloop.embedjobs.forget_swept("beta")
+    loop.tick()
+    assert swept == ["beta", "eta", "eta", "beta"]
 
 
 def test_a_project_whose_server_is_down_is_not_swept(
@@ -61,7 +74,7 @@ def test_a_project_whose_server_is_down_is_not_swept(
     monkeypatch.setattr(
         loop, "_sweep", lambda conn, projects: swept.append(set(projects))
     )
-    loop._swept = 0.0
+    loop._forgot = 0.0
     assert loop.tick() is False
     assert swept == []
 
@@ -237,6 +250,21 @@ def test_a_project_that_owes_nothing_is_not_asked_again_unmarked(
     assert owed.after == [""]
     clock[0] += 1
     drain_summaries(loop)
+    assert owed.after == ["", ""]
+
+
+def test_a_restart_does_not_read_every_summary_again(
+    monkeypatch: pytest.MonkeyPatch, clock: list[float]
+) -> None:
+    """Unless a writer marked the project and its pass never came."""
+    owed = Owed([])
+    monkeypatch.setattr(embedloop, "summaries_owed", owed)
+    drain_summaries(EmbedLoop())
+    drain_summaries(EmbedLoop())
+    assert owed.after == [""]
+    queue.summaries_changed("alpha")
+    EmbedLoop()._take_marks()
+    drain_summaries(EmbedLoop())
     assert owed.after == ["", ""]
 
 

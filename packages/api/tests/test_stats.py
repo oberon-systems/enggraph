@@ -36,6 +36,15 @@ def test_a_changed_project_is_counted_twice_and_the_rest_never(
     assert counted == [None, {"alpha"}, {"alpha"}, set()]
 
 
+def test_a_restart_counts_every_project_only_once_it_is_due(
+    counted: list[set[str] | None],
+) -> None:
+    """Every restart read the whole graph from disk."""
+    stats.StatsLoop(every=60, full=3600).tick()
+    stats.StatsLoop(every=60, full=3600).tick()
+    assert counted == [None, set()]
+
+
 def test_every_project_is_counted_when_asked_or_when_due(
     counted: list[set[str] | None], monkeypatch: pytest.MonkeyPatch
 ) -> None:

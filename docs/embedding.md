@@ -244,16 +244,15 @@ Levers, when it is too slow:
 The cost is per file and paid once. Every chunk records the hash of the file
 it was cut from, so a re-index queues only the files whose hash moved - after
 the first pass that is a handful of files per commit. The hash is the content
-alone: a parser change reparses the files of that parser and embeds nothing
-again.
+alone: a file read again by a newer parser is not embedded again.
 
 ## How the queue works
 
 An index run that finishes enqueues the files whose vectors are not current.
-A project switched on is enqueued within a tick, and a sweep every few minutes
-catches anything else. None of it happens while no embedding server answers:
-working out what a project owes scans its chunks, and nothing could take the
-work.
+A project switched on, or given another chunk size, is enqueued within a tick,
+and a sweep every six hours catches anything else. A restart or a pause does
+not start one. None of it happens while no embedding server answers: working
+out what a project owes scans its chunks, and nothing could take the work.
 
 The loop runs in the `embed` service and reads the file a chunk is cut from
 through the worker API, which holds the agents' sockets. Each tick it takes a few files under a lease, splits them
@@ -297,8 +296,8 @@ side, a percent each, and a row per project saying how much is summarised, how
 much is embedded and how much each still owes. It refreshes itself every five
 seconds. The queue depths are read live. The coverage counts of a project are
 recomputed within a minute (`STATS_REFRESH_SECONDS`) of an index run, a
-summary, a vector or a skip written for it, every project's once an hour
-(`STATS_FULL_SECONDS`), and the page says when they were last counted. A
+summary, a vector or a skip written for it, every project's every six
+hours (`STATS_FULL_SECONDS`), and the page says when they were last counted. A
 project written to without a pause waits twenty times as long as its last
 count took before the next one (`STATS_MAX_SHARE`, 5% of the time): a 15 s
 count comes again five minutes later.

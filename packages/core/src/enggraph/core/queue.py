@@ -136,6 +136,15 @@ def nodes_changed(project: str, node_ids: list[str]) -> None:
         LOG.warning("Could not mark %d summaries of %s", len(node_ids), project)
 
 
+def standing(name: str) -> tuple[str, int] | None:
+    """Return a mark's value and the seconds it still holds, None once it is gone."""
+    pipe = client().pipeline()
+    pipe.get(name)
+    pipe.ttl(name)
+    value, left = pipe.execute()
+    return None if value is None else (str(value), max(0, int(left)))
+
+
 def producer_cleared(project: str, source: str) -> bool:
     """Report whether what a removed producer wrote was dropped from a project."""
     try:

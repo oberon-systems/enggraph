@@ -304,11 +304,13 @@ def queue_embeddings(cursor: Cursor, project: str) -> None:
     """
     settled = features.resolve(cursor, project, FEATURE_EMBEDDING)
     if not settled.enabled:
+        embedjobs.forget_swept(project)
         return
     if not Embedder(
         stored_url=settled.server_url, stored_key=settled.server_key
     ).available():
         LOG.info("Not queueing %s for embedding: no server answers", project)
+        embedjobs.forget_swept(project)
         return
     written = embedjobs.enqueue_project(
         cursor, project, EMBED_MODEL, settled.chunk_chars

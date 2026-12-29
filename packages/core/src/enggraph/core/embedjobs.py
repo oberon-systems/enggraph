@@ -159,6 +159,26 @@ def owed_files(
     return [(str(path), str(digest)) for path, digest in cursor.fetchall()]
 
 
+def version_of(model: str, chunk_chars: int) -> str:
+    """Name what a file's vectors have to be written by to be current."""
+    return f"{model}:{chunk_chars}:{CHUNKER_REVISION}"
+
+
+def swept(project: str, version: str) -> bool:
+    """Say whether what a project owes was looked for lately, for this version."""
+    return bool(queue.client().get(queue.key("embed", project, "swept")) == version)
+
+
+def mark_swept(project: str, version: str, seconds: int) -> None:
+    """Remember that what a project owes was looked for, for `seconds`."""
+    queue.client().set(queue.key("embed", project, "swept"), version, ex=seconds)
+
+
+def forget_swept(project: str) -> None:
+    """Have what a project owes looked for on the next tick that can embed it."""
+    queue.client().delete(queue.key("embed", project, "swept"))
+
+
 def enqueue_project(
     cursor: Cursor, project: str, model: str, chunk_chars: int = 0
 ) -> int:
@@ -172,7 +192,7 @@ def enqueue_project(
         return 0
     names = keys(project)
     script = queue.client().register_script(_ENQUEUE)
-    version = f"{model}:{chunk_chars}:{CHUNKER_REVISION}"
+    version = version_of(model, chunk_chars)
     written = 0
     for start in range(0, len(owed), 1000):
         flat = [value for pair in owed[start : start + 1000] for value in pair]
@@ -290,6 +310,7 @@ def retry_failed(cursor: Cursor, project: str | None = None) -> int:
     forgiven = 0
     for name in projects:
         names = keys(name)
+        forget_swept(name)
         paths = list(queue.client().hkeys(names["failed"]))
         if paths:
             pipe = queue.client().pipeline()

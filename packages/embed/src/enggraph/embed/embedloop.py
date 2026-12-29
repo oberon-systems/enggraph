@@ -58,15 +58,17 @@ EMBED_FAILED = "embedding the file failed"
 EMBED_SLOW = "the embedding server timed out on the file"
 EMBED_REJECTED = "the embedding server rejected the file"
 
-# How long between two sweeps for work nobody enqueued. An index run enqueues
-# what it changed, so this only catches the other case: a project switched on
-# long after it was last indexed. Counted in seconds rather than in ticks,
-# because a tick is now as long as there is work to do.
-SWEEP_EVERY_SECONDS = 300
+# How long a sweep of a project for work nobody enqueued holds. It reads every
+# chunk, and an index run enqueues what it changed, so this catches the rest: a
+# project switched on late, other chunk settings. Kept across restarts.
+SWEEP_EVERY_SECONDS = 21600
+# A sweep the database refused is tried again after this long.
+SWEEP_RETRY_SECONDS = 300
+FORGET_EVERY_SECONDS = 300
 # Summaries owed are read this many at a time. A project that owes none is
 # asked again once a writer marks it, or after this long in case one did not.
 SUMMARY_PREFETCH = 512
-SUMMARY_RECHECK_SECONDS = 1800
+SUMMARY_RECHECK_SECONDS = 21600
 # A pass reads every summary of the project, so a mark waits this long after
 # the last pass: an index run marks a whole project.
 SUMMARY_PASS_GAP_SECONDS = 60
@@ -106,9 +108,8 @@ class EmbedLoop:
         self._model = model
         self._stop = threading.Event()
         self._budget_seconds = EMBED_TICK_BUDGET_SECONDS
-        self._swept = 0.0
+        self._forgot = 0.0
         self._quiet = False
-        self._known: set[str] = set()
         self._silent = False
         self._embedders: dict[tuple[str, str], Embedder] = {}
         self._owed: dict[str, list[tuple[str, str, int]]] = {}
@@ -157,8 +158,6 @@ class EmbedLoop:
                 for project, target in enabled.items()
                 if self.embedder_for(target.url, target.key).available()
             }
-            switched_on = set(enabled) - self._known
-            self._known = set(enabled)
             if not enabled:
                 return False
             self._take_marks()
@@ -171,12 +170,10 @@ class EmbedLoop:
             self._budget_seconds = max(5, pace.budget_seconds)
 
             now = time.monotonic()
-            if now - self._swept >= SWEEP_EVERY_SECONDS:
-                self._swept = now
+            if now - self._forgot >= FORGET_EVERY_SECONDS:
+                self._forgot = now
                 self._forget_gone(conn)
-                self._sweep(conn, enabled)
-            elif switched_on:
-                self._sweep(conn, {name: enabled[name] for name in switched_on})
+            self._sweep(conn, enabled)
             return self._drain(conn, enabled)
         finally:
             conn.close()
@@ -227,8 +224,12 @@ class EmbedLoop:
             queue.forget_project(project)
 
     def _sweep(self, conn: Connection, enabled: dict[str, Target]) -> None:
-        """Enqueue the files of every enabled project that has no vectors."""
+        """Enqueue the files without vectors of each project not swept lately."""
         for project, target in sorted(enabled.items()):
+            version = embedjobs.version_of(self._model, target.chunk_chars)
+            if embedjobs.swept(project, version):
+                continue
+            embedjobs.mark_swept(project, version, SWEEP_EVERY_SECONDS)
             try:
                 with conn.cursor() as cursor:
                     written = embedjobs.enqueue_project(
@@ -238,6 +239,7 @@ class EmbedLoop:
             except Exception:  # noqa: BLE001 - one project must not stop the rest
                 conn.rollback()
                 LOG.exception("Could not queue %s for embedding", project)
+                embedjobs.mark_swept(project, version, SWEEP_RETRY_SECONDS)
                 continue
             if written:
                 LOG.info("Queued %d file(s) of %s for embedding", written, project)
@@ -454,6 +456,12 @@ class EmbedLoop:
             if len(buffered) < SUMMARY_PREFETCH:
                 del self._passes[project]
                 self._clean_at[project] = time.monotonic()
+                if project not in self._marked:
+                    queue.client().set(
+                        self._clean_key(project),
+                        self._model,
+                        ex=SUMMARY_RECHECK_SECONDS,
+                    )
             else:
                 self._passes[project] = buffered[-1][0]
             if not buffered:
@@ -486,9 +494,22 @@ class EmbedLoop:
     def _take_marks(self) -> None:
         """Collect the projects whose summaries a writer changed."""
         try:
-            self._marked |= queue.take_summaries_changed()
+            marked = queue.take_summaries_changed()
+            for project in marked:
+                queue.client().delete(self._clean_key(project))
+            self._marked |= marked
         except valkey.ValkeyError:
             LOG.warning("Could not read which summaries changed")
+
+    def _clean_key(self, project: str) -> str:
+        return queue.key("embed", project, "clean")
+
+    def _recall_clean(self, project: str) -> None:
+        """Take over the last pass of an earlier process, by this model."""
+        held = queue.standing(self._clean_key(project))
+        if held is not None and held[0] == self._model:
+            age = SUMMARY_RECHECK_SECONDS - held[1]
+            self._clean_at[project] = time.monotonic() - age
 
     def _pass_open(self, project: str) -> bool:
         """Say whether a project's owed summaries are to be read now.
@@ -498,6 +519,8 @@ class EmbedLoop:
         """
         if project in self._passes:
             return True
+        if project not in self._clean_at:
+            self._recall_clean(project)
         clean_at = self._clean_at.get(project)
         if clean_at is not None:
             idle = time.monotonic() - clean_at

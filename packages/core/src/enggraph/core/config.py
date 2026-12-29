@@ -442,7 +442,7 @@ VALKEY_URL = os.getenv("VALKEY_URL", "redis://valkey:6379/0")
 # How long a finished summary job stays listed, and how long a project waits
 # before the loop opens another job for it.
 SUMMARY_JOB_TTL_SECONDS = int(os.getenv("SUMMARY_JOB_TTL_SECONDS", "604800"))
-SUMMARIZE_REOPEN_SECONDS = int(os.getenv("SUMMARIZE_REOPEN_SECONDS", "600"))
+SUMMARIZE_REOPEN_SECONDS = int(os.getenv("SUMMARIZE_REOPEN_SECONDS", "3600"))
 # How long a project the loop found nothing to describe in is left alone. An
 # index run or a written summary ends it sooner; this is the safety net.
 SUMMARIZE_IDLE_SECONDS = int(os.getenv("SUMMARIZE_IDLE_SECONDS", "21600"))
@@ -454,7 +454,7 @@ INDEX_LOCK_SECONDS = int(os.getenv("INDEX_LOCK_SECONDS", "180"))
 # How often the gauges of the projects that changed are recounted.
 STATS_REFRESH_SECONDS = int(os.getenv("STATS_REFRESH_SECONDS", "60"))
 # How often every project is recounted, whatever was asked for in between.
-STATS_FULL_SECONDS = int(os.getenv("STATS_FULL_SECONDS", "3600"))
+STATS_FULL_SECONDS = int(os.getenv("STATS_FULL_SECONDS", "21600"))
 # The most of the time the recounts of one project written to without a pause
 # may keep the database busy: a 15 s count comes again five minutes later.
 STATS_MAX_SHARE = float(os.getenv("STATS_MAX_SHARE", "0.05"))
