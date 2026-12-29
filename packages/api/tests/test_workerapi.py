@@ -1282,3 +1282,25 @@ def test_a_number_or_a_name_past_any_bound_is_refused_as_one(
         assert client.get(path, headers=AUTH).status_code == 422, path
     body = {"text": "x", "project": "a" * 300}
     assert client.post("/embed", headers=AUTH, json=body).status_code == 422
+
+
+def test_a_project_being_described_again_does_not_read_as_finished(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The old summaries are still there, so the graph alone says all is done."""
+    level = {"total": 5, "described": 5, "manual": 1, "skipped": 0}
+    stored = {
+        "files": 10,
+        "described": 8,
+        "manual": 2,
+        "skipped": 0,
+        "levels": {"directories": level, "entities": {**level, "described": 1}},
+    }
+    monkeypatch.setattr(workerapi.stats, "read", lambda *_: stored)
+    waiting = {"files": 3, "directories": 0, "entities": 2}
+    monkeypatch.setattr(workerapi.jobs, "waiting_by_level", lambda _: waiting)
+    now = workerapi.summary_coverage_now("alpha", 7)
+    assert (now["described"], now["waiting"]) == (5, 3)
+    assert now["levels"]["directories"]["described"] == 4
+    assert now["levels"]["entities"]["described"] == 1
+    assert workerapi.summary_coverage_now("alpha", None)["described"] == 8

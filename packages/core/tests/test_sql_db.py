@@ -289,8 +289,10 @@ def test_a_summary_older_than_the_hash_is_owed_once_its_file_changes(
     assert storage.save_llm_summary(cursor, project, "a.sh", "Builds an image.")
     storage.upsert_file_hash(cursor, project, "a.sh", "1" * 32, "r")
     assert jobs.owed_files(cursor, project, False, ("", ""), 10) == []
+    assert storage.summary_coverage(cursor, [project])[project]["described"] == 1
     storage.upsert_file_hash(cursor, project, "a.sh", "2" * 32, "r")
     assert jobs.owed_files(cursor, project, False, ("", ""), 10) == [("a.sh", "a.sh")]
+    assert storage.summary_coverage(cursor, [project])[project]["described"] == 0
 
 
 def test_an_entity_its_parser_spanned_is_owed_a_summary(cursor: Cursor) -> None:

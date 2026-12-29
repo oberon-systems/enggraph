@@ -366,6 +366,9 @@ A file or a symbol is described again once its file is indexed with other
 content. A summary of an unchanged file is left as it is, however old; a job
 with refresh on describes the project over.
 
+What waits to be described again does not count as described, so the
+dashboard shows 100% only when nothing is left.
+
 Finding that a project owes nothing costs a read of every directory listing
 it has, so a project found idle is not looked at again until something can
 have changed: an index run, a summary written by the model or by hand, or a

@@ -347,3 +347,24 @@ def test_a_fill_reads_a_window_and_never_what_it_took_before(
     before = len(cursor.sent)
     assert jobs.top_up(cast(Cursor, cursor), job_id) == 0
     assert len(cursor.sent) == before
+
+
+def test_what_waits_is_counted_by_what_it_describes(
+    clock: list[float], marks: list[Any]
+) -> None:
+    """Leased tasks included: the model still owes them."""
+    job_id = jobs.create_job("alpha", 2000, False, 300, None)
+    owed = [
+        ("src/a.py", "file", "src/a.py", nodetext.FILE_RANK),
+        ("src/b.py", "file", "src/b.py", nodetext.FILE_RANK),
+        ("src/", "directory", "src/", nodetext.DIRECTORY_RANK - 1),
+        ("./", "directory", "./", nodetext.DIRECTORY_RANK),
+        ("src/a.py::f", nodetext.ENTITY, "src/a.py", nodetext.ENTITY_RANK),
+    ]
+    jobs._fill(job_id, owed, jobs.Window(), True)
+    held = {"files": 2, "directories": 2, "entities": 1}
+    assert jobs.waiting_by_level(job_id) == held
+    (task,) = jobs.claim_batch(job_id, 1, "t", "w", 60, 3)
+    assert jobs.waiting_by_level(job_id) == held
+    jobs.finish_task(task["task_id"], None)
+    assert jobs.waiting_by_level(job_id) == {**held, "files": 1}

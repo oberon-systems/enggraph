@@ -48,6 +48,8 @@ STATES = ("pending", "leased", "done", "failed", "skipped")
 # One task is one string of these fields joined by \x1f, in this order.
 TASK_CODE = ("s", "a", "r", "h", "t", "w", "o", "x", "n", "k", "f", "u")
 SEPARATOR = "\x1f"
+# A task's score is its rank times this, plus its place among its job's.
+RANK_STEP = 10_000_000
 # A filtered listing looks no further back than this many jobs.
 MAX_LISTED_JOBS = 2000
 # How long the hashes a batch was read at wait for its answers.
@@ -738,7 +740,7 @@ def _fill(job_id: int, owed: Owed, window: Window, done: bool) -> int:
     pending: dict[str, float] = {}
     for ordinal, (node_id, kind, path, rank) in enumerate(owed):
         tid = str(first + ordinal)
-        score = rank * 10_000_000 + ordinal
+        score = rank * RANK_STEP + ordinal
         fields = ("pending", "0", str(score), "", "", "", "", "", node_id, kind, path)
         tasks[tid] = SEPARATOR.join((*fields, moment))
         pending[tid] = score
@@ -823,6 +825,36 @@ def job_progress(job_id: int) -> dict[str, int]:
     progress["leased"] = max(0, progress["leased"] - expired)
     progress["pending"] += expired
     return progress
+
+
+def waiting_by_level(job_id: int) -> dict[str, int]:
+    """Count a job's unfinished tasks by what they describe.
+
+    A pending task's score opens with the rank of its kind; a leased one is
+    looked up, and there are never more of those than a few batches.
+    """
+    client = queue.client()
+    pending = queue.key("sum", "job", job_id, "pending")
+    first = nodetext.FILE_RANK + 1
+    waiting = {
+        "files": int(client.zcount(pending, "-inf", f"({first * RANK_STEP}")),
+        "directories": int(
+            client.zcount(
+                pending, first * RANK_STEP, f"({nodetext.ENTITY_RANK * RANK_STEP}"
+            )
+        ),
+        "entities": int(
+            client.zcount(pending, nodetext.ENTITY_RANK * RANK_STEP, "+inf")
+        ),
+    }
+    leased = client.zrange(queue.key("sum", "job", job_id, "leased"), 0, -1)
+    if leased:
+        levels = {FILE: "files", DIRECTORY: "directories"}
+        for raw in client.hmget(queue.key("sum", "job", job_id, "task"), leased):
+            if raw is not None:
+                kind = raw.split(SEPARATOR)[TASK_CODE.index("k")]
+                waiting[levels.get(kind, "entities")] += 1
+    return waiting
 
 
 def retry_failed(cursor: Cursor, project: str | None = None) -> int:

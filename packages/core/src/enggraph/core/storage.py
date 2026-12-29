@@ -2059,6 +2059,7 @@ def summary_coverage(
     `manual` is what a person wrote through the MCP tool and is never
     overwritten, and the rest carry the line the parser took from the head of
     the file. A node with the summarize skip bit is counted apart, not owed.
+    A summary of a text its file no longer has is not counted as described.
     """
     cursor.execute(
         """
@@ -2071,6 +2072,7 @@ def summary_coverage(
                COUNT(*) FILTER (WHERE NOT s.skipped),
                COUNT(*) FILTER (
                    WHERE NOT s.skipped AND n.metadata ->> 'summary_source' = 'llm'
+                     AND (i.hash <> n.metadata ->> 'summary_file_hash') IS NOT TRUE
                ),
                COUNT(*) FILTER (
                    WHERE NOT s.skipped
@@ -2078,6 +2080,8 @@ def summary_coverage(
                ),
                COUNT(*) FILTER (WHERE s.skipped)
           FROM nodes AS n
+          LEFT JOIN indexed_files AS i
+            ON i.project = n.project AND i.file_path = n.file_path
          CROSS JOIN LATERAL (
              SELECT (COALESCE((n.metadata ->> 'skip')::int, 0) & %s) <> 0
                     AS skipped

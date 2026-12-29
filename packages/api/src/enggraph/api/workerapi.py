@@ -542,6 +542,10 @@ def embedding_summary(cursor: Cursor, project: str) -> dict[str, Any]:
     """Return what one project's vectors amount to, as a listing shows it."""
     settled = features.resolve(cursor, project, FEATURE_EMBEDDING)
     coverage = stats.read(project, "embedding")
+    depth = embedjobs.queue_depth(project)
+    # A changed file keeps its old vectors until its turn comes.
+    left = coverage["indexed_files"] - depth["pending"] - depth["running"]
+    coverage["files"] = min(coverage["files"], max(0, left))
     return {
         "project": project,
         "allowed": settled.allowed,
@@ -556,7 +560,7 @@ def embedding_summary(cursor: Cursor, project: str) -> dict[str, Any]:
         "batch": settled.batch,
         "tick_seconds": settled.tick_seconds,
         "budget_seconds": settled.budget_seconds,
-        "queue": embedjobs.queue_depth(project),
+        "queue": depth,
         **key_summary(settled),
         **coverage,
     }
@@ -633,6 +637,30 @@ def get_features(project: str) -> dict[str, Any]:
     return {"project": project, "features": settled}
 
 
+def less_waiting(counts: dict[str, Any], total: str, waiting: int) -> dict[str, Any]:
+    """Take what is queued again off what counts as described.
+
+    A summary being redone is still there, so by the graph alone a project
+    reads as finished while the model works through it.
+    """
+    left = max(0, counts[total] - counts["manual"] - waiting)
+    return {**counts, "described": min(counts["described"], left), "waiting": waiting}
+
+
+def summary_coverage_now(project: str, job_id: int | None) -> dict[str, Any]:
+    """Return the stored summary counts, less what the open job still owes."""
+    counts = stats.read(project, "summary")
+    waiting = {} if job_id is None else jobs.waiting_by_level(job_id)
+    levels = {
+        name: less_waiting(level, "total", waiting.get(name, 0))
+        for name, level in counts["levels"].items()
+    }
+    return {
+        **less_waiting(counts, "files", waiting.get("files", 0)),
+        "levels": levels,
+    }
+
+
 def summary_summary(cursor: Cursor, project: str) -> dict[str, Any]:
     """Return what one project's summaries amount to, as a listing shows it."""
     settled = features.resolve(cursor, project, FEATURE_SUMMARIZE)
@@ -657,7 +685,9 @@ def summary_summary(cursor: Cursor, project: str) -> dict[str, Any]:
         "job": None if open_job is None else int(open_job["id"]),
         "queue": jobs.queue_depth(project),
         **key_summary(settled),
-        **stats.read(project, "summary"),
+        **summary_coverage_now(
+            project, None if open_job is None else int(open_job["id"])
+        ),
     }
 
 
