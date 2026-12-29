@@ -290,6 +290,8 @@ Worth knowing:
   summarizing may happen at all, and status on/off is what a project that
   says nothing does. A project may state the opposite of that default; it
   cannot state the opposite of disabled.
+- **One project can be paused.** The button beside it on the **Queues** page
+  holds back its summaries and embeddings, and leaves the switches alone.
 - **A server that goes away costs the files nothing.** The batch is handed
   back with the attempt it spent returned, and the reason is logged once
   rather than once per file - so an afternoon with the GPU box off leaves the

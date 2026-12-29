@@ -547,6 +547,8 @@ def embedding_summary(cursor: Cursor, project: str) -> dict[str, Any]:
         "allowed": settled.allowed,
         "enabled": settled.enabled,
         "gated": settled.gated,
+        "paused": settled.paused,
+        "paused_globally": settled.paused_globally,
         "origin": settled.origins[features.ENABLED],
         "server_url": settled.server_url,
         "urls": candidates(settled.server_url),
@@ -598,6 +600,8 @@ def feature_summary(cursor: Cursor, project: str, name: str) -> dict[str, Any]:
         "allowed": settled.allowed,
         "enabled": settled.enabled,
         "gated": settled.gated,
+        "paused": settled.paused,
+        "paused_globally": settled.paused_globally,
         "server_url": settled.server_url,
         "batch": settled.batch,
         "tick_seconds": settled.tick_seconds,
@@ -639,6 +643,8 @@ def summary_summary(cursor: Cursor, project: str) -> dict[str, Any]:
         "allowed": settled.allowed,
         "enabled": settled.enabled,
         "gated": settled.gated,
+        "paused": settled.paused,
+        "paused_globally": settled.paused_globally,
         "origin": settled.origins[features.ENABLED],
         "server_url": settled.server_url,
         "batch": settled.batch,
@@ -1488,6 +1494,12 @@ def post_job(request: JobRequest) -> dict[str, Any]:
                 status_code=409,
                 detail=f"summarizing is switched off {where}; "
                 "turn it on from the dashboard settings",
+            )
+        if settled.enabled and not settled.running:
+            raise HTTPException(
+                status_code=409,
+                detail=f"summarizing {request.project} is paused; "
+                "resume it from the Queues page of the dashboard",
             )
         open_job = jobs.running_job(request.project)
         if open_job is not None:

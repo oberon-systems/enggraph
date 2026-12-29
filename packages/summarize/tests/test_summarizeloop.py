@@ -375,3 +375,24 @@ def test_a_file_with_no_text_fails_with_the_reason_and_is_not_skipped(
     assert args[3].file_path == "pkg/tests/__init__.py"
     assert args[4] == "the file is empty"
     queue.skip_tasks.assert_not_called()
+
+
+def test_a_paused_project_is_not_pushed(monkeypatch: pytest.MonkeyPatch) -> None:
+    """One big project is held back while the others go on."""
+    projects = [("alpha", "/a"), ("beta", "/b")]
+    monkeypatch.setattr(
+        summarizeloop, "list_readable_projects", lambda cursor: projects
+    )
+    monkeypatch.setattr(
+        summarizeloop.features,
+        "resolve",
+        lambda cursor, project, feature: summarizeloop.features.Feature(
+            name=feature,
+            allowed=True,
+            enabled=True,
+            server_url="http://gpu:8080",
+            origins={},
+            paused=project == "alpha",
+        ),
+    )
+    assert set(SummarizeLoop().targets(MagicMock())) == {"beta"}

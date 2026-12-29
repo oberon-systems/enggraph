@@ -194,7 +194,7 @@ class EmbedLoop:
                 unread.append(project)
                 continue
             settled = features.resolve(cursor, project, FEATURE_EMBEDDING)
-            if settled.enabled:
+            if settled.running:
                 enabled[project] = Target(
                     settled.server_url,
                     settled.server_key,

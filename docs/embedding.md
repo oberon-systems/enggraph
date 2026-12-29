@@ -122,6 +122,15 @@ then the global default. The enabled/disabled half is the `allowed` field and
 is read from the global level alone - a project cannot allow itself something
 the operator switched off.
 
+To hold one project back for a while, press **Pause** beside it on the
+**Queues** page. It stops both of that project's queues, summaries and
+embeddings, once the tick in progress ends, a minute or two by default. What
+is queued stays queued, search keeps the vectors there are, and **Resume**
+puts everything back as it was. The **queues on / off** switch above the table
+does the same to every project, and a project paused on its own stays paused
+when it is turned on again. Both are the `paused` field, of the project's row
+and of the global one, apart from the switches here; **Inherit** clears it too.
+
 Turning the status off stops the queue within a tick. The vectors already
 written stay, and `search_code` goes on using them.
 

@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "macros.html" import count, coverage_chip, switch %}
+{% from "macros.html" import count, coverage_chip, icon, switch %}
 {% from "project/queue_state.html" import not_processed %}
 
 {% macro progress(one) %}
@@ -38,11 +38,26 @@
   {% endif %}
 {% endmacro %}
 
+{% macro pause(row) %}
+  {% set path = '/api/projects/' ~ component(row.project) ~ '/features/' %}
+  {% set what = ('Resume' if row.paused else 'Pause') ~ ' summaries and embeddings of ' ~ row.project %}
+  <button type="button"
+          class="icon-button"
+          data-api="PUT {{ path }}summarize; PUT {{ path }}embedding"
+          data-body='{{ {"paused": not row.paused} | tojson }}'
+          title="{{ what }}{{ '' if row.paused else ': what is queued stays queued' }}. Takes a minute or two to be noticed."
+          aria-label="{{ what }}">{{ icon('index' if row.paused else 'pause') }}</button>
+{% endmacro %}
+
 {% block main %}
   <div class="head">
     <h1>Queues</h1>
     <form>
-      {{ switch('live', True, 'refreshing every 5s', title='ask again on a timer, or only when this page is opened', on='refreshing every 5s', off='refresh paused') }}
+      {{ switch('live', True, 'refreshing every 5s', title='ask again on a timer, or only when this page is opened', on='refreshing every 5s', off='refresh paused', remember='queues-live') }}
+    </form>
+    <form data-api="PUT /api/settings/features/summarize; PUT /api/settings/features/embedding"
+          data-submit-on-change>
+      {{ switch('paused', not folded.paused, 'queues off' if folded.paused else 'queues on', title='both queues of every project; what is queued stays queued', on='queues on', off='queues off', invert=True) }}
     </form>
     <button type="button"
             data-api="POST /api/summaries/retry; POST /api/embeddings/retry"
@@ -90,12 +105,13 @@
         <table class="grid grouped">
           <thead>
             <tr>
-              <td></td>
+              <td colspan="2"></td>
               <th colspan="5" scope="colgroup"><span>Summaries</span></th>
               <th colspan="5" scope="colgroup"><span>Embeddings</span></th>
             </tr>
             <tr>
               <th>Project</th>
+              <th title="stop both queues of one project, or let them go on">Pause</th>
               <th title="files a model has described, of the files there are">Files</th>
               <th title="directories a model has described, of those there are">Directories</th>
               <th title="symbols a model has described, of those there are">Symbols</th>
@@ -111,7 +127,12 @@
           <tbody>
             {% for row in folded.rows %}
               <tr>
-                <td><a href="{{ address('/projects/' ~ component(row.project), tab='settings') }}">{{ row.project }}</a></td>
+                <td><a href="{{ address('/projects/' ~ component(row.project), tab='settings') }}">{{ row.project }}</a>
+                  {% if row.paused or folded.paused %}<span class="chip schedule-off">paused</span>{% endif %}
+                </td>
+                <td>
+                  {% if row.enabled or row.paused %}{{ pause(row) }}{% endif %}
+                </td>
                 {{ progress(row.summarised) }}
                 {% for one in row.levels %}{{ progress(one) }}{% endfor %}
                 {{ queued(row.summary) }}

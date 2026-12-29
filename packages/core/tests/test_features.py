@@ -256,3 +256,18 @@ def test_the_global_level_inherits_only_the_defaults() -> None:
     parent = resolve(seeded, "_settings", FEATURE_EMBEDDING, inherited=True)
     assert parent.batch == 8
     assert parent.origins["batch"] == "default"
+
+
+def test_a_paused_project_stays_enabled_and_does_not_run() -> None:
+    """Resuming brings back what was chosen, so the switch is left alone."""
+    settled = embedding(**{"global": {"enabled": True}, "project": {"paused": True}})
+    assert (settled.enabled, settled.paused, settled.running) == (True, True, False)
+    assert settled.origins["enabled"] == "global"
+    assert embedding(**{"global": {"enabled": True}}).running is True
+
+
+def test_a_global_pause_holds_every_queue_and_is_told_apart() -> None:
+    """A project paused on its own stays paused when the global one ends."""
+    settled = embedding(**{"global": {"enabled": True, "paused": True}})
+    assert (settled.paused, settled.paused_globally) == (False, True)
+    assert settled.running is False

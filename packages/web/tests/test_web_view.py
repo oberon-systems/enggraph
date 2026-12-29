@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
 
+import pytest
+
 from enggraph.web import pages, queues, view
 from enggraph.web.routes.records import around_node
 from enggraph.web.routes.skills import frontmatter_name
@@ -163,3 +165,37 @@ def test_the_queues_fold_over_every_project() -> None:
     assert first["note"] == "the push loop is off in this process"
     assert folded["rows"][0]["embedded"]["enabled"] is False
     assert folded["counted"] is None
+
+
+@pytest.mark.parametrize("paused", [True, False])
+def test_the_queues_page_pauses_and_resumes_a_project(paused: bool) -> None:
+    """Hold that one button writes both queues of its project."""
+    state = {"project": "alpha", "enabled": True, "gated": False, "paused": paused}
+    summary = {**state, "files": 2, "manual": 0, "described": 1, "queue": {}}
+    folded = queues.fold(
+        {"loop": True, "stats_at": None, "summaries": [summary]},
+        {"model": "m", "chunk_chars": 1, "embeddings": [{**state, "queue": {}}]},
+    )
+    page = pages.render("queues.html", section="/queues", folded=folded).body.decode()
+    path = "/api/projects/alpha/features/"
+    assert f'data-api="PUT {path}summarize; PUT {path}embedding"' in page
+    assert f"""data-body='{{"paused": {str(not paused).lower()}}}'""" in page
+    assert (">paused</span>" in page) is paused
+
+
+@pytest.mark.parametrize("paused", [True, False])
+def test_one_switch_holds_the_queues_of_every_project(paused: bool) -> None:
+    """Hold that the switch shows the global pause and writes both features."""
+    state = {"project": "alpha", "enabled": True, "gated": False}
+    held = {**state, "paused": False, "paused_globally": paused, "queue": {}}
+    summary = {**held, "files": 2, "manual": 0, "described": 1}
+    folded = queues.fold(
+        {"loop": True, "stats_at": None, "summaries": [summary]},
+        {"model": "m", "chunk_chars": 1, "embeddings": [held]},
+    )
+    page = pages.render("queues.html", section="/queues", folded=folded).body.decode()
+    path = "/api/settings/features/"
+    assert f'data-api="PUT {path}summarize; PUT {path}embedding"' in page
+    assert (">queues off</span>" in page) is paused
+    assert "Pause summaries and embeddings of alpha" in page
+    assert 'data-remember="queues-live"' in page

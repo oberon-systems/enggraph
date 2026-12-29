@@ -108,6 +108,8 @@ def _row(summary: dict[str, Any], embedding: dict[str, Any] | None) -> dict[str,
         )
     return {
         "project": summary["project"],
+        "enabled": summary["enabled"] or vectors["enabled"],
+        "paused": bool(summary.get("paused") or vectors.get("paused")),
         "summary": summary,
         "embedding": vectors,
         "summarised": _progress(
@@ -203,4 +205,5 @@ def fold(summaries: dict[str, Any], embeddings: dict[str, Any]) -> dict[str, Any
     counted = None
     if stats_at is not None:
         counted = jsjson.instant(datetime.fromtimestamp(stats_at, UTC))
-    return {"tiles": tiles, "rows": rows, "counted": counted}
+    paused = any(one.get("paused_globally") for one in [*described, *vectors])
+    return {"tiles": tiles, "rows": rows, "counted": counted, "paused": paused}

@@ -120,7 +120,7 @@
       if (control.dataset.inherited !== undefined && !control.dataset.touched) {
         return undefined;
       }
-      return control.checked;
+      return control.checked === (control.dataset.invert === undefined);
     }
     const raw =
       control.dataset.trim === undefined ? control.value : control.value.trim();
@@ -581,6 +581,27 @@
     }
   }
 
+  // A switch the browser keeps for itself: nothing on the server depends on it.
+  function remember(control) {
+    try {
+      window.localStorage.setItem(control.dataset.remember, control.checked);
+    } catch {
+      return;
+    }
+  }
+
+  function recall(control) {
+    try {
+      const kept = window.localStorage.getItem(control.dataset.remember);
+      if (kept !== null) {
+        control.checked = kept === "true";
+        slide(control);
+      }
+    } catch {
+      return;
+    }
+  }
+
   function untested(form) {
     const url = form.querySelector("[data-probed][name=server_url]");
     if (url === null || form.dataset.probe === undefined) {
@@ -807,6 +828,9 @@
     for (const select of root.querySelectorAll("select[data-picker]")) {
       enhancePicker(select);
     }
+    for (const control of root.querySelectorAll("input[data-remember]")) {
+      recall(control);
+    }
     for (const form of root.querySelectorAll("form")) {
       if (form.dataset.draft) {
         restore(form);
@@ -951,6 +975,9 @@
     }
     if (control.type === "checkbox") {
       slide(control);
+    }
+    if (control.dataset.remember !== undefined) {
+      remember(control);
     }
     if (control.dataset.probed !== undefined) {
       untest(control.form);

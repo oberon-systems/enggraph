@@ -144,7 +144,7 @@ class SummarizeLoop:
         wanted: dict[str, tuple[str, str, int]] = {}
         for project, _ in list_readable_projects(cursor):
             settled = features.resolve(cursor, project, FEATURE_SUMMARIZE)
-            if not settled.enabled:
+            if not settled.running:
                 continue
             # The switch alone is not an invitation: without an address there
             # is nothing to push at, and the pull paths still work.

@@ -322,6 +322,28 @@ def test_a_lock_file_is_finished_unread_and_without_chunks(
     assert finished == [("crates/Cargo.lock", True)]
 
 
+def test_a_paused_project_is_left_out_of_the_drain(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """One big project is held back while the others go on."""
+    projects = [("alpha", "/a"), ("beta", "/b")]
+    monkeypatch.setattr(embedloop, "list_readable_projects", lambda cursor: projects)
+    monkeypatch.setattr(embedloop.trees, "of", lambda project: MagicMock())
+    monkeypatch.setattr(
+        embedloop.features,
+        "resolve",
+        lambda cursor, project, feature: embedloop.features.Feature(
+            name=feature,
+            allowed=True,
+            enabled=True,
+            server_url="http://gpu:8085",
+            origins={},
+            paused=project == "alpha",
+        ),
+    )
+    assert set(EmbedLoop()._enabled(MagicMock())) == {"beta"}
+
+
 def test_a_file_the_index_dropped_leaves_the_queue_unembedded(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

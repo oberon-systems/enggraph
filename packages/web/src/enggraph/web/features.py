@@ -83,6 +83,10 @@ def read_feature(body: object, root: bool = False) -> dict[str, Any] | None:
     enabled = _switch(body, "enabled")
     if enabled is not MISSING:
         value["enabled"] = enabled
+    # Kept only while it holds: resuming takes the field away.
+    paused = _switch(body, "paused")
+    if paused is not MISSING:
+        value["paused"] = paused or None
     url = _server_url(body)
     if url is not None:
         value["server_url"] = None if url == "" else url

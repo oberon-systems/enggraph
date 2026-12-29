@@ -162,3 +162,12 @@ def test_a_token_does_not_follow_the_server_to_a_new_address(stored: Stored) -> 
     moved = {"server_url": "http://beta.example.com", "server_key": "other"}
     projects.save_feature("alpha", "summarize", moved)
     assert stored.settings["summarize"]["server_key"] == "other"
+
+
+def test_a_pause_is_stored_and_a_resume_takes_it_away() -> None:
+    """Hold that a pause touches nothing else, at any level."""
+    assert read_feature({"paused": True}) == {"paused": True}
+    assert read_feature({"paused": False}) == {"paused": None}
+    assert read_feature({"paused": True}, root=True) == {"paused": True}
+    with pytest.raises(HttpError):
+        read_feature({"paused": "yes"})

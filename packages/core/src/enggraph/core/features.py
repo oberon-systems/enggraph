@@ -38,6 +38,9 @@ LOG = logging.getLogger(__name__)
 # turning itself on, which is the opposite of a default.
 ALLOWED = "allowed"
 ENABLED = "enabled"
+# Said by a project about its own queues, or globally about every queue. Work
+# waits while either holds, and the switch above keeps what was chosen there.
+PAUSED = "paused"
 SERVER_URL = "server_url"
 # The token a published server wants, and when it was last written. The pair
 # travels together: a key with no date could not be reported as due for
@@ -91,6 +94,13 @@ class Feature:
     budget_seconds: int = 60
     chunk_chars: int = 1500
     chunk_overlap: int = 5
+    paused: bool = False
+    paused_globally: bool = False
+
+    @property
+    def running(self) -> bool:
+        """Whether the queue behind this feature may be worked on now."""
+        return self.enabled and not (self.paused or self.paused_globally)
 
     @property
     def gated(self) -> bool:
@@ -212,7 +222,8 @@ def resolve(
     `inherited` skips the project's own row: what it would get by saying nothing.
     """
     defaults = FEATURE_DEFAULTS[feature]
-    allowed = clean_enabled(stored(cursor, SETTINGS_PROJECT, feature).get(ALLOWED))
+    root = stored(cursor, SETTINGS_PROJECT, feature)
+    allowed = clean_enabled(root.get(ALLOWED))
     if allowed is False:
         return Feature(
             name=feature,
@@ -232,10 +243,13 @@ def resolve(
     found: dict[str, tuple[Origin, bool | str | int]] = {}
     said_by: dict[str, str] = {}
     urls: dict[str, object] = {}
+    paused = False
     for origin, name in levels(cursor, project):
         if inherited and name == project:
             continue
         level = stored(cursor, name, feature)
+        if name == project:
+            paused = clean_enabled(level.get(PAUSED)) is True
         if level.get(SERVER_URL) is not None:
             urls[name] = clean_url(level[SERVER_URL])
         for field in FIELDS:
@@ -267,5 +281,7 @@ def resolve(
         budget_seconds=int(settled[BUDGET_SECONDS][1]),
         chunk_chars=int(settled[CHUNK_CHARS][1]),
         chunk_overlap=int(settled[CHUNK_OVERLAP][1]),
+        paused=paused,
+        paused_globally=clean_enabled(root.get(PAUSED)) is True,
         origins={field: settled[field][0] for field in FIELDS},
     )

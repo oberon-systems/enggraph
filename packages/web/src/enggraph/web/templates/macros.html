@@ -120,12 +120,12 @@
   {% endif %}
 {%- endmacro %}
 
-{% macro switch(name, checked, label, inherited=False, disabled=False, title=None, on=None, off=None, unset=False) %}
+{% macro switch(name, checked, label, inherited=False, disabled=False, title=None, on=None, off=None, unset=False, invert=False, remember=None) %}
   {% set state = 'switch-gated' if disabled else ('switch-inherited' if inherited else ('switch-on' if checked else 'switch-off')) %}
   <label class="switch {{ state }}" {% if title %}title="{{ title }}"{% endif %}>
     <input type="checkbox"
            name="{{ name }}"
-           {{ 'checked' if checked }} {{ 'disabled' if disabled }} {{ 'data-inherited' if inherited or unset }}>
+           {{ 'checked' if checked }} {{ 'disabled' if disabled }} {{ 'data-inherited' if inherited or unset }}{{ ' data-invert' if invert }}{% if remember %} data-remember="{{ remember }}"{% endif %}>
     <span class="slider" aria-hidden="true"></span>
     <span class="switch-label"
           {% if on %}data-on="{{ on }}" data-off="{{ off }}"{% endif %}>{{ label }}</span>
