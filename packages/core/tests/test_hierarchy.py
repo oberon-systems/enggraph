@@ -118,7 +118,8 @@ class Scripted:
     def execute(self, sql: str, params: tuple[Any, ...] = ()) -> None:
         """Keep the statement; a SELECT takes the next answer."""
         self.sent.append((sql.strip(), params))
-        if sql.strip().startswith("SELECT"):
+        returning = "RETURNING" in sql and self.answers
+        if sql.strip().startswith("SELECT") or returning:
             self.rows = self.answers.pop(0)
 
     def fetchall(self) -> list[Any]:
@@ -139,6 +140,7 @@ def test_a_landing_file_read_again_rewrites_only_its_directory() -> None:
             ("src/", "src/beta.py", "Runs beta."),
         ],
         [("",)],
+        [("src/",)],
     )
     rewritten = hierarchy.refresh_landings(
         cursor,  # type: ignore[arg-type]
@@ -146,9 +148,12 @@ def test_a_landing_file_read_again_rewrites_only_its_directory() -> None:
         ["src/README.md", "src/beta.py", "src/alpha/queue.py"],
     )
     assert rewritten == 1
-    sql, params = cursor.sent[-1]
-    assert sql.startswith("UPDATE nodes")
+    (params,) = [
+        params for sql, params in cursor.sent if sql.startswith("UPDATE nodes")
+    ]
     assert params[:2] == (["src/"], ["Holds the alpha services."])
+    marked = [params[1:] for sql, params in cursor.sent if "INTO owed_work" in sql]
+    assert marked == [("summary", ["./", "src/"]), ("vector", ["src/"])]
 
 
 def test_files_that_are_no_landing_touch_no_directory() -> None:

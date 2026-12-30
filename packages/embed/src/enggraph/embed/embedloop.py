@@ -18,11 +18,10 @@ import threading
 import time
 from typing import NamedTuple
 
-import valkey
 from psycopg2.extensions import connection as Connection
 from psycopg2.extensions import cursor as Cursor
 
-from enggraph.core import embedjobs, failures, features, queue, trees
+from enggraph.core import embedjobs, failures, features, owedwork, queue, trees
 from enggraph.core.config import (
     EMBED_BATCH,
     EMBED_CHUNK_CHARS,
@@ -44,6 +43,7 @@ from enggraph.core.storage import (
     NodeGone,
     entity_starts,
     existing_nodes,
+    fill_owed_summary_vectors,
     get_db_connection,
     list_readable_projects,
     replace_file_embeddings,
@@ -58,22 +58,13 @@ EMBED_FAILED = "embedding the file failed"
 EMBED_SLOW = "the embedding server timed out on the file"
 EMBED_REJECTED = "the embedding server rejected the file"
 
-# How long a sweep of a project for work nobody enqueued holds. It reads every
-# chunk, and an index run enqueues what it changed, so this catches the rest: a
-# project switched on late, other chunk settings. Kept across restarts.
-SWEEP_EVERY_SECONDS = 21600
-# A sweep the database refused is tried again after this long.
-SWEEP_RETRY_SECONDS = 300
+# A project the database refused to queue is tried again after this long.
+QUEUE_RETRY_SECONDS = 300
 FORGET_EVERY_SECONDS = 300
-# Summaries owed are read this many at a time. A project that owes none is
-# asked again once a writer marks it, or after this long in case one did not.
+# How many marked items are read at a time when summaries are embedded.
 SUMMARY_PREFETCH = 512
-SUMMARY_RECHECK_SECONDS = 21600
-# A pass reads every summary of the project, so a mark waits this long after
-# the last pass: an index run marks a whole project.
-SUMMARY_PASS_GAP_SECONDS = 60
-# A node marked before its summary committed is asked once more this much later.
-SUMMARY_SETTLE_SECONDS = 10
+# A summary the server refused is asked again after this long.
+SUMMARY_REFUSED_SECONDS = 21600
 
 
 def embed_text(rel_path: str, piece: Chunk) -> str:
@@ -112,11 +103,8 @@ class EmbedLoop:
         self._quiet = False
         self._silent = False
         self._embedders: dict[tuple[str, str], Embedder] = {}
-        self._owed: dict[str, list[tuple[str, str, int]]] = {}
-        self._passes: dict[str, str] = {}
-        self._clean_at: dict[str, float] = {}
-        self._marked: set[str] = set()
-        self._settling: dict[str, dict[str, float]] = {}
+        self._owed: dict[str, list[tuple[str, str, int, str]]] = {}
+        self._retry_at: dict[str, float] = {}
 
     def start(self) -> None:
         """Run the loop on a thread of its own."""
@@ -151,8 +139,7 @@ class EmbedLoop:
             with conn.cursor() as cursor:
                 enabled = self._enabled(cursor)
             conn.commit()
-            # A project whose server does not answer is neither swept nor
-            # drained: asking what it owes scans every chunk it has.
+            # What a project owes stays recorded while its server is away.
             enabled = {
                 project: target
                 for project, target in enabled.items()
@@ -160,7 +147,6 @@ class EmbedLoop:
             }
             if not enabled:
                 return False
-            self._take_marks()
             # The loop's own pace comes from the global level: a poll
             # interval and a work budget belong to the process rather than to
             # whichever project it is draining.
@@ -173,7 +159,7 @@ class EmbedLoop:
             if now - self._forgot >= FORGET_EVERY_SECONDS:
                 self._forgot = now
                 self._forget_gone(conn)
-            self._sweep(conn, enabled)
+            self._enqueue(conn, enabled)
             return self._drain(conn, enabled)
         finally:
             conn.close()
@@ -223,23 +209,26 @@ class EmbedLoop:
             LOG.info("Forgetting the queue of %s: no such project", project)
             queue.forget_project(project)
 
-    def _sweep(self, conn: Connection, enabled: dict[str, Target]) -> None:
-        """Enqueue the files without vectors of each project not swept lately."""
+    def _enqueue(self, conn: Connection, enabled: dict[str, Target]) -> None:
+        """Queue the files each project is recorded to owe."""
+        now = time.monotonic()
         for project, target in sorted(enabled.items()):
-            version = embedjobs.version_of(self._model, target.chunk_chars)
-            if embedjobs.swept(project, version):
+            if now < self._retry_at.get(project, 0.0):
                 continue
-            embedjobs.mark_swept(project, version, SWEEP_EVERY_SECONDS)
             try:
                 with conn.cursor() as cursor:
-                    written = embedjobs.enqueue_project(
+                    with queue.slow(f"recording the vectors {project} owes"):
+                        embedjobs.fill_owed(
+                            cursor, project, self._model, target.chunk_chars
+                        )
+                    written = embedjobs.enqueue_owed(
                         cursor, project, self._model, target.chunk_chars
                     )
                 conn.commit()
             except Exception:  # noqa: BLE001 - one project must not stop the rest
                 conn.rollback()
                 LOG.exception("Could not queue %s for embedding", project)
-                embedjobs.mark_swept(project, version, SWEEP_RETRY_SECONDS)
+                self._retry_at[project] = now + QUEUE_RETRY_SECONDS
                 continue
             if written:
                 LOG.info("Queued %d file(s) of %s for embedding", written, project)
@@ -315,10 +304,11 @@ class EmbedLoop:
         node_id = truncate(rel_path, MAX_NODE_ID_LENGTH)
         with conn.cursor() as cursor:
             known = existing_nodes(cursor, project, [node_id])
+            if not known:
+                # Queued before an index run dropped it: nothing would hold a vector.
+                embedjobs.drop_task(cursor, project, rel_path)
         conn.commit()
         if not known:
-            # Queued before an index run dropped it: nothing would hold a vector.
-            embedjobs.drop_task(project, rel_path)
             return True
         # A lock file is done as an empty one is: its pins are nodes, and its
         # text would only crowd vector search.
@@ -391,10 +381,15 @@ class EmbedLoop:
                     rows,
                     chunk_chars,
                 )
+                owedwork.file_embedded(
+                    cursor, task["project"], task["file_path"], task["content_hash"]
+                )
             conn.commit()
         except NodeGone:
             conn.rollback()
-            embedjobs.drop_task(task["project"], task["file_path"])
+            with conn.cursor() as cursor:
+                embedjobs.drop_task(cursor, task["project"], task["file_path"])
+            conn.commit()
             return None
         return written
 
@@ -407,8 +402,20 @@ class EmbedLoop:
             return 0
         try:
             vectors = self._vectors(
-                embedder, [f"{node_id}\n{summary}" for node_id, summary, _ in owed]
+                embedder, [f"{node_id}\n{summary}" for node_id, summary, *_ in owed]
             )
+        except EmbedRejected as refused:
+            LOG.info("Summaries of %s: %s", project, refused)
+            with conn.cursor() as cursor:
+                owedwork.postpone(
+                    cursor,
+                    project,
+                    owedwork.SUMMARY_VECTORS,
+                    [one for node_id, _, _, path in owed for one in (node_id, path)],
+                    SUMMARY_REFUSED_SECONDS,
+                )
+            conn.commit()
+            return len(owed)
         except EmbedError as refused:
             if not self._quiet:
                 LOG.info("Summaries of %s: %s", project, refused)
@@ -417,7 +424,9 @@ class EmbedLoop:
         self._quiet = False
         try:
             with conn.cursor() as cursor:
-                for (node_id, summary, line), vector in zip(owed, vectors, strict=True):
+                for (node_id, summary, line, _), vector in zip(
+                    owed, vectors, strict=True
+                ):
                     replace_summary_embedding(
                         cursor, project, node_id, summary, self._model, line, vector
                     )
@@ -426,7 +435,6 @@ class EmbedLoop:
             # An index run replaced the nodes the buffer names; read them again.
             conn.rollback()
             self._owed.pop(project, None)
-            self._passes[project] = ""
             LOG.info("Summaries of %s changed under the buffer; rereading", project)
             return 0
         LOG.debug("Embedded %d summaries of %s", len(owed), project)
@@ -434,103 +442,48 @@ class EmbedLoop:
 
     def _next_summaries(
         self, conn: Connection, project: str, batch: int
-    ) -> list[tuple[str, str, int]]:
-        """Take a batch of owed summaries from the buffer, refilling it when empty.
-
-        The nodes a writer marked come first; a pass over the whole project
-        only once it is marked as a whole or its recheck is due.
-        """
-        buffered = self._owed.get(project) or self._changed(conn, project)
-        if not buffered:
-            if not self._pass_open(project):
-                return []
-            with conn.cursor() as cursor:
-                buffered = summaries_owed(
-                    cursor,
-                    project,
-                    self._model,
-                    SUMMARY_PREFETCH,
-                    self._passes[project],
-                )
-            conn.commit()
-            if len(buffered) < SUMMARY_PREFETCH:
-                del self._passes[project]
-                self._clean_at[project] = time.monotonic()
-                if project not in self._marked:
-                    queue.client().set(
-                        self._clean_key(project),
-                        self._model,
-                        ex=SUMMARY_RECHECK_SECONDS,
-                    )
-            else:
-                self._passes[project] = buffered[-1][0]
-            if not buffered:
-                return []
+    ) -> list[tuple[str, str, int, str]]:
+        """Take a batch of owed summaries from the buffer, refilling it when empty."""
+        buffered = self._owed.get(project) or self._read_owed(conn, project)
         self._owed[project] = buffered[batch:]
         return buffered[:batch]
 
-    def _changed(self, conn: Connection, project: str) -> list[tuple[str, str, int]]:
-        """Read the owed summaries among the nodes a writer marked."""
-        now = time.monotonic()
-        waiting = self._settling.setdefault(project, {})
-        again = {
-            node for node, at in waiting.items() if now - at >= SUMMARY_SETTLE_SECONDS
-        }
-        fresh = queue.take_summary_changes(project, SUMMARY_PREFETCH)
-        asked = fresh | again
-        if not asked:
-            return []
-        for node in again:
-            del waiting[node]
-        with conn.cursor() as cursor:
-            owed = summaries_owed(
-                cursor, project, self._model, len(asked), among=sorted(asked)
-            )
-        conn.commit()
-        for node in fresh - {row[0] for row in owed}:
-            waiting[node] = now
-        return owed
+    def _read_owed(
+        self, conn: Connection, project: str
+    ) -> list[tuple[str, str, int, str]]:
+        """Read the next marked summaries with no vector, dropping the marks of others.
 
-    def _take_marks(self) -> None:
-        """Collect the projects whose summaries a writer changed."""
-        try:
-            marked = queue.take_summaries_changed()
-            for project in marked:
-                queue.client().delete(self._clean_key(project))
-            self._marked |= marked
-        except valkey.ValkeyError:
-            LOG.warning("Could not read which summaries changed")
-
-    def _clean_key(self, project: str) -> str:
-        return queue.key("embed", project, "clean")
-
-    def _recall_clean(self, project: str) -> None:
-        """Take over the last pass of an earlier process, by this model."""
-        held = queue.standing(self._clean_key(project))
-        if held is not None and held[0] == self._model:
-            age = SUMMARY_RECHECK_SECONDS - held[1]
-            self._clean_at[project] = time.monotonic() - age
-
-    def _pass_open(self, project: str) -> bool:
-        """Say whether a project's owed summaries are to be read now.
-
-        A pass runs from the first id to the last, and starts when a writer
-        marked the project, when it was never read, or once the recheck is due.
+        A mark goes only here, once its vectors are seen written, so a batch
+        lost with the process is read again.
         """
-        if project in self._passes:
-            return True
-        if project not in self._clean_at:
-            self._recall_clean(project)
-        clean_at = self._clean_at.get(project)
-        if clean_at is not None:
-            idle = time.monotonic() - clean_at
-            if idle < SUMMARY_PASS_GAP_SECONDS:
-                return False
-            if project not in self._marked and idle < SUMMARY_RECHECK_SECONDS:
-                return False
-        self._marked.discard(project)
-        self._passes[project] = ""
-        return True
+        with conn.cursor() as cursor:
+            if not owedwork.filled(
+                cursor, project, owedwork.SUMMARY_VECTORS, self._model
+            ):
+                with queue.slow(f"recording the summary vectors {project} owes"):
+                    fill_owed_summary_vectors(cursor, project, self._model)
+                conn.commit()
+            while True:
+                rows = owedwork.owed(
+                    cursor, project, owedwork.SUMMARY_VECTORS, SUMMARY_PREFETCH
+                )
+                if not rows:
+                    break
+                found = summaries_owed(
+                    cursor, project, self._model, [row.item for row in rows]
+                )
+                kept = {one for node_id, *_, path in found for one in (node_id, path)}
+                owedwork.settle(
+                    cursor,
+                    project,
+                    owedwork.SUMMARY_VECTORS,
+                    [(row.item, row.marked_at) for row in rows if row.item not in kept],
+                )
+                conn.commit()
+                if found:
+                    return found
+        conn.commit()
+        return []
 
     def _vectors(self, embedder: Embedder, texts: list[str]) -> list[list[float]]:
         """Embed every chunk of a file, a batch at a time."""

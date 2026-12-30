@@ -60,9 +60,9 @@ def subject(node: Node) -> str:
 
 
 def directory_texts(
-    cursor: Cursor, project: str, limit: int, only: str | None = None
+    cursor: Cursor, project: str, limit: int, directories: list[str]
 ) -> dict[str, str]:
-    """Return each directory's listing of its children and their summaries."""
+    """Return the listing of each of these: its children and their summaries."""
     cursor.execute(
         """
         SELECT e.source_id, n.id, COALESCE(n.summary, '')
@@ -70,10 +70,10 @@ def directory_texts(
           JOIN nodes AS n
             ON n.project = e.project AND n.id = e.target_id
          WHERE e.project = %s AND e.metadata ->> 'source' = %s
-           AND (%s::text IS NULL OR e.source_id = %s)
+           AND e.source_id = ANY(%s)
          ORDER BY e.source_id, (n.type <> %s), n.id;
         """,
-        (project, EDGE_SOURCE, only, only, DIRECTORY),
+        (project, EDGE_SOURCE, directories, DIRECTORY),
     )
     lines: dict[str, list[str]] = {}
     for directory, child, summary in cursor.fetchall():
@@ -89,7 +89,7 @@ def directory_texts(
 
 def directory_text(cursor: Cursor, project: str, node_id: str, limit: int) -> str:
     """Return one directory's listing, as `directory_texts` builds it."""
-    return directory_texts(cursor, project, limit, node_id).get(node_id, "")
+    return directory_texts(cursor, project, limit, [node_id]).get(node_id, "")
 
 
 def entity_text(

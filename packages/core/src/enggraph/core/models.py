@@ -383,6 +383,29 @@ class SummaryWordsFilled(SQLModel, table=True):
     filled_at: datetime | None = Field(default=None, sa_type=STAMP)
 
 
+class OwedWork(SQLModel, table=True):
+    """A file, a directory or a node one queue of a project still has to do."""
+
+    __tablename__ = "owed_work"
+
+    project: str = Field(primary_key=True, max_length=64)
+    queue: str = Field(primary_key=True, max_length=16)
+    item: str = Field(primary_key=True, sa_type=Text)
+    content_hash: str = Field(default="", max_length=64)
+    marked_at: datetime = Field(sa_type=STAMP)
+
+
+class OwedWorkFilled(SQLModel, table=True):
+    """A queue whose project had its earlier work recorded, and for which version."""
+
+    __tablename__ = "owed_work_filled"
+
+    project: str = Field(primary_key=True, max_length=64)
+    queue: str = Field(primary_key=True, max_length=16)
+    version: str = Field(sa_type=Text)
+    filled_at: datetime = Field(sa_type=STAMP)
+
+
 class CodeReference(SQLModel, table=True):
     """An import, a call or a base one symbol of a file names, unresolved."""
 

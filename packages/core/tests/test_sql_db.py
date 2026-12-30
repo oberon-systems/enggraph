@@ -20,7 +20,16 @@ import pytest
 from psycopg2.extensions import connection as Connection
 from psycopg2.extensions import cursor as Cursor
 
-from enggraph.core import db, embedjobs, gitlinks, jobs, queue, storage
+from enggraph.core import (
+    db,
+    embedjobs,
+    gitlinks,
+    hierarchy,
+    jobs,
+    owedwork,
+    queue,
+    storage,
+)
 from enggraph.core.config import EMBED_DIM
 from enggraph.core.nodetext import ENTITY, FILE, Node
 
@@ -108,6 +117,28 @@ def cursor(connection: Connection) -> Iterator[Cursor]:
         cur.close()
 
 
+def enqueue(cursor: Cursor, project: str, model: str) -> int:
+    """Queue what a project owes, as a tick of the embedding loop does."""
+    embedjobs.fill_owed(cursor, project, model)
+    return embedjobs.enqueue_owed(cursor, project, model)
+
+
+def embed(cursor: Cursor, task: dict[str, str]) -> None:
+    """Write the vectors of one claimed file, as the embedding loop does."""
+    storage.replace_file_embeddings(
+        cursor,
+        task["project"],
+        task["file_path"],
+        task["content_hash"],
+        "model-a",
+        [(0, 1, 3, "body", [0.1] * EMBED_DIM)],
+    )
+    owedwork.file_embedded(
+        cursor, task["project"], task["file_path"], task["content_hash"]
+    )
+    embedjobs.finish(task)
+
+
 def test_statements_are_found() -> None:
     """The collector sees the package's SQL at all."""
     assert len(statements()) > 30
@@ -133,8 +164,8 @@ def test_queue_reaches_full_coverage(cursor: Cursor) -> None:
     # No hash: the case the queue once could never pick up.
     storage.upsert_file_node(cursor, project, "src/unhashed.py", "unhashed")
 
-    assert embedjobs.enqueue_project(cursor, project, "model-a") == 2
-    assert embedjobs.enqueue_project(cursor, project, "model-a") == 0
+    assert enqueue(cursor, project, "model-a") == 2
+    assert enqueue(cursor, project, "model-a") == 0
 
     tasks = embedjobs.claim([project], 10, 60)
     assert sorted(task["file_path"] for task in tasks) == [
@@ -144,21 +175,13 @@ def test_queue_reaches_full_coverage(cursor: Cursor) -> None:
     assert embedjobs.queue_depth(project)["running"] == 2
 
     for task in tasks:
-        storage.replace_file_embeddings(
-            cursor,
-            project,
-            task["file_path"],
-            task["content_hash"],
-            "model-a",
-            [(0, 1, 3, "body", [0.1] * EMBED_DIM)],
-        )
-        embedjobs.finish(task)
+        embed(cursor, task)
 
     coverage = storage.embedding_coverage(cursor, "model-a", {})[project]
     assert coverage["files"] == coverage["indexed_files"] == 2
     assert coverage["chunks"] == 2
     assert embedjobs.queue_depth(project)["done"] == 2
-    assert embedjobs.enqueue_project(cursor, project, "model-a") == 0
+    assert enqueue(cursor, project, "model-a") == 0
 
 
 def test_model_switch_requeues(cursor: Cursor) -> None:
@@ -166,36 +189,27 @@ def test_model_switch_requeues(cursor: Cursor) -> None:
     project = f"alpha-{uuid.uuid4().hex[:8]}"
     storage.ensure_project(cursor, project, f"/srv/{project}")
     storage.upsert_file_node(cursor, project, "src/a.py", "a")
-    embedjobs.enqueue_project(cursor, project, "model-a")
+    enqueue(cursor, project, "model-a")
     for task in embedjobs.claim([project], 10, 60):
         embedjobs.finish(task)
 
-    assert embedjobs.enqueue_project(cursor, project, "model-b") == 1
+    assert enqueue(cursor, project, "model-b") == 1
 
 
-def test_chunker_revision_requeues(cursor: Cursor) -> None:
+def test_chunker_revision_requeues(
+    cursor: Cursor, monkeypatch: pytest.MonkeyPatch
+) -> None:
     """Chunks cut by an older chunker make the file work again."""
     project = f"alpha-{uuid.uuid4().hex[:8]}"
     storage.ensure_project(cursor, project, f"/srv/{project}")
     storage.upsert_file_node(cursor, project, "src/a.py", "a")
-    embedjobs.enqueue_project(cursor, project, "model-a")
+    enqueue(cursor, project, "model-a")
     for task in embedjobs.claim([project], 10, 60):
-        storage.replace_file_embeddings(
-            cursor,
-            project,
-            task["file_path"],
-            task["content_hash"],
-            "model-a",
-            [(0, 1, 3, "body", [0.1] * EMBED_DIM)],
-        )
-        embedjobs.finish(task)
-    assert embedjobs.enqueue_project(cursor, project, "model-a") == 0
+        embed(cursor, task)
+    assert enqueue(cursor, project, "model-a") == 0
 
-    cursor.execute(
-        "UPDATE chunks SET chunker = chunker - 1 WHERE project = %s;",
-        (project,),
-    )
-    assert embedjobs.enqueue_project(cursor, project, "model-a") == 1
+    monkeypatch.setattr(embedjobs, "CHUNKER_REVISION", embedjobs.CHUNKER_REVISION + 1)
+    assert enqueue(cursor, project, "model-a") == 1
 
 
 def test_a_constant_cuts_no_entity_and_is_owed_no_summary(cursor: Cursor) -> None:
@@ -215,6 +229,7 @@ def test_a_constant_cuts_no_entity_and_is_owed_no_summary(cursor: Cursor) -> Non
     assert storage.entity_lines(cursor, project, "a.py") == [(run[0], 1)]
     assert [line for line, _ in storage.entity_starts(cursor, project, "a.py")] == [1]
     assert storage.list_entities_without_llm_summary(cursor, project) == [run]
+    jobs.fill_owed(cursor, project)
     assert jobs.owed_entities(cursor, project, False, ("", ""), 10) == [run]
 
 
@@ -310,6 +325,7 @@ def test_an_entity_its_parser_spanned_is_owed_a_summary(cursor: Cursor) -> None:
     assert storage.entity_end(cursor, project, node[0]) == 9
     assert storage.entity_end(cursor, project, "run.sh::main") is None
     assert storage.list_entities_without_llm_summary(cursor, project) == [node]
+    jobs.fill_owed(cursor, project)
     assert jobs.owed_entities(cursor, project, False, ("", ""), 10) == [node]
 
     storage.upsert_entity_node(
@@ -345,12 +361,130 @@ def test_a_file_read_again_is_refreshed_without_the_rest_of_its_project(
     assert [row[0] for row in cursor.fetchall()] == ["run.sh"]
 
 
+def marked(cursor: Cursor, project: str, name: str) -> list[str]:
+    """Return the items a project owes one queue."""
+    return [row.item for row in owedwork.owed(cursor, project, name)]
+
+
+def clear_marks(cursor: Cursor, project: str) -> None:
+    """Drop everything a project owes, as if every queue had drained."""
+    cursor.execute("DELETE FROM owed_work WHERE project = %s;", (project,))
+
+
+def test_an_indexed_file_owes_every_queue_and_only_what_changed(
+    cursor: Cursor,
+) -> None:
+    """A file parsed again at one hash is owed summaries, but no file vectors."""
+    project = f"alpha-{uuid.uuid4().hex[:8]}"
+    storage.ensure_project(cursor, project, f"/srv/{project}")
+    storage.upsert_file_node(cursor, project, "src/a.py", "a")
+    storage.upsert_file_hash(cursor, project, "src/a.py", "1" * 32, "r1")
+    assert marked(cursor, project, owedwork.SUMMARY) == ["src/", "src/a.py"]
+    assert marked(cursor, project, owedwork.SUMMARY_VECTORS) == ["src/a.py"]
+    (row,) = owedwork.owed(cursor, project, owedwork.FILE_VECTORS)
+    assert (row.item, row.content_hash) == ("src/a.py", "1" * 32)
+
+    clear_marks(cursor, project)
+    storage.upsert_file_hash(cursor, project, "src/a.py", "1" * 32, "r2")
+    assert marked(cursor, project, owedwork.FILE_VECTORS) == []
+    assert "src/a.py" in marked(cursor, project, owedwork.SUMMARY)
+
+
+def test_a_file_embedded_at_an_older_hash_is_still_owed(cursor: Cursor) -> None:
+    """It changed while the server answered, so the answer is already old."""
+    project = f"alpha-{uuid.uuid4().hex[:8]}"
+    storage.ensure_project(cursor, project, f"/srv/{project}")
+    storage.upsert_file_hash(cursor, project, "a.py", "1" * 32, "r")
+    storage.upsert_file_hash(cursor, project, "a.py", "2" * 32, "r")
+    owedwork.file_embedded(cursor, project, "a.py", "1" * 32)
+    assert marked(cursor, project, owedwork.FILE_VECTORS) == ["a.py"]
+    owedwork.file_embedded(cursor, project, "a.py", "2" * 32)
+    assert marked(cursor, project, owedwork.FILE_VECTORS) == []
+
+
+def test_a_mark_made_again_outlives_the_settling_of_the_first(cursor: Cursor) -> None:
+    """What was read as done was judged before the second change."""
+    project = f"alpha-{uuid.uuid4().hex[:8]}"
+    owedwork.mark(cursor, project, owedwork.SUMMARY, ["a.py", "b.py"])
+    seen = [
+        (row.item, row.marked_at)
+        for row in owedwork.owed(cursor, project, owedwork.SUMMARY)
+    ]
+    owedwork.mark(cursor, project, owedwork.SUMMARY, ["b.py"])
+    owedwork.settle(cursor, project, owedwork.SUMMARY, seen)
+    assert marked(cursor, project, owedwork.SUMMARY) == ["b.py"]
+    owedwork.postpone(cursor, project, owedwork.SUMMARY, ["b.py"], 60)
+    assert not owedwork.owes(cursor, project, owedwork.SUMMARY)
+
+
+def test_summaries_are_owed_up_to_the_root_and_then_nothing_is(
+    cursor: Cursor, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A described file owes the listing above it, one level at a time."""
+    project = f"alpha-{uuid.uuid4().hex[:8]}"
+    storage.ensure_project(cursor, project, f"/srv/{project}")
+    monkeypatch.setattr(jobs.nodetext.sources, "read", lambda *_, **__: ("text", ""))
+    storage.upsert_file_node(cursor, project, "src/a.sh", "a")
+    storage.upsert_file_hash(cursor, project, "src/a.sh", "1" * 32, "r")
+    hierarchy.rebuild(cursor, project)
+    jobs.fill_owed(cursor, project)
+
+    def describe(text: str) -> list[str]:
+        """Describe everything owed, round by round; return what was."""
+        done: list[str] = []
+        for _ in range(5):
+            jobs.settle_owed(cursor, project)
+            owed = jobs.owed_nodes(cursor, project, False)
+            for node_id, kind, path, _ in sorted(owed, key=lambda one: one[3]):
+                node = Node(node_id, kind, path)
+                jobs.note_hashes(cursor, project, [node])
+                shown, _ = jobs.nodetext.read(cursor, project, node, 0)
+                digest = jobs.content_key(shown)
+                jobs.apply_summary(cursor, project, node, text, digest)
+                done.append(node_id)
+            if not owed:
+                break
+        return done
+
+    assert describe("Builds the release image.") == ["src/a.sh", "src/", "./"]
+    assert marked(cursor, project, owedwork.SUMMARY) == []
+    storage.upsert_file_hash(cursor, project, "src/a.sh", "2" * 32, "r")
+    assert describe("Pushes the release image.") == ["src/a.sh", "src/", "./"]
+    assert marked(cursor, project, owedwork.SUMMARY) == []
+
+    storage.upsert_file_node(cursor, project, "src/b.sh", "b")
+    storage.upsert_file_node(cursor, project, "c.sh", "c")
+    hierarchy.rebuild(cursor, project)
+    clear_marks(cursor, project)
+    storage.prune_missing_files(cursor, project, ["src/a.sh", "c.sh"])
+    assert marked(cursor, project, owedwork.SUMMARY) == ["src/"]
+
+
+def test_a_summary_vector_is_owed_until_it_is_written(cursor: Cursor) -> None:
+    """The mark of a file stands for every summary the file holds."""
+    project = f"alpha-{uuid.uuid4().hex[:8]}"
+    storage.ensure_project(cursor, project, f"/srv/{project}")
+    storage.upsert_file_node(cursor, project, "a.py", "Runs alpha.")
+    storage.upsert_extracted_node(
+        cursor, project, "a.py::run()@L3", "run()", "function", "a.py", "Runs.", {}
+    )
+    rows = [("a.py", "Runs alpha.", 0, "a.py"), ("a.py::run()@L3", "Runs.", 3, "a.py")]
+    assert storage.summaries_owed(cursor, project, "model-a", ["a.py"]) == rows
+    assert storage.fill_owed_summary_vectors(cursor, project, "model-a") == 2
+    assert owedwork.filled(cursor, project, owedwork.SUMMARY_VECTORS, "model-a")
+    assert not owedwork.filled(cursor, project, owedwork.SUMMARY_VECTORS, "model-b")
+    storage.replace_summary_embedding(
+        cursor, project, "a.py", "Runs alpha.", "model-a", 0, [0.1] * EMBED_DIM
+    )
+    assert storage.summaries_owed(cursor, project, "model-a", ["a.py"]) == rows[1:]
+
+
 def test_failure_sets_the_skip_bit(cursor: Cursor) -> None:
     """A spent file is skipped until retried."""
     project = f"alpha-{uuid.uuid4().hex[:8]}"
     storage.ensure_project(cursor, project, f"/srv/{project}")
     storage.upsert_file_node(cursor, project, "src/bad.py", "bad")
-    embedjobs.enqueue_project(cursor, project, "model-a")
+    enqueue(cursor, project, "model-a")
 
     (task,) = embedjobs.claim([project], 10, 60)
     embedjobs.fail(cursor, task, "boom", max_attempts=1)
@@ -361,9 +495,9 @@ def test_failure_sets_the_skip_bit(cursor: Cursor) -> None:
     assert coverage[project]["skipped"] == 1
     assert list(storage.summary_coverage(cursor, [project])) == [project]
     assert queue.owed_recounts()[0] == {project}
-    assert embedjobs.enqueue_project(cursor, project, "model-a") == 0
+    assert enqueue(cursor, project, "model-a") == 0
     assert embedjobs.retry_failed(cursor, project) == 1
-    assert embedjobs.enqueue_project(cursor, project, "model-a") == 1
+    assert enqueue(cursor, project, "model-a") == 1
     assert embedjobs.queue_depth(project)["pending"] == 1
 
 

@@ -437,15 +437,12 @@ EMBED_LOOP_ENABLED = os.getenv("EMBED_LOOP", "").strip().lower() not in {
 }
 
 # The queues: embedding, summarizing and the index lock, kept in Valkey. Any
-# key may be evicted or lost on restart; the sweeps rebuild it from the graph.
+# key may be evicted or lost on restart; what is owed stays in Postgres.
 VALKEY_URL = os.getenv("VALKEY_URL", "redis://valkey:6379/0")
 # How long a finished summary job stays listed, and how long a project waits
 # before the loop opens another job for it.
 SUMMARY_JOB_TTL_SECONDS = int(os.getenv("SUMMARY_JOB_TTL_SECONDS", "604800"))
-SUMMARIZE_REOPEN_SECONDS = int(os.getenv("SUMMARIZE_REOPEN_SECONDS", "3600"))
-# How long a project the loop found nothing to describe in is left alone. An
-# index run or a written summary ends it sooner; this is the safety net.
-SUMMARIZE_IDLE_SECONDS = int(os.getenv("SUMMARIZE_IDLE_SECONDS", "21600"))
+SUMMARIZE_REOPEN_SECONDS = int(os.getenv("SUMMARIZE_REOPEN_SECONDS", "600"))
 # How many unfinished tasks a job holds at once; it is topped up from the graph
 # as it drains, so Valkey holds a window of a project rather than all of it.
 SUMMARY_JOB_WINDOW = int(os.getenv("SUMMARY_JOB_WINDOW", "5000"))

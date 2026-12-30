@@ -42,6 +42,8 @@ class Graph:
         sql = self.sent[-1]
         if "FROM cached_summaries" in sql:
             return self.cached
+        if "ORDER BY n.file_path, n.id" not in sql:
+            return []
         if "n.type = 'file'" in sql:
             return self.page([(path, path) for path in self.files])
         if "n.type NOT IN ('file', 'directory')" in sql:
@@ -105,7 +107,7 @@ def test_the_owed_statements_honour_the_skip_bit(marks: list[Any]) -> None:
     """Without this the same unreadable files were queued again every job."""
     cursor = graph()
     jobs.owed_nodes(cursor, "beta", False)
-    owed = [sql for sql in cursor.sent if "FROM nodes AS n" in sql]
+    owed = [sql for sql in cursor.sent if "JOIN nodes AS n" in sql]
     assert len(owed) == 2
     assert all("'skip'" in sql for sql in owed)
     assert all(SKIP_SUMMARIZE in params for params in cursor.params[:1])

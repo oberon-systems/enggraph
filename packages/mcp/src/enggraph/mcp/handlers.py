@@ -10,6 +10,8 @@ from datetime import UTC, datetime
 from typing import Any
 
 from enggraph.core import authn, db, jsjson, queue
+from enggraph.core.config import ENTITY_SEPARATOR
+from enggraph.core.identifiers import ROOT_ID, parent_of
 from enggraph.mcp import collate, commits, oldparser, paths, provenance
 from enggraph.mcp.context import (
     DEFAULT_SEEDS,
@@ -2365,6 +2367,14 @@ SAVE_SUMMARY_WORDS = """INSERT INTO summary_words
                           summary_hash = EXCLUDED.summary_hash"""
 
 
+MARK_OWED = """INSERT INTO owed_work (project, queue, item, content_hash, marked_at)
+  SELECT $1, u.queue, u.item, $4, CLOCK_TIMESTAMP()
+    FROM UNNEST($2::text[], $3::text[]) AS u (queue, item)
+  ON CONFLICT (project, queue, item) DO UPDATE SET
+    content_hash = EXCLUDED.content_hash,
+    marked_at = EXCLUDED.marked_at"""
+
+
 def save_node_summary(args: Args, scope: dict[str, Any]) -> Result:
     """Write a summary by hand, which no index run overwrites."""
     if scope["organization"]:
@@ -2392,8 +2402,18 @@ def save_node_summary(args: Args, scope: dict[str, Any]) -> Result:
             [scope["project"], node_id, name, "file", summary],
         )
         client.query(SAVE_SUMMARY_WORDS, [scope["project"], node_id])
+        # The listing of the directory above holds this summary too.
+        listed = ENTITY_SEPARATOR not in node_id and node_id != ROOT_ID
+        client.query(
+            MARK_OWED,
+            [
+                scope["project"],
+                ["vector", "summary"] if listed else ["vector"],
+                [node_id, parent_of(node_id)] if listed else [node_id],
+                "",
+            ],
+        )
     queue.recount(scope["project"])
-    queue.summary_changed(scope["project"], node_id)
     return text_result(f"Summary successfully saved for node: {node_id}")
 
 
@@ -2482,14 +2502,24 @@ def set_file_hash(args: Args, scope: dict[str, Any]) -> Result:
         return write_needs_member(scope, "record a hash in")
     rel_path = require_string(args, "rel_path")
     file_hash = require_string(args, "hash")
-    db.query(
-        """INSERT INTO indexed_files (project, file_path, hash, updated_at)
-         VALUES ($1, $2, $3, CURRENT_TIMESTAMP)
-         ON CONFLICT (project, file_path) DO UPDATE SET
-           hash = EXCLUDED.hash,
-           updated_at = CURRENT_TIMESTAMP""",
-        [scope["project"], rel_path, file_hash],
-    )
+    with db.transaction() as client:
+        client.query(
+            """INSERT INTO indexed_files (project, file_path, hash, updated_at)
+             VALUES ($1, $2, $3, CURRENT_TIMESTAMP)
+             ON CONFLICT (project, file_path) DO UPDATE SET
+               hash = EXCLUDED.hash,
+               updated_at = CURRENT_TIMESTAMP""",
+            [scope["project"], rel_path, file_hash],
+        )
+        client.query(
+            MARK_OWED,
+            [
+                scope["project"],
+                ["embed", "summary"],
+                [rel_path, rel_path],
+                file_hash,
+            ],
+        )
     return text_result(f"Hash set for file: {rel_path}.")
 
 

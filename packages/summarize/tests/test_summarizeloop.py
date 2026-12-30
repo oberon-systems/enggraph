@@ -57,6 +57,7 @@ def queue(monkeypatch: pytest.MonkeyPatch) -> MagicMock:
     fake.fail_spent.return_value = 0
     fake.task_node.side_effect = jobs.task_node
     monkeypatch.setattr(summarizeloop, "jobs", fake)
+    monkeypatch.setattr(summarizeloop.owedwork, "owes", lambda *_: True)
     return fake
 
 
@@ -313,34 +314,26 @@ def reopen(project: str) -> None:
     valkey_queue.client().delete(valkey_queue.key("sum", "opened", project))
 
 
-def test_a_project_found_idle_is_not_looked_at_until_something_changes(
-    queue: MagicMock,
+def test_a_project_owing_nothing_opens_no_job(
+    queue: MagicMock, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Proving a project owes nothing reads every directory listing it has."""
+    """Nor one whose marks turn out to hold nothing to describe."""
     queue.running_job.return_value = None
+    answers = [False]
+    monkeypatch.setattr(summarizeloop.owedwork, "owes", lambda *_: answers.pop(0))
+    assert SummarizeLoop().job_for(MagicMock(), "eta") is None
+    queue.settle_owed.assert_not_called()
+
+    answers.extend([True, False])
+    assert SummarizeLoop().job_for(MagicMock(), "eta") is None
+    queue.settle_owed.assert_called_once()
+    queue.create_job.assert_not_called()
+
+    reopen("eta")
     queue.create_job.return_value = 9
-    queue.populate_job.return_value = 0
-    assert SummarizeLoop().job_for(MagicMock(), "eta") is None
-    reopen("eta")
-    assert SummarizeLoop().job_for(MagicMock(), "eta") is None
-    assert queue.populate_job.call_count == 1
-
-    valkey_queue.summary_changed("eta", "src/a.py")
-    reopen("eta")
     queue.populate_job.return_value = 2
+    answers.extend([True, True])
     assert SummarizeLoop().job_for(MagicMock(), "eta") is not None
-    assert queue.populate_job.call_count == 2
-    assert not valkey_queue.summaries_idle("eta")
-
-
-def test_an_idle_mark_ends_with_its_time_and_a_wake_of_every_project() -> None:
-    """The mark is a shortcut the loop can always do without."""
-    valkey_queue.mark_summaries_idle("eta", 60)
-    valkey_queue.mark_summaries_idle("theta", 60)
-    assert valkey_queue.client().ttl(valkey_queue.key("sum", "idle", "eta")) == 60
-    valkey_queue.wake_summaries()
-    assert not valkey_queue.summaries_idle("eta")
-    assert not valkey_queue.summaries_idle("theta")
 
 
 def test_a_task_with_its_attempts_spent_is_failed_before_the_claim(

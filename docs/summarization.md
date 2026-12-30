@@ -354,13 +354,12 @@ minutes, and a batch whose worker dies returns to the queue for whoever asks
 next. Several workers can share one job.
 
 Jobs and tasks live in Valkey, not in the database. A job holds at most
-`SUMMARY_JOB_WINDOW` (5000) unfinished tasks and is topped up from the graph
-as it drains, so memory does not grow with the size of a project. A finished
+`SUMMARY_JOB_WINDOW` (5000) unfinished tasks and is topped up as it drains, so memory does not grow with the size of a project. A finished
 task is kept only in the job's counts, and a finished job keeps those counts
 for a week (`SUMMARY_JOB_TTL_SECONDS`).
-The push loop opens a new job for a project at most once an hour
+The push loop opens a new job for a project at most once in ten minutes
 (`SUMMARIZE_REOPEN_SECONDS`), however often it ticks. A job lost to eviction
-or a restart is opened again over what the graph still owes.
+or a restart is opened again over what is still owed.
 
 A file or a symbol is described again once its file is indexed with other
 content. A summary of an unchanged file is left as it is, however old; a job
@@ -369,11 +368,14 @@ with refresh on describes the project over.
 What waits to be described again does not count as described, so the
 dashboard shows 100% only when nothing is left.
 
-Finding that a project owes nothing costs a read of every directory listing
-it has, so a project found idle is not looked at again until something can
-have changed: an index run, a summary written by the model or by hand, or a
-retry. Six hours (`SUMMARIZE_IDLE_SECONDS`) is the longest it waits even
-without one.
+What is owed is recorded in the table `owed_work` by whatever makes the work:
+an index run records the files it changed and their directories, a new summary
+the directory listing it, and a retry what it forgives. A job is filled from
+those rows alone, and a row goes once nothing of it is left to describe. A
+project with no row costs one lookup.
+
+A project is read in full once, when it is first summarized, and whenever a
+job is asked for by hand through `POST /jobs`.
 
 Answers are not trusted blindly. Each one goes through the same "says
 nothing the file name doesn't" gate as the local pass, is length-capped, and

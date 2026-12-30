@@ -770,13 +770,7 @@ def reread_files(project: str, asked: list[str]) -> list[str]:
                     sorted({hierarchy.parent_of(one) for one in done}),
                 )
                 inherit_communities(cursor, project, done)
-                nodes = [
-                    entity["id"]
-                    for rel_path in done
-                    for entity in get_file_entities(cursor, project, rel_path)
-                ]
             conn.commit()
-            queue.nodes_changed(project, [*done, *nodes])
         return done
     finally:
         conn.close()
@@ -1053,8 +1047,6 @@ def scan_and_build_graph(
                 LOG.warning("  %s (%s)", rel_path, reason)
             if len(gaps) > GAP_REPORT_LIMIT:
                 LOG.warning("  ... and %d more", len(gaps) - GAP_REPORT_LIMIT)
-        if moved:
-            queue.wake_summaries(project)
         return {
             "files": len(discovered),
             "with_node": len(discovered) - len(gaps),

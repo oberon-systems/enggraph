@@ -1115,7 +1115,7 @@ def post_rename(project: str, request: RenameRequest) -> dict[str, Any]:
             view = project_view(cursor, str(renamed["project"]))
     except (RuntimeError, psycopg2.Error) as error:
         raise HTTPException(status_code=409, detail=refusal_text(error)) from error
-    # The queues are keyed by name; the next sweep rebuilds them under the new one.
+    # The queues are keyed by name; the next tick refills them under the new one.
     queue.forget_project(project)
     listcache.rename(project, str(renamed["project"]))
     view["renamed"] = renamed
@@ -1564,6 +1564,7 @@ def post_job(request: JobRequest) -> dict[str, Any]:
             lease_seconds,
             request.model,
         )
+        jobs.mark_all(cursor, request.project)
         total = jobs.populate_job(
             cursor,
             job_id,

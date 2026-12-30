@@ -248,11 +248,14 @@ alone: a file read again by a newer parser is not embedded again.
 
 ## How the queue works
 
-An index run that finishes enqueues the files whose vectors are not current.
-A project switched on, or given another chunk size, is enqueued within a tick,
-and a sweep every six hours catches anything else. A restart or a pause does
-not start one. None of it happens while no embedding server answers: working
-out what a project owes scans its chunks, and nothing could take the work.
+An index run records every file it changed in the table `owed_work`, in the
+transaction that stores the file's new hash. The loop takes its work from that
+table and never looks for it in the graph. A row goes only in the transaction
+that writes the file's vectors, so a restart, a pause or a server that is away
+loses nothing and starts no scan.
+
+A project is read in full once: when it is first embedded, or given another
+model or chunk size. That is remembered in `owed_work_filled`.
 
 The loop runs in the `embed` service and reads the file a chunk is cut from
 through the worker API, which holds the agents' sockets. Each tick it takes a few files under a lease, splits them
@@ -269,7 +272,8 @@ Once a project's files are done, the loop embeds summaries: every node whose
 summary has no current vector - a directory, a file or a symbol - gets one
 chunk of its own, the summary under its node id. A question in words then
 matches the sentence that describes the code as well as the code. Nothing is
-read from the tree for these, and a summary that changes is embedded again.
+read from the tree for these, and a summary that changes is embedded again:
+whatever writes one records its node in `owed_work` too.
 
 Two failures are told apart deliberately. A file this stack cannot read is
 recorded on the task and retried at most `EMBED_MAX_ATTEMPTS` times. **No
@@ -281,11 +285,11 @@ A dead server stops only the projects pointed at it; the others go on draining.
 The queue itself lives in Valkey, not in the database, keyed by file path: a
 file edited twice before it is embedded is one entry carrying the newer hash.
 Valkey keeps it in memory only and may evict any key. Nothing is lost when it
-does: the next sweep queues again whatever the graph still owes, and the
+does: the next tick queues again whatever `owed_work` still holds, and the
 vectors are in Postgres.
 
 A project the database refuses to enqueue is logged by name in the worker-api
-log as `Could not queue <project> for embedding`, and the sweep moves on to the
+log as `Could not queue <project> for embedding`, and the loop moves on to the
 next one. The index run that tried is closed either way, so a failed enqueue
 never holds the project's next run back.
 

@@ -18,9 +18,17 @@ from enggraph.core.config import (
 )
 from enggraph.core.failures import Refusal
 
+ROOT_ID = "./"
+
 # A project name travels in the /mcp/<name> endpoint as well as in the
 # database, so it is kept to what survives a URL path segment untouched.
 _PROJECT_NAME_ALLOWED = re.compile(r"[^a-z0-9._-]+")
+
+
+def parent_of(node_id: str) -> str:
+    """Return the directory id holding a file or a directory id."""
+    parent = posixpath.dirname(node_id.rstrip("/"))
+    return f"{parent}/" if parent else ROOT_ID
 
 
 FQDN = re.compile(

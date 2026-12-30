@@ -15,7 +15,7 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from enggraph.core import failures, queue
+from enggraph.core import failures
 from enggraph.core.config import BUILTIN_PROJECT_TYPES
 from enggraph.core.storage import (
     PROJECT_TABLES,
@@ -755,15 +755,20 @@ def test_clearing_a_key_sends_the_question_back_up() -> None:
     assert read_settings_json(cursor, "alpha") == {}
 
 
-def test_a_model_summary_marks_its_node_for_embedding() -> None:
-    """The node alone, so the embedding loop does not read the whole project."""
+def test_a_model_summary_owes_a_vector_and_the_listing_above_it() -> None:
+    """In its own transaction, so neither queue looks for either."""
     cursor = MagicMock(rowcount=1)
     assert save_llm_summary(cursor, "alpha", "src/a.py", "Counts jobs")
-    assert queue.take_summary_changes("alpha", 10) == {"src/a.py"}
-    assert queue.take_summaries_changed() == set()
+    marked = [
+        call.args[1][1:]
+        for call in cursor.execute.call_args_list
+        if "INSERT INTO owed_work" in call.args[0]
+    ]
+    assert marked == [("summary", ["src/"]), ("vector", ["src/a.py"])]
+    cursor.reset_mock()
     cursor.rowcount = 0
     assert not save_llm_summary(cursor, "alpha", "src/a.py", "Counts jobs")
-    assert queue.take_summary_changes("alpha", 10) == set()
+    assert cursor.execute.call_count == 1
 
 
 def test_an_entity_keeps_one_docstring_chunk_and_loses_it_with_its_docstring() -> None:

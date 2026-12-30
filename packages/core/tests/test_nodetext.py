@@ -131,6 +131,7 @@ def test_only_a_changed_directory_is_owed_again() -> None:
     """Its listing hashes to what it was described from, or it is stale."""
     listing = "- queue.py: Claims tasks."
     cursor = Rows(
+        [("docs/", "", None), ("src/", "", None), ("src/queue.py", "", None)],
         [
             ("src/", "llm", content_key(listing), False),
             ("docs/", "llm", "stale", False),
@@ -147,6 +148,7 @@ def test_only_a_changed_directory_is_owed_again() -> None:
 def test_a_file_being_described_owes_every_directory_above_it() -> None:
     """Its new summary changes each listing on the way up."""
     cursor = Rows(
+        [],
         [
             ("src/alpha/", "llm", "x", True),
             ("src/", "llm", content_key(""), False),

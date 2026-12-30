@@ -1,7 +1,7 @@
 """The embedding queue in Valkey, and the coverage it is measured against.
 
-The list of owed files is still a statement over the graph, so that part is
-pinned by the SQL it sends. The queue itself runs against an in-process
+What a project owes is a statement over its rows, so that part is pinned by
+the SQL it sends. The queue itself runs against an in-process
 Valkey (see conftest), so claims, leases and gauges are exercised for real.
 """
 
@@ -41,8 +41,8 @@ class Capturing:
 
 
 def fake(rows: list[tuple[Any, ...]] | None = None) -> Cursor:
-    """Return a capturing cursor standing in for psycopg2's."""
-    return cast(Cursor, Capturing(rows))
+    """Return a cursor answering (path, hash) pairs as rows of owed work."""
+    return cast(Cursor, Capturing([(*row, None) for row in rows or []]))
 
 
 @pytest.fixture
@@ -80,12 +80,12 @@ def test_a_file_with_the_embed_skip_bit_is_not_owed() -> None:
 
 
 def test_a_file_queued_twice_at_one_hash_is_one_entry(clock: list[float]) -> None:
-    """A sweep over a queue that has not drained adds nothing."""
+    """A tick over a queue that has not drained adds nothing."""
     cursor = fake([("a.py", "h1"), ("b.py", "h2")])
-    assert embedjobs.enqueue_project(cursor, "alpha", "nomic") == 2
-    assert embedjobs.enqueue_project(cursor, "alpha", "nomic") == 0
+    assert embedjobs.enqueue_owed(cursor, "alpha", "nomic") == 2
+    assert embedjobs.enqueue_owed(cursor, "alpha", "nomic") == 0
     changed = fake([("a.py", "h3")])
-    assert embedjobs.enqueue_project(changed, "alpha", "nomic") == 1
+    assert embedjobs.enqueue_owed(changed, "alpha", "nomic") == 1
     assert embedjobs.queue_depth("alpha")["pending"] == 2
 
 
@@ -93,7 +93,7 @@ def test_a_claim_leases_the_oldest_files_and_counts_an_attempt(
     clock: list[float],
 ) -> None:
     """Claimed files move out of pending and carry the hash they were queued at."""
-    embedjobs.enqueue_project(
+    embedjobs.enqueue_owed(
         fake([("a.py", "h1"), ("b.py", "h2"), ("c.py", "h3")]),
         "alpha",
         "nomic",
@@ -110,7 +110,7 @@ def test_a_claim_leases_the_oldest_files_and_counts_an_attempt(
 
 def test_an_expired_lease_goes_back_to_the_queue(clock: list[float]) -> None:
     """A loop that died holding files releases them by the clock."""
-    embedjobs.enqueue_project(fake([("a.py", "h1")]), "alpha", "nomic")
+    embedjobs.enqueue_owed(fake([("a.py", "h1")]), "alpha", "nomic")
     embedjobs.claim(["alpha"], 1, 60)
     clock[0] += 61
     assert embedjobs.queue_depth("alpha")["pending"] == 1
@@ -118,19 +118,17 @@ def test_an_expired_lease_goes_back_to_the_queue(clock: list[float]) -> None:
     assert again[0]["attempts"] == 2
 
 
-def test_an_empty_file_finished_is_not_queued_again(clock: list[float]) -> None:
-    """It writes no chunk, so only the done mark keeps the sweep from repeating it."""
-    owed = fake([("empty.py", "h1")])
-    embedjobs.enqueue_project(owed, "alpha", "nomic")
+def test_an_empty_file_finished_is_told_apart(clock: list[float]) -> None:
+    """It writes no chunk, so only the done mark lets the coverage count it."""
+    embedjobs.enqueue_owed(fake([("empty.py", "h1")]), "alpha", "nomic")
     embedjobs.finish(embedjobs.claim(["alpha"], 1, 60)[0], empty=True)
-    assert embedjobs.enqueue_project(owed, "alpha", "nomic") == 0
     assert embedjobs.done_paths("alpha") == {"empty.py"}
     assert embedjobs.queue_depth("alpha")["done"] == 1
 
 
 def test_a_release_gives_the_attempt_back(clock: list[float]) -> None:
     """No server answering is nobody's fault, so it costs no retry."""
-    embedjobs.enqueue_project(fake([("a.py", "h1")]), "alpha", "nomic")
+    embedjobs.enqueue_owed(fake([("a.py", "h1")]), "alpha", "nomic")
     embedjobs.release(embedjobs.claim(["alpha"], 1, 60)[0])
     assert embedjobs.claim(["alpha"], 1, 60)[0]["attempts"] == 1
 
@@ -143,13 +141,17 @@ def test_a_file_out_of_attempts_is_failed_and_marked(
     monkeypatch.setattr(
         embedjobs, "mark_skip", lambda cursor, project, path, *_: marked.append(path)
     )
-    embedjobs.enqueue_project(fake([("a.py", "h1")]), "alpha", "nomic")
+    embedjobs.enqueue_owed(fake([("a.py", "h1")]), "alpha", "nomic")
     task = embedjobs.claim(["alpha"], 1, 60)[0]
     assert embedjobs.fail(fake(), task, "boom", 2) == "pending"
     assert marked == []
     task = embedjobs.claim(["alpha"], 1, 60)[0]
-    assert embedjobs.fail(fake(), task, "boom", 2) == "failed"
+    spent: Any = fake()
+    assert embedjobs.fail(spent, task, "boom", 2) == "failed"
     assert marked == ["a.py"]
+    assert spent.sent == [
+        "DELETE FROM owed_work WHERE project = %s AND queue = %s AND item = ANY(%s);"
+    ]
     assert embedjobs.queue_depth("alpha")["failed"] == 1
 
 
@@ -158,7 +160,7 @@ def test_retrying_forgives_the_failed_files_and_clears_their_marks(
 ) -> None:
     """Retry is what brings a failed file back into the next sweep."""
     monkeypatch.setattr(embedjobs, "mark_skip", lambda *_: None)
-    embedjobs.enqueue_project(fake([("a.py", "h1")]), "alpha", "nomic")
+    embedjobs.enqueue_owed(fake([("a.py", "h1")]), "alpha", "nomic")
     embedjobs.fail(fake(), embedjobs.claim(["alpha"], 1, 60)[0], "x", 1)
     cursor = fake()
     assert embedjobs.retry_failed(cursor, "alpha") >= 1
@@ -168,7 +170,7 @@ def test_retrying_forgives_the_failed_files_and_clears_their_marks(
 
 def test_forgetting_a_project_drops_its_queue(clock: list[float]) -> None:
     """A renamed or dropped project leaves nothing behind for the sweep to trip on."""
-    embedjobs.enqueue_project(fake([("a.py", "h1")]), "alpha", "nomic")
+    embedjobs.enqueue_owed(fake([("a.py", "h1")]), "alpha", "nomic")
     assert queue.projects_with_keys() == {"alpha"}
     queue.forget_project("alpha")
     assert queue.projects_with_keys() == set()

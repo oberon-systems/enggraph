@@ -25,7 +25,6 @@ from enggraph.core.config import (
     INDEX_LOCK_SECONDS,
     INDEX_MAX_RUNNING,
 )
-from enggraph.core.embedder import Embedder
 from enggraph.core.storage import get_db_connection
 
 LOG = logging.getLogger(__name__)
@@ -296,25 +295,14 @@ def close_job(
 
 
 def queue_embeddings(cursor: Cursor, project: str) -> None:
-    """Enqueue what a finished run changed, when the project embeds itself.
+    """Queue what a finished run changed, when the project embeds itself.
 
-    Here rather than in the loop so a file is queued the moment its hash
-    moves: the loop's own sweep is coarse and exists for the other case, a
-    project switched on long after it was last indexed.
+    Here as well as in the loop, so a paused project shows what waits for it.
     """
     settled = features.resolve(cursor, project, FEATURE_EMBEDDING)
     if not settled.enabled:
-        embedjobs.forget_swept(project)
         return
-    if not Embedder(
-        stored_url=settled.server_url, stored_key=settled.server_key
-    ).available():
-        LOG.info("Not queueing %s for embedding: no server answers", project)
-        embedjobs.forget_swept(project)
-        return
-    written = embedjobs.enqueue_project(
-        cursor, project, EMBED_MODEL, settled.chunk_chars
-    )
+    written = embedjobs.enqueue_owed(cursor, project, EMBED_MODEL, settled.chunk_chars)
     if written:
         LOG.info("Queued %d file(s) of %s for embedding", written, project)
 
@@ -365,7 +353,6 @@ def run_in_background(
             moved = counts is None or bool(counts.get("moved", 1))
             if moved:
                 queue.recount(project)
-                queue.summaries_changed(project)
             if error is None:
                 try:
                     with conn.cursor() as cursor:
@@ -381,7 +368,7 @@ def run_in_background(
                         with conn.cursor() as cursor:
                             queue_embeddings(cursor, project)
                         conn.commit()
-                except Exception:  # noqa: BLE001 - the loop's sweep retries it
+                except Exception:  # noqa: BLE001 - the loop queues it then
                     conn.rollback()
                     LOG.exception("Could not queue %s for embedding", project)
         finally:

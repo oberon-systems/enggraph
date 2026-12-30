@@ -2,12 +2,12 @@
 
 A job is one project's worth of nodes to describe, a task is one node, and a
 lease that expires without an answer is picked up by whoever asks next. What
-is owed is read from the graph; the queue itself lives under `eg:sum:*`, and
+is owed is read from `owed_work`; the queue itself lives under `eg:sum:*`, and
 every transition goes through one Lua script so the gauges a job carries move
 with the task that moved them.
 
-Any key here may be evicted. A lost job is opened again over what the graph
-still owes, and a summary already written stays in Postgres either way.
+Any key here may be evicted. A lost job is opened again over what the table
+still holds, and a summary already written stays in Postgres either way.
 """
 
 from __future__ import annotations
@@ -18,7 +18,7 @@ from typing import Any
 
 from psycopg2.extensions import cursor as Cursor
 
-from enggraph.core import nodetext, queue
+from enggraph.core import nodetext, owedwork, queue
 from enggraph.core.config import (
     LLM_INPUT_CHARS,
     SUMMARY_JOB_TTL_SECONDS,
@@ -428,6 +428,27 @@ def create_job(
     return job_id
 
 
+# Which nodes are described, and which of those are owed it. `n` is the node and
+# `i` its indexed file; the parameters are VALUE_TYPES, then sources and the bit.
+ENTITY_NODE = """(n.type NOT IN ('file', 'directory') AND n.type <> ALL(%s)
+               AND (n.id ~ '@L[0-9]+$' OR n.metadata ? 'line'))"""
+OWED = """((COALESCE(n.metadata ->> 'summary_source', 'auto') = ANY(%s)
+                OR (n.metadata ->> 'summary_source' = 'llm'
+                    AND i.hash <> n.metadata ->> 'summary_file_hash'))
+               AND (COALESCE((n.metadata ->> 'skip')::int, 0) & %s) = 0)"""
+# The marked files with their hashes, set apart so each is looked up once.
+MARKED = """i AS MATERIALIZED (
+            SELECT o.item, o.marked_at, f.hash
+              FROM owed_work AS o
+              LEFT JOIN indexed_files AS f
+                ON f.project = o.project AND f.file_path = o.item
+             WHERE o.project = %s AND o.queue = 'summary'
+               AND RIGHT(o.item, 1) <> '/' AND o.item >= %s
+        )"""
+# What the summaries of a project are filled for; another value owes them again.
+SUMMARY_FILL = "1"
+
+
 def owed_directories(
     cursor: Cursor,
     project: str,
@@ -435,7 +456,24 @@ def owed_directories(
     changing: list[str],
     input_chars: int,
 ) -> list[str]:
-    """Return the directories whose model summary is missing or out of date."""
+    """Return the directories whose model summary is missing or out of date.
+
+    Only a marked directory can be; the ones above it and above `changing`
+    follow, since each listing on the way up changes with it.
+    """
+    marked = {
+        row.item
+        for row in owedwork.owed(cursor, project, owedwork.SUMMARY)
+        if row.item.endswith("/")
+    }
+    wanted = set(marked)
+    for start in [*changing, *marked]:
+        node = start
+        while node != ROOT_ID:
+            node = parent_of(node)
+            wanted.add(node)
+    if not wanted:
+        return []
     cursor.execute(
         """
         SELECT id,
@@ -443,18 +481,18 @@ def owed_directories(
                COALESCE(metadata ->> 'summary_input', ''),
                (COALESCE((metadata ->> 'skip')::int, 0) & %s) <> 0
           FROM nodes
-         WHERE project = %s AND type = %s;
+         WHERE project = %s AND type = %s AND id = ANY(%s);
         """,
-        (SKIP_SUMMARIZE, project, DIRECTORY),
+        (SKIP_SUMMARIZE, project, DIRECTORY, sorted(wanted)),
     )
     rows = {
         str(row[0]): (str(row[1]), str(row[2]), bool(row[3]))
         for row in cursor.fetchall()
     }
-    texts = nodetext.directory_texts(cursor, project, input_chars)
+    texts = nodetext.directory_texts(cursor, project, input_chars, sorted(marked))
     owed: set[str] = set()
     for directory, (source, described, skipped) in rows.items():
-        if source == "manual" or skipped:
+        if directory not in marked or source == "manual" or skipped:
             continue
         stale = described != content_key(texts.get(directory, ""))
         if source == "auto" or refresh or stale:
@@ -525,27 +563,28 @@ def owed_files(
     """Return (node_id, file_path) of up to `limit` owed files, past `after`.
 
     A model summary is owed again once its file is indexed with another hash.
-    The hashes are set apart so they are joined once, not looked up per node.
     """
     wanted = ["auto", "llm"] if refresh else ["auto"]
     cursor.execute(
-        """
-        WITH held AS MATERIALIZED (
-            SELECT file_path, hash FROM indexed_files WHERE project = %s
-        )
+        f"""
+        WITH {MARKED}
         SELECT n.id, n.file_path
-          FROM nodes AS n
-          LEFT JOIN held AS i ON i.file_path = n.file_path
-         WHERE n.project = %s AND n.type = 'file' AND n.file_path IS NOT NULL
-           AND (COALESCE(n.metadata ->> 'summary_source', 'auto') = ANY(%s)
-                OR (n.metadata ->> 'summary_source' = 'llm'
-                    AND i.hash <> n.metadata ->> 'summary_file_hash'))
-           AND (COALESCE((n.metadata ->> 'skip')::int, 0) & %s) = 0
+          FROM i JOIN nodes AS n ON n.file_path = i.item
+         WHERE n.project = %s AND n.type = 'file' AND {OWED}
            AND (n.file_path, n.id) > (%s, %s)
          ORDER BY n.file_path, n.id
          LIMIT %s;
-        """,
-        (project, project, wanted, SKIP_SUMMARIZE, after[0], after[1], limit),
+        """,  # noqa: S608
+        (
+            project,
+            after[0],
+            project,
+            wanted,
+            SKIP_SUMMARIZE,
+            after[0],
+            after[1],
+            limit,
+        ),
     )
     return [(str(node_id), str(path)) for node_id, path in cursor.fetchall()]
 
@@ -559,26 +598,18 @@ def owed_entities(
     """
     wanted = ["auto", "llm"] if refresh else ["auto"]
     cursor.execute(
-        """
-        WITH held AS MATERIALIZED (
-            SELECT file_path, hash FROM indexed_files WHERE project = %s
-        )
+        f"""
+        WITH {MARKED}
         SELECT n.id, n.file_path
-          FROM nodes AS n
-          LEFT JOIN held AS i ON i.file_path = n.file_path
-         WHERE n.project = %s AND n.file_path IS NOT NULL
-           AND n.type NOT IN ('file', 'directory') AND n.type <> ALL(%s)
-           AND (n.id ~ '@L[0-9]+$' OR n.metadata ? 'line')
-           AND (COALESCE(n.metadata ->> 'summary_source', 'auto') = ANY(%s)
-                OR (n.metadata ->> 'summary_source' = 'llm'
-                    AND i.hash <> n.metadata ->> 'summary_file_hash'))
-           AND (COALESCE((n.metadata ->> 'skip')::int, 0) & %s) = 0
+          FROM i JOIN nodes AS n ON n.file_path = i.item
+         WHERE n.project = %s AND {ENTITY_NODE} AND {OWED}
            AND (n.file_path, n.id) > (%s, %s)
          ORDER BY n.file_path, n.id
          LIMIT %s;
-        """,
+        """,  # noqa: S608
         (
             project,
+            after[0],
             project,
             VALUE_TYPES,
             wanted,
@@ -589,6 +620,86 @@ def owed_entities(
         ),
     )
     return [(str(node_id), str(path)) for node_id, path in cursor.fetchall()]
+
+
+def fill_owed(cursor: Cursor, project: str) -> None:
+    """Record what a project owed before its changes were marked, once.
+
+    Every directory is recorded: only its listing says whether it is current.
+    """
+    if owedwork.filled(cursor, project, owedwork.SUMMARY, SUMMARY_FILL):
+        return
+    if not owedwork.start_fill(cursor, project):
+        return
+    cursor.execute(
+        f"""
+        INSERT INTO owed_work (project, queue, item)
+        SELECT DISTINCT n.project, 'summary', COALESCE(n.file_path, n.id)
+          FROM nodes AS n
+          LEFT JOIN indexed_files AS i
+            ON i.project = n.project AND i.file_path = n.file_path
+         WHERE n.project = %s
+           AND (n.type = 'directory'
+                OR (n.file_path IS NOT NULL
+                    AND (n.type = 'file' OR {ENTITY_NODE}) AND {OWED}))
+        ON CONFLICT DO NOTHING;
+        """,  # noqa: S608
+        (project, VALUE_TYPES, ["auto"], SKIP_SUMMARIZE),
+    )
+    owedwork.finish_fill(cursor, project, owedwork.SUMMARY, SUMMARY_FILL)
+
+
+def mark_all(cursor: Cursor, project: str) -> None:
+    """Record every file and directory of a project, for a job asked for by hand."""
+    if not owedwork.start_fill(cursor, project):
+        return
+    cursor.execute(
+        """
+        INSERT INTO owed_work (project, queue, item)
+        SELECT DISTINCT project, 'summary', COALESCE(file_path, id)
+          FROM nodes
+         WHERE project = %s AND type IN ('file', 'directory')
+        ON CONFLICT DO NOTHING;
+        """,
+        (project,),
+    )
+    owedwork.finish_fill(cursor, project, owedwork.SUMMARY, SUMMARY_FILL)
+
+
+def settle_owed(cursor: Cursor, project: str) -> None:
+    """Drop the marked files and directories that have nothing left to describe."""
+    marked = [
+        row
+        for row in owedwork.owed(cursor, project, owedwork.SUMMARY)
+        if row.item.endswith("/")
+    ]
+    if marked:
+        owed = set(owed_directories(cursor, project, False, [], LLM_INPUT_CHARS))
+        owedwork.settle(
+            cursor,
+            project,
+            owedwork.SUMMARY,
+            [(row.item, row.marked_at) for row in marked if row.item not in owed],
+        )
+    cursor.execute(
+        f"""
+        WITH {MARKED}
+        SELECT i.item, i.marked_at
+          FROM i
+         WHERE NOT EXISTS (
+                 SELECT 1 FROM nodes AS n
+                  WHERE n.project = %s AND n.file_path = i.item
+                    AND (n.type = 'file' OR {ENTITY_NODE}) AND {OWED}
+               );
+        """,  # noqa: S608
+        (project, "", project, VALUE_TYPES, ["auto"], SKIP_SUMMARIZE),
+    )
+    owedwork.settle(
+        cursor,
+        project,
+        owedwork.SUMMARY,
+        [(str(item), marked_at) for item, marked_at in cursor.fetchall()],
+    )
 
 
 Owed = list[tuple[str, str, str, int]]
@@ -607,8 +718,7 @@ def next_owed(
 
     Files first, then directories deepest first, then entities: a directory is
     described from its children, and an entity reads better once its file has.
-    A directory comes round only once the files have, and the scan its
-    staleness takes is then made until every owed directory has been queued.
+    A directory comes round only once the files have.
     """
     owed: Owed = []
     files: list[tuple[str, str]] = []
@@ -690,11 +800,11 @@ def populate_job(
 
 
 def top_up(cursor: Cursor, job_id: int) -> int:
-    """Refill a running job from the graph once half its window is spent.
+    """Refill a running job from what is owed once half its window is spent.
 
     A fill starts past the last file and entity the job took, so a node whose
     summary could not be written does not come round for ever, and once one
-    comes back short the graph has nothing more for this job and is not read
+    comes back short there is nothing more for this job and it is not asked
     again.
     """
     job = job_row(job_id)
@@ -873,7 +983,6 @@ def retry_failed(cursor: Cursor, project: str | None = None) -> int:
             if raw.startswith("failed" + SEPARATOR):
                 if _move(int(tid), "pending", note="", mode="retry"):
                     forgiven += 1
-    queue.wake_summaries(project)
     return max(forgiven, clear_skip(cursor, project, SKIP_SUMMARIZE))
 
 
@@ -1156,11 +1265,15 @@ def hand_back(job_id: int, token: str) -> int:
 def finish_job_if_drained(cursor: Cursor, job_id: int) -> bool:
     """Close a job once nothing is left to hand out, and let it expire.
 
-    The window is topped up first, so a job closes when the graph owes nothing
-    more rather than when its first window runs out.
+    The window is topped up first, so a job closes when nothing more is owed
+    rather than when its first window runs out. What it described is then
+    dropped from what the project owes.
     """
     top_up(cursor, job_id)
+    job = job_row(job_id)
     closed = _number(_CLOSE, job_id, "done", stamp(), SUMMARY_JOB_TTL_SECONDS, "0")
+    if closed and job is not None:
+        settle_owed(cursor, job["project"])
     return bool(closed)
 
 

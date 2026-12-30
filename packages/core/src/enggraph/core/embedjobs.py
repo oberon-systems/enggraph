@@ -1,9 +1,9 @@
 """The queue behind the embedding loop, kept in Valkey.
 
-Which files are owed is still read from the graph: that part is a question
-about Postgres and stays a SELECT. What is queued, leased, done or given up on
-lives in Valkey under `eg:embed:<project>:*`, keyed by file path, so a file
-that changes twice before it is embedded is one entry carrying the newer hash.
+Which files are owed is recorded in `owed_work` by the index run that changed
+them. What is queued, leased, done or given up on lives in Valkey under
+`eg:embed:<project>:*`, keyed by file path, so a file that changes twice before
+it is embedded is one entry carrying the newer hash.
 
 Every count the dashboard shows is a cardinality of these keys, so reading the
 depth costs the same for ten files as for a hundred thousand.
@@ -15,7 +15,7 @@ from typing import Any
 
 from psycopg2.extensions import cursor as Cursor
 
-from enggraph.core import queue
+from enggraph.core import owedwork, queue
 from enggraph.core.config import CHUNKER_REVISION
 from enggraph.core.storage import SKIP_EMBED, clear_skip, mark_skip
 
@@ -26,8 +26,8 @@ FAILED = "failed"
 
 # pending ZSET path -> enqueue time, leased ZSET path -> lease deadline,
 # hash/done/attempts/failed HASH path -> value. A done value is the hash, the
-# version (model, window, chunker) and whether the file was empty: only an
-# empty one, which leaves no chunk for the graph to see, is held back by it.
+# version (model, window, chunker) and whether the file was empty, which leaves
+# no chunk for the coverage to count.
 _ENQUEUE = """
 local pending, leased, hashes, done, attempts, failed, version =
     KEYS[1], KEYS[2], KEYS[3], KEYS[4], KEYS[5], KEYS[6], KEYS[7]
@@ -39,8 +39,7 @@ for i = 3, #ARGV, 2 do
     local current = redis.call('HGET', hashes, path)
     local queued = redis.call('ZSCORE', pending, path)
         or redis.call('ZSCORE', leased, path)
-    local settled = redis.call('HGET', done, path) == digest .. '|' .. ARGV[2] .. '|1'
-    if not settled and not (queued and current == digest) then
+    if not (queued and current == digest) then
         redis.call('HSET', hashes, path, digest)
         redis.call('ZADD', pending, 'NX', now + i / 1e6, path)
         redis.call('HDEL', done, path)
@@ -132,8 +131,8 @@ def owed_files(
     """Return (path, hash) of every file whose vectors are not current.
 
     A file is current when every chunk of it was written from the hash the
-    file has now, by the model in use, at the window in use. The list comes
-    from the graph, because the graph is what coverage is measured against.
+    file has now, by the model in use, at the window in use. This reads every
+    file of the project, so it is asked once for a project and a version.
     """
     cursor.execute(
         """
@@ -164,30 +163,26 @@ def version_of(model: str, chunk_chars: int) -> str:
     return f"{model}:{chunk_chars}:{CHUNKER_REVISION}"
 
 
-def swept(project: str, version: str) -> bool:
-    """Say whether what a project owes was looked for lately, for this version."""
-    return bool(queue.client().get(queue.key("embed", project, "swept")) == version)
+def fill_owed(cursor: Cursor, project: str, model: str, chunk_chars: int = 0) -> bool:
+    """Record what a project owes this version, once; say whether it did now."""
+    version = version_of(model, chunk_chars)
+    if owedwork.filled(cursor, project, owedwork.FILE_VECTORS, version):
+        return False
+    if not owedwork.start_fill(cursor, project):
+        return False
+    files = owed_files(cursor, project, model, chunk_chars)
+    owedwork.mark_files(cursor, project, files)
+    owedwork.finish_fill(cursor, project, owedwork.FILE_VECTORS, version)
+    return True
 
 
-def mark_swept(project: str, version: str, seconds: int) -> None:
-    """Remember that what a project owes was looked for, for `seconds`."""
-    queue.client().set(queue.key("embed", project, "swept"), version, ex=seconds)
+def enqueue_owed(cursor: Cursor, project: str, model: str, chunk_chars: int = 0) -> int:
+    """Queue every file recorded as owed vectors.
 
-
-def forget_swept(project: str) -> None:
-    """Have what a project owes looked for on the next tick that can embed it."""
-    queue.client().delete(queue.key("embed", project, "swept"))
-
-
-def enqueue_project(
-    cursor: Cursor, project: str, model: str, chunk_chars: int = 0
-) -> int:
-    """Queue every file of a project whose vectors are not current.
-
-    A file already queued with the same hash, or finished at that hash with
-    nothing to embed, is left alone. Returns how many entries were written.
+    A file already queued with the same hash is left alone. Returns how many
+    entries were written.
     """
-    owed = owed_files(cursor, project, model, chunk_chars)
+    owed = owedwork.owed(cursor, project, owedwork.FILE_VECTORS)
     if not owed:
         return 0
     names = keys(project)
@@ -195,7 +190,11 @@ def enqueue_project(
     version = version_of(model, chunk_chars)
     written = 0
     for start in range(0, len(owed), 1000):
-        flat = [value for pair in owed[start : start + 1000] for value in pair]
+        flat = [
+            value
+            for row in owed[start : start + 1000]
+            for value in (row.item, row.content_hash)
+        ]
         written += int(
             script(
                 keys=[
@@ -270,8 +269,8 @@ def release(task: dict[str, Any]) -> None:
 def fail(cursor: Cursor, task: dict[str, Any], error: str, max_attempts: int) -> str:
     """Record what went wrong, and stop retrying a file that keeps doing it.
 
-    Once the attempts are spent the file's embed skip bit is set in the graph,
-    which keeps it out of every later sweep until someone retries the project.
+    Once the attempts are spent the file's embed skip bit is set in the graph
+    and it is no longer owed, until someone retries the project.
     """
     names = keys(task["project"])
     state = str(
@@ -287,11 +286,15 @@ def fail(cursor: Cursor, task: dict[str, Any], error: str, max_attempts: int) ->
     )
     if state == FAILED:
         mark_skip(cursor, task["project"], task["file_path"], SKIP_EMBED, error[:1000])
+        owedwork.drop(
+            cursor, task["project"], owedwork.FILE_VECTORS, [task["file_path"]]
+        )
     return state
 
 
-def drop_task(project: str, file_path: str) -> None:
+def drop_task(cursor: Cursor, project: str, file_path: str) -> None:
     """Forget a file that is no longer in the graph."""
+    owedwork.drop(cursor, project, owedwork.FILE_VECTORS, [file_path])
     names = keys(project)
     pipe = queue.client().pipeline()
     for name in ("pending", "leased"):
@@ -304,13 +307,12 @@ def drop_task(project: str, file_path: str) -> None:
 def retry_failed(cursor: Cursor, project: str | None = None) -> int:
     """Put the files that gave up back in the queue, attempts forgiven.
 
-    The skip bit in the graph is cleared too, so the next sweep queues them.
+    The skip bit in the graph is cleared too, which records them as owed again.
     """
     projects = [project] if project else sorted(queue.projects_with_keys())
     forgiven = 0
     for name in projects:
         names = keys(name)
-        forget_swept(name)
         paths = list(queue.client().hkeys(names["failed"]))
         if paths:
             pipe = queue.client().pipeline()

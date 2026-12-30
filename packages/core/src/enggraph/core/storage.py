@@ -19,11 +19,12 @@ import psycopg2
 from psycopg2.extensions import connection as Connection
 from psycopg2.extensions import cursor as Cursor
 
-from enggraph.core import failures, queue
+from enggraph.core import failures, owedwork, queue
 from enggraph.core.config import (
     BUILTIN_PROJECT_TYPES,
     CHUNKER_REVISION,
     DEFAULT_PROJECT_TYPE,
+    ENTITY_SEPARATOR,
     MAX_NAME_LENGTH,
     MAX_NODE_ID_LENGTH,
     MAX_REFERENCE_KIND_LENGTH,
@@ -33,9 +34,17 @@ from enggraph.core.config import (
     SUMMARY_WORDS_BATCH,
 )
 from enggraph.core.failures import Refusal
-from enggraph.core.identifiers import entity_node_id, project_name, truncate
+from enggraph.core.identifiers import (
+    ROOT_ID,
+    entity_node_id,
+    parent_of,
+    project_name,
+    truncate,
+)
 
 LOG = logging.getLogger(__name__)
+# What wrote the edges between a directory and what it holds.
+EDGE_SOURCE = "hierarchy"
 
 # The built-in projects holding what an agent wrote about a codebase. A plan
 # carries the project it is about in its metadata alone; a memory, a
@@ -87,6 +96,8 @@ PROJECT_COLUMNS = (
     ("code_references", "project"),
     ("project_sources", "project"),
     ("node_git_links", "project"),
+    ("owed_work", "project"),
+    ("owed_work_filled", "project"),
 )
 # route_paths.method and route_paths.full_path are VARCHAR(16) and (1024).
 MAX_METHOD_LENGTH = 16
@@ -872,17 +883,31 @@ DROP_BATCH = 5000
 def drop_dependents(cursor: Cursor, project: str) -> int:
     """Delete what hangs on the nodes the last DELETE returned; count the nodes.
 
-    Edges, chunks, summary words, route paths and commits. Run after the
-    nodes are gone, so a chunk written under a node's lock is seen.
+    Edges, chunks, summary words, route paths, commits and owed work. Run
+    after the nodes are gone, so a chunk written under a node's lock is seen.
+    A directory that listed one of them is owed a new summary.
     """
     ids = [str(row[0]) for row in cursor.fetchall()]
     for start in range(0, len(ids), DROP_BATCH):
         some = ids[start : start + DROP_BATCH]
         cursor.execute(
-            "DELETE FROM edges WHERE project = %s "
-            "AND (source_id = ANY(%s) OR target_id = ANY(%s));",
-            (project, some, some),
+            """
+            WITH gone AS (
+                DELETE FROM edges
+                 WHERE project = %s
+                   AND (source_id = ANY(%s) OR target_id = ANY(%s))
+                RETURNING source_id, metadata ->> 'source' AS source
+            )
+            SELECT DISTINCT source_id FROM gone WHERE source = %s;
+            """,
+            (project, some, some, EDGE_SOURCE),
         )
+        listing = {str(row[0]) for row in cursor.fetchall()}
+        cursor.execute(
+            "DELETE FROM owed_work WHERE project = %s AND item = ANY(%s);",
+            (project, some),
+        )
+        owedwork.mark(cursor, project, owedwork.SUMMARY, listing - set(some))
         cursor.execute(
             "DELETE FROM chunks WHERE project = %s AND node_id = ANY(%s);",
             (project, some),
@@ -1188,10 +1213,18 @@ def save_llm_summary(
     )
     if cursor.rowcount == 0:
         return False
-    save_summary_words(cursor, project, [truncate(node_id, MAX_NODE_ID_LENGTH)])
+    stored = truncate(node_id, MAX_NODE_ID_LENGTH)
+    save_summary_words(cursor, project, [stored])
+    summary_written(cursor, project, stored)
     queue.recount(project)
-    queue.summary_changed(project, truncate(node_id, MAX_NODE_ID_LENGTH))
     return True
+
+
+def summary_written(cursor: Cursor, project: str, node_id: str) -> None:
+    """Owe what a new summary changes: its vector, and the listing it stands in."""
+    if ENTITY_SEPARATOR not in node_id and node_id != ROOT_ID:
+        owedwork.mark(cursor, project, owedwork.SUMMARY, [parent_of(node_id)])
+    owedwork.mark(cursor, project, owedwork.SUMMARY_VECTORS, [node_id])
 
 
 # A constant or a field carries a line in its id, yet no model describes it
@@ -1274,14 +1307,35 @@ def clear_skip(cursor: Cursor, project: str | None, bit: int) -> int:
                )
          WHERE (%s::text IS NULL OR project = %s)
            AND (COALESCE((metadata ->> 'skip')::int, 0) & %s) <> 0
-        RETURNING id;
+        RETURNING project, COALESCE(file_path, id);
         """,
         (bit, SKIP_NAMES[bit], project, project, bit),
     )
-    cleared = len(cursor.fetchall())
-    if cleared:
+    rows = cursor.fetchall()
+    owed: dict[str, list[str]] = {}
+    for name, item in rows:
+        owed.setdefault(str(name), []).append(str(item))
+    for name, items in sorted(owed.items()):
+        if bit == SKIP_SUMMARIZE:
+            owedwork.mark(cursor, name, owedwork.SUMMARY, items)
+        else:
+            hashes = file_hashes(cursor, name, items)
+            owedwork.mark_files(
+                cursor, name, [(item, hashes.get(item, "")) for item in items]
+            )
+    if rows:
         queue.recount(project)
-    return cleared
+    return len(rows)
+
+
+def file_hashes(cursor: Cursor, project: str, paths: list[str]) -> dict[str, str]:
+    """Return the stored content hash of each of these files that has one."""
+    cursor.execute(
+        "SELECT file_path, hash FROM indexed_files "
+        "WHERE project = %s AND file_path = ANY(%s);",
+        (project, paths),
+    )
+    return {str(path): str(digest) for path, digest in cursor.fetchall()}
 
 
 def list_skipped(cursor: Cursor, project: str, bit: int) -> list[tuple[str, str]]:
@@ -1376,7 +1430,8 @@ def upsert_file_hash(
     """Store the content hash of a file and the revision of the parser that read it.
 
     A model summary older than the hash kept beside it is of the text before
-    this one, so it takes the hash being replaced and is owed again.
+    this one, so it takes the hash being replaced and is owed again. Run once
+    the nodes of the file are written: what they owe is recorded here.
     """
     cursor.execute(
         """
@@ -1391,6 +1446,39 @@ def upsert_file_hash(
         """,
         (project, rel_path, file_hash),
     )
+    owedwork.mark(cursor, project, owedwork.SUMMARY, [rel_path, parent_of(rel_path)])
+    # Vectors only for other text: a file parsed again at one hash keeps its own.
+    cursor.execute(
+        """
+        INSERT INTO owed_work (project, queue, item, content_hash, marked_at)
+        SELECT %s, %s, %s, %s, CLOCK_TIMESTAMP()
+         WHERE NOT EXISTS (
+                 SELECT 1 FROM indexed_files
+                  WHERE project = %s AND file_path = %s AND hash = %s
+               )
+           AND NOT EXISTS (
+                 SELECT 1 FROM nodes
+                  WHERE project = %s AND id = %s
+                    AND (COALESCE((metadata ->> 'skip')::int, 0) & %s) <> 0
+               )
+        ON CONFLICT (project, queue, item) DO UPDATE SET
+            content_hash = EXCLUDED.content_hash,
+            marked_at = EXCLUDED.marked_at;
+        """,
+        (
+            project,
+            owedwork.FILE_VECTORS,
+            rel_path,
+            file_hash,
+            project,
+            rel_path,
+            file_hash,
+            project,
+            truncate(rel_path, MAX_NODE_ID_LENGTH),
+            SKIP_EMBED,
+        ),
+    )
+    owedwork.mark(cursor, project, owedwork.SUMMARY_VECTORS, [rel_path])
     cursor.execute(
         """
         INSERT INTO indexed_files (project, file_path, hash, updated_at)
@@ -1740,36 +1828,60 @@ def replace_file_embeddings(
 
 
 def summaries_owed(
-    cursor: Cursor,
-    project: str,
-    model: str,
-    limit: int,
-    after: str = "",
-    among: list[str] | None = None,
-) -> list[tuple[str, str, int]]:
-    """Return (id, summary, line) of nodes whose summary has no current vector.
+    cursor: Cursor, project: str, model: str, items: list[str]
+) -> list[tuple[str, str, int, str]]:
+    """Return (id, summary, line, path) of the nodes here with no current vector.
 
-    Only ids past `after` are read, so a pass continues where it stopped, and
-    only those in `among` when it is given.
+    An item is a node id, or a path standing for the file and what it holds.
     """
     cursor.execute(
         """
         SELECT n.id, n.summary,
-               COALESCE(SUBSTRING(n.id FROM '@L([0-9]+)$')::int, 0)
+               COALESCE(SUBSTRING(n.id FROM '@L([0-9]+)$')::int, 0),
+               COALESCE(n.file_path, n.id)
           FROM nodes AS n
           LEFT JOIN chunks AS e
             ON e.project = n.project AND e.node_id = n.id AND e.kind = 'summary'
-         WHERE n.project = %s AND n.id > %s AND COALESCE(n.summary, '') <> ''
-           AND (%s::text[] IS NULL OR n.id = ANY(%s::text[]))
+         WHERE n.project = %s AND (n.id = ANY(%s) OR n.file_path = ANY(%s))
+           AND COALESCE(n.summary, '') <> ''
            AND n.type NOT IN ('external_import', 'external_symbol')
            AND (e.node_id IS NULL OR e.content_hash <> MD5(n.summary)
                 OR e.model <> %s)
-         ORDER BY n.id
-         LIMIT %s;
+         ORDER BY n.id;
         """,
-        (project, after, among, among, model, limit),
+        (project, items, items, model),
     )
-    return [(str(row[0]), str(row[1]), int(row[2])) for row in cursor.fetchall()]
+    return [
+        (str(row[0]), str(row[1]), int(row[2]), str(row[3]))
+        for row in cursor.fetchall()
+    ]
+
+
+def fill_owed_summary_vectors(cursor: Cursor, project: str, model: str) -> int:
+    """Record every summary of a project with no vector by this model; count them.
+
+    Reads the whole project, so it runs once for a project and a model.
+    """
+    if not owedwork.start_fill(cursor, project):
+        return 0
+    cursor.execute(
+        """
+        INSERT INTO owed_work (project, queue, item)
+        SELECT n.project, %s, n.id
+          FROM nodes AS n
+          LEFT JOIN chunks AS e
+            ON e.project = n.project AND e.node_id = n.id AND e.kind = 'summary'
+         WHERE n.project = %s AND COALESCE(n.summary, '') <> ''
+           AND n.type NOT IN ('external_import', 'external_symbol')
+           AND (e.node_id IS NULL OR e.content_hash <> MD5(n.summary)
+                OR e.model <> %s)
+        ON CONFLICT DO NOTHING;
+        """,
+        (owedwork.SUMMARY_VECTORS, project, model),
+    )
+    found = cursor.rowcount
+    owedwork.finish_fill(cursor, project, owedwork.SUMMARY_VECTORS, model)
+    return found
 
 
 def replace_summary_embedding(

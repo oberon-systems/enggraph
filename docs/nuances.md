@@ -44,7 +44,7 @@ next `make up` applies only what that backup had not seen.
 
 The work queues are not in the database. Embedding tasks, summary jobs with
 their tasks, and the lock of a running index live in Valkey, in memory only,
-with LRU eviction and nothing written to disk. Any key may be lost; the sweeps
+with LRU eviction and nothing written to disk. Any key may be lost; the loops
 rebuild the queues from the graph, and every result - a vector, a summary, a
 skip mark - is written to Postgres.
 

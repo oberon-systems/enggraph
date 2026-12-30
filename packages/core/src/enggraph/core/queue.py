@@ -1,7 +1,7 @@
 """The Valkey the queues live in: one client per process, and the key names.
 
 Memory only, with LRU eviction: any key here may be gone on the next read. The
-graph is what says which work is owed, so a lost queue costs one sweep, never
+table `owed_work` says which work is owed, so a lost queue is refilled, never
 a result - results are written to Postgres.
 """
 
@@ -67,7 +67,6 @@ def forget_project(project: str) -> int:
         *scan(key("stats", "*", project)),
         *scan(key("cov", project)),
         key("sum", "opened", project),
-        key("sum", "idle", project),
         *scan(key("cleared", "*", project)),
         key("index", "running", project),
         key("index", "asked", project),
@@ -105,37 +104,6 @@ def recount(project: str | None) -> None:
         LOG.warning("Could not ask for a recount of %s", project or "every project")
 
 
-def summaries_changed(project: str) -> None:
-    """Tell the embedding loop that any summary of a project may have changed."""
-    try:
-        client().sadd(key("summaries"), project)
-    except valkey.ValkeyError:
-        LOG.warning("Could not mark the summaries of %s as changed", project)
-
-
-def summary_changed(project: str, node_id: str) -> None:
-    """Tell the embedding loop that one node's summary changed.
-
-    The listings of the directories above it changed with it, so the project
-    has something to describe again.
-    """
-    try:
-        client().sadd(key("embed", project, "summaries"), node_id)
-    except valkey.ValkeyError:
-        LOG.warning("Could not mark the summary of %s in %s", node_id, project)
-    wake_summaries(project)
-
-
-def nodes_changed(project: str, node_ids: list[str]) -> None:
-    """Tell the embedding loop alone that these nodes' summaries changed."""
-    if not node_ids:
-        return
-    try:
-        client().sadd(key("embed", project, "summaries"), *node_ids)
-    except valkey.ValkeyError:
-        LOG.warning("Could not mark %d summaries of %s", len(node_ids), project)
-
-
 def standing(name: str) -> tuple[str, int] | None:
     """Return a mark's value and the seconds it still holds, None once it is gone."""
     pipe = client().pipeline()
@@ -160,56 +128,6 @@ def mark_producer_cleared(project: str, source: str) -> None:
         client().set(key("cleared", source, project), 1)
     except valkey.ValkeyError:
         LOG.warning("Could not mark %s as cleared of %s", project, source)
-
-
-def summaries_idle(project: str) -> bool:
-    """Report whether the last look at a project found nothing to describe."""
-    try:
-        return bool(client().exists(key("sum", "idle", project)))
-    except valkey.ValkeyError:
-        LOG.warning("Could not read whether %s has anything to describe", project)
-        return False
-
-
-def mark_summaries_idle(project: str, seconds: int) -> None:
-    """Remember that a project has nothing to describe, for at most `seconds`."""
-    try:
-        client().set(key("sum", "idle", project), 1, ex=max(1, seconds))
-    except valkey.ValkeyError:
-        LOG.warning("Could not mark %s as having nothing to describe", project)
-
-
-def wake_summaries(project: str | None = None) -> None:
-    """Forget that a project, or every project, had nothing to describe."""
-    try:
-        names = (
-            [key("sum", "idle", project)]
-            if project is not None
-            else list(scan(key("sum", "idle", "*")))
-        )
-        if names:
-            client().delete(*names)
-    except valkey.ValkeyError:
-        LOG.warning("Could not wake the summaries of %s", project or "every project")
-
-
-def take_summary_changes(project: str, limit: int) -> set[str]:
-    """Take up to `limit` nodes of a project whose summaries changed."""
-    try:
-        taken = client().spop(key("embed", project, "summaries"), limit)
-    except valkey.ValkeyError:
-        LOG.warning("Could not read which summaries of %s changed", project)
-        return set()
-    return set(taken or [])
-
-
-def take_summaries_changed() -> set[str]:
-    """Take the projects whose summaries changed since the last take."""
-    pipe = client().pipeline()
-    pipe.smembers(key("summaries"))
-    pipe.delete(key("summaries"))
-    projects, _ = pipe.execute()
-    return set(projects)
 
 
 def owed_recounts() -> tuple[set[str], bool]:

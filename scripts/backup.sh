@@ -217,6 +217,8 @@ DELETE FROM summary_words_filled WHERE project = %1$L;
 DELETE FROM code_references WHERE project = %1$L;
 DELETE FROM project_sources WHERE project = %1$L;
 DELETE FROM node_git_links WHERE project = %1$L;
+DELETE FROM owed_work WHERE project = %1$L;
+DELETE FROM owed_work_filled WHERE project = %1$L;
 DELETE FROM projects WHERE name = %1$L;
 DELETE FROM nodes WHERE project = '_plans' AND metadata ->> 'about' = %1$L;
 DELETE FROM prompts WHERE about = %1$L;
@@ -319,6 +321,17 @@ COPY (SELECT project, revision, updated_at
 \qecho 'COPY project_link_revisions (project, revision, updated_at) FROM stdin;'
 COPY (SELECT project, revision, updated_at
         FROM project_link_revisions WHERE project = :'name') TO STDOUT;
+\qecho '\\.'
+
+\qecho 'COPY owed_work (project, queue, item, content_hash, marked_at)'
+\qecho '  FROM stdin;'
+COPY (SELECT project, queue, item, content_hash, marked_at
+        FROM owed_work WHERE project = :'name') TO STDOUT;
+\qecho '\\.'
+
+\qecho 'COPY owed_work_filled (project, queue, version, filled_at) FROM stdin;'
+COPY (SELECT project, queue, version, filled_at
+        FROM owed_work_filled WHERE project = :'name') TO STDOUT;
 \qecho '\\.'
 
 \qecho 'COPY code_references (project, file_path, source_id, kind, name,'

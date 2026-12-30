@@ -24,7 +24,7 @@ from typing import Any
 from psycopg2.extensions import connection as Connection
 from psycopg2.extensions import cursor as Cursor
 
-from enggraph.core import features, jobs, queue
+from enggraph.core import features, jobs, owedwork, queue
 from enggraph.core.config import (
     FEATURE_DEFAULTS,
     FEATURE_SUMMARIZE,
@@ -32,7 +32,6 @@ from enggraph.core.config import (
     LLM_MAX_TOKENS,
     SETTINGS_PROJECT,
     SUMMARIZE_BATCH,
-    SUMMARIZE_IDLE_SECONDS,
     SUMMARIZE_REOPEN_SECONDS,
     SUMMARIZE_TICK_SECONDS,
     WORKER_LEASE_SECONDS,
@@ -216,7 +215,8 @@ class SummarizeLoop:
         open_job = jobs.running_job(project)
         if open_job is not None:
             return open_job
-        if queue.summaries_idle(project):
+        jobs.fill_owed(cursor, project)
+        if not owedwork.owes(cursor, project, owedwork.SUMMARY):
             return None
         # One new job per project per SUMMARIZE_REOPEN_SECONDS, across ticks
         # and restarts: a drain that reopened on every tick piled up jobs.
@@ -228,16 +228,16 @@ class SummarizeLoop:
         )
         if not opened:
             return None
+        # A mark says only that something may be owed; the job is for what is.
+        jobs.settle_owed(cursor, project)
+        if not owedwork.owes(cursor, project, owedwork.SUMMARY):
+            return None
         job_id = jobs.create_job(
             project, LLM_INPUT_CHARS, False, WORKER_LEASE_SECONDS, None
         )
-        # Marked before the look, so a summary written during it wakes the
-        # project rather than being lost under a mark set after.
-        queue.mark_summaries_idle(project, SUMMARIZE_IDLE_SECONDS)
         if jobs.populate_job(cursor, job_id, project, False) == 0:
             jobs.finish_job_if_drained(cursor, job_id)
             return None
-        queue.wake_summaries(project)
         LOG.info("Opened summary job %d for %s", job_id, project)
         return jobs.job_row(job_id)
 

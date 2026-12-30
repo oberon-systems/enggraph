@@ -10,24 +10,17 @@ import posixpath
 
 from psycopg2.extensions import cursor as Cursor
 
+from enggraph.core import owedwork
 from enggraph.core.config import (
     MAX_NAME_LENGTH,
     MAX_SUMMARY_LENGTH,
     SUMMARY_ENTITY_LIMIT,
 )
-from enggraph.core.identifiers import truncate
-from enggraph.core.storage import drop_dependents
+from enggraph.core.identifiers import ROOT_ID, parent_of, truncate
+from enggraph.core.storage import EDGE_SOURCE, drop_dependents
 
 DIRECTORY = "directory"
-ROOT_ID = "./"
-EDGE_SOURCE = "hierarchy"
 LANDING_STEMS = ("readme", "__init__", "index")
-
-
-def parent_of(node_id: str) -> str:
-    """Return the directory id holding a file or a directory id."""
-    parent = posixpath.dirname(node_id.rstrip("/"))
-    return f"{parent}/" if parent else ROOT_ID
 
 
 def depth_of(node_id: str) -> int:
@@ -142,7 +135,8 @@ def refresh_landings(cursor: Cursor, project: str, file_ids: list[str]) -> int:
           FROM UNNEST(%s::text[], %s::text[]) AS u (id, summary)
          WHERE n.project = %s AND n.id = u.id AND n.type = %s
            AND COALESCE(n.metadata ->> 'summary_source', 'auto') = 'auto'
-           AND n.summary IS DISTINCT FROM u.summary;
+           AND n.summary IS DISTINCT FROM u.summary
+        RETURNING n.id;
         """,
         (
             found,
@@ -159,7 +153,15 @@ def refresh_landings(cursor: Cursor, project: str, file_ids: list[str]) -> int:
             DIRECTORY,
         ),
     )
+    mark_described(cursor, project, [str(row[0]) for row in cursor.fetchall()])
     return len(found)
+
+
+def mark_described(cursor: Cursor, project: str, directories: list[str]) -> None:
+    """Owe what a new summary of these directories changes: vectors and listings."""
+    above = {parent_of(one) for one in directories if one != ROOT_ID}
+    owedwork.mark(cursor, project, owedwork.SUMMARY, {*directories, *above})
+    owedwork.mark(cursor, project, owedwork.SUMMARY_VECTORS, directories)
 
 
 def rebuild(cursor: Cursor, project: str) -> int:
@@ -200,10 +202,12 @@ def rebuild(cursor: Cursor, project: str) -> int:
                  SELECT 1
                    FROM UNNEST(%s::text[], %s::text[]) AS u (source_id, target_id)
                   WHERE u.source_id = e.source_id AND u.target_id = e.target_id
-               );
+               )
+        RETURNING e.source_id;
         """,
         (project, EDGE_SOURCE, sources, targets),
     )
+    relisted = {str(row[0]) for row in cursor.fetchall()}
     if not tree:
         return 0
 
@@ -225,7 +229,8 @@ def rebuild(cursor: Cursor, project: str) -> int:
         WHERE nodes.name IS DISTINCT FROM EXCLUDED.name
            OR nodes.type IS DISTINCT FROM EXCLUDED.type
            OR (COALESCE(nodes.metadata ->> 'summary_source', 'auto') = 'auto'
-               AND nodes.summary IS DISTINCT FROM EXCLUDED.summary);
+               AND nodes.summary IS DISTINCT FROM EXCLUDED.summary)
+        RETURNING id;
         """,
         (
             project,
@@ -243,6 +248,7 @@ def rebuild(cursor: Cursor, project: str) -> int:
             ],
         ),
     )
+    described = [str(row[0]) for row in cursor.fetchall()]
     cursor.execute(
         """
         INSERT INTO edges (
@@ -251,8 +257,12 @@ def rebuild(cursor: Cursor, project: str) -> int:
         SELECT %s, u.source_id, u.target_id, 'contains',
                '{"source": "hierarchy"}'::JSONB
           FROM UNNEST(%s::text[], %s::text[]) AS u (source_id, target_id)
-        ON CONFLICT DO NOTHING;
+        ON CONFLICT DO NOTHING
+        RETURNING source_id;
         """,
         (project, sources, targets),
     )
+    relisted |= {str(row[0]) for row in cursor.fetchall()}
+    owedwork.mark(cursor, project, owedwork.SUMMARY, relisted)
+    mark_described(cursor, project, described)
     return len(directories)

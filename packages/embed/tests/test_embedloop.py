@@ -7,7 +7,6 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from enggraph.core import queue
 from enggraph.embed import embedloop
 from enggraph.embed.chunks import Chunk
 from enggraph.embed.embedloop import EmbedLoop, Target, embed_text
@@ -32,69 +31,43 @@ def loop(monkeypatch: pytest.MonkeyPatch) -> EmbedLoop:
     return running
 
 
-def test_a_project_switched_on_is_enqueued_without_waiting_for_the_sweep(
+def test_a_project_whose_server_is_down_is_not_queued(
     loop: EmbedLoop, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """And neither a tick, a pause nor a restart sweeps a project again."""
-    swept: list[str] = []
-    enabled = {"beta": TARGET}
-    monkeypatch.setattr(loop, "_enabled", lambda cursor: dict(enabled))
-    monkeypatch.setattr(
-        embedloop.embedjobs,
-        "enqueue_project",
-        lambda cursor, project, *_: swept.append(project) or 0,
-    )
-    loop.tick()
-    enabled["eta"] = TARGET
-    loop.tick()
-    held = dict(enabled)
-    enabled.clear()
-    loop.tick()
-    enabled.update(held)
-    loop.tick()
-    EmbedLoop()._sweep(MagicMock(), enabled)
-    assert swept == ["beta", "eta"]
-
-    enabled["eta"] = TARGET._replace(chunk_chars=900)
-    loop.tick()
-    embedloop.embedjobs.forget_swept("beta")
-    loop.tick()
-    assert swept == ["beta", "eta", "eta", "beta"]
-
-
-def test_a_project_whose_server_is_down_is_not_swept(
-    loop: EmbedLoop, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """Asking what a project owes scans its chunks; nobody could take the work."""
-    swept: list[set[str]] = []
+    """What it owes stays in the table until something can take it."""
+    asked: list[set[str]] = []
     dead = MagicMock()
     dead.available.return_value = False
     monkeypatch.setattr(loop, "embedder_for", lambda url, key: dead)
     monkeypatch.setattr(loop, "_enabled", lambda cursor: {"beta": TARGET})
     monkeypatch.setattr(
-        loop, "_sweep", lambda conn, projects: swept.append(set(projects))
+        loop, "_enqueue", lambda conn, projects: asked.append(set(projects))
     )
     loop._forgot = 0.0
     assert loop.tick() is False
-    assert swept == []
+    assert asked == []
 
 
-def test_a_project_that_cannot_be_queued_does_not_stop_the_sweep(
+def test_a_project_that_cannot_be_queued_does_not_stop_the_others(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """A failing project must not keep the ones after it from being queued."""
-    queued: list[str] = []
+    """And is left alone for a while rather than asked on every tick."""
+    asked: list[str] = []
 
     def enqueue(cursor: object, project: str, model: str, chunk_chars: int) -> int:
+        asked.append(project)
         if project == "alpha":
             raise RuntimeError("enqueue failed")
-        queued.append(project)
         return 1
 
-    monkeypatch.setattr(embedloop.embedjobs, "enqueue_project", enqueue)
+    monkeypatch.setattr(embedloop.embedjobs, "fill_owed", lambda *_: False)
+    monkeypatch.setattr(embedloop.embedjobs, "enqueue_owed", enqueue)
     conn = MagicMock()
-    EmbedLoop()._sweep(conn, {"alpha": TARGET, "beta": TARGET, "gamma": TARGET})
-    assert queued == ["beta", "gamma"]
+    loop = EmbedLoop()
+    projects = {"alpha": TARGET, "beta": TARGET}
+    loop._enqueue(conn, projects)
+    loop._enqueue(conn, projects)
+    assert asked == ["alpha", "beta", "beta"]
     conn.rollback.assert_called_once()
 
 
@@ -177,147 +150,22 @@ def test_the_model_reads_the_path_and_entity_before_the_code() -> None:
     assert embed_text("src/a.py", bare) == "src/a.py\nx = 1"
 
 
-class Owed:
-    """Stand in for summaries_owed: answer pages and record where each began."""
-
-    def __init__(self, pages: list[list[tuple[str, str, int]]]) -> None:
-        """Keep the pages to answer with, in order."""
-        self.pages = pages
-        self.after: list[str] = []
-        self.among: list[list[str]] = []
-
-    def __call__(
-        self,
-        cursor: object,
-        project: str,
-        model: str,
-        limit: int,
-        after: str = "",
-        among: list[str] | None = None,
-    ) -> list[tuple[str, str, int]]:
-        """Answer with the next page."""
-        if among is None:
-            self.after.append(after)
-        else:
-            self.among.append(among)
-        return self.pages.pop(0) if self.pages else []
-
-
-def owed_rows(*ids: str) -> list[tuple[str, str, int]]:
-    """Build the rows summaries_owed answers with."""
-    return [(node_id, "A summary.", 0) for node_id in ids]
-
-
-@pytest.fixture
-def clock(monkeypatch: pytest.MonkeyPatch) -> list[float]:
-    """Pin the loop's clock to a value the test moves."""
-    now = [1000.0]
-    monkeypatch.setattr(embedloop.time, "monotonic", lambda: now[0])
-    return now
-
-
-def drain_summaries(loop: EmbedLoop, project: str = "alpha") -> list[str]:
-    """Take batches until the buffer and the pass give nothing more."""
-    conn = MagicMock()
-    taken: list[str] = []
-    while batch := loop._next_summaries(conn, project, 2):
-        taken.extend(node_id for node_id, _, _ in batch)
-    return taken
-
-
-def test_a_pass_continues_from_the_last_id_and_ends_on_a_short_page(
-    monkeypatch: pytest.MonkeyPatch, clock: list[float]
+def test_summaries_a_server_refuses_are_postponed_not_repeated(
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Restarting from the first id rescanned every summary the pass had done."""
-    monkeypatch.setattr(embedloop, "SUMMARY_PREFETCH", 2)
-    owed = Owed([owed_rows("a", "b"), owed_rows("c")])
-    monkeypatch.setattr(embedloop, "summaries_owed", owed)
+    """A batch it will never take must not hold back the ones after it."""
     loop = EmbedLoop()
-    assert drain_summaries(loop) == ["a", "b", "c"]
-    assert owed.after == ["", "b"]
-
-
-def test_a_project_that_owes_nothing_is_not_asked_again_unmarked(
-    monkeypatch: pytest.MonkeyPatch, clock: list[float]
-) -> None:
-    """Asking every project each minute kept the database scanning for good."""
-    owed = Owed([])
-    monkeypatch.setattr(embedloop, "summaries_owed", owed)
-    loop = EmbedLoop()
-    drain_summaries(loop)
-    clock[0] += embedloop.SUMMARY_RECHECK_SECONDS - 1
-    drain_summaries(loop)
-    assert owed.after == [""]
-    clock[0] += 1
-    drain_summaries(loop)
-    assert owed.after == ["", ""]
-
-
-def test_a_restart_does_not_read_every_summary_again(
-    monkeypatch: pytest.MonkeyPatch, clock: list[float]
-) -> None:
-    """Unless a writer marked the project and its pass never came."""
-    owed = Owed([])
-    monkeypatch.setattr(embedloop, "summaries_owed", owed)
-    drain_summaries(EmbedLoop())
-    drain_summaries(EmbedLoop())
-    assert owed.after == [""]
-    queue.summaries_changed("alpha")
-    EmbedLoop()._take_marks()
-    drain_summaries(EmbedLoop())
-    assert owed.after == ["", ""]
-
-
-def test_a_mark_starts_a_pass_once_the_gap_has_passed(
-    monkeypatch: pytest.MonkeyPatch, clock: list[float]
-) -> None:
-    """An index run marks the whole project."""
-    owed = Owed([[], owed_rows("d")])
-    monkeypatch.setattr(embedloop, "summaries_owed", owed)
-    loop = EmbedLoop()
-    drain_summaries(loop)
-    queue.summaries_changed("alpha")
-    loop._take_marks()
-    assert drain_summaries(loop) == []
-    clock[0] += embedloop.SUMMARY_PASS_GAP_SECONDS
-    assert drain_summaries(loop) == ["d"]
-    assert owed.after == ["", ""]
-    clock[0] += embedloop.SUMMARY_PASS_GAP_SECONDS
-    drain_summaries(loop)
-    assert owed.after == ["", ""]
-
-
-def test_a_marked_node_is_embedded_without_a_pass_over_its_project(
-    monkeypatch: pytest.MonkeyPatch, clock: list[float]
-) -> None:
-    """A summary written each second read the whole project each minute."""
-    owed = Owed([[], owed_rows("b")])
-    monkeypatch.setattr(embedloop, "summaries_owed", owed)
-    loop = EmbedLoop()
-    drain_summaries(loop)
-    queue.summary_changed("alpha", "b")
-    assert drain_summaries(loop) == ["b"]
-    assert owed.after == [""]
-    assert owed.among == [["b"]]
-
-
-def test_a_node_marked_before_its_summary_committed_is_asked_once_more(
-    monkeypatch: pytest.MonkeyPatch, clock: list[float]
-) -> None:
-    """The mark may be read while the old summary, already embedded, still shows."""
-    owed = Owed([[], [], owed_rows("b")])
-    monkeypatch.setattr(embedloop, "summaries_owed", owed)
-    loop = EmbedLoop()
-    drain_summaries(loop)
-    queue.summary_changed("alpha", "b")
-    assert drain_summaries(loop) == []
-    clock[0] += embedloop.SUMMARY_SETTLE_SECONDS - 1
-    assert drain_summaries(loop) == []
-    clock[0] += 1
-    assert drain_summaries(loop) == ["b"]
-    clock[0] += embedloop.SUMMARY_SETTLE_SECONDS
-    drain_summaries(loop)
-    assert owed.among == [["b"], ["b"]]
+    loop._owed["alpha"] = [("a.py::run@L3", "Runs.", 3, "a.py")]
+    embedder = MagicMock()
+    embedder.embed.side_effect = embedloop.EmbedRejected("too long")
+    postponed: list[list[str]] = []
+    monkeypatch.setattr(
+        embedloop.owedwork,
+        "postpone",
+        lambda cursor, project, queue, items, seconds: postponed.append(items),
+    )
+    assert loop.embed_summaries(MagicMock(), embedder, "alpha", 8) == 1
+    assert postponed == [["a.py::run@L3", "a.py"]]
 
 
 def test_a_lock_file_is_finished_unread_and_without_chunks(
@@ -379,7 +227,7 @@ def test_a_file_the_index_dropped_leaves_the_queue_unembedded(
     monkeypatch.setattr(embedloop, "existing_nodes", lambda *args: set())
     dropped: list[tuple[str, str]] = []
     monkeypatch.setattr(
-        embedloop.embedjobs, "drop_task", lambda *args: dropped.append(args)
+        embedloop.embedjobs, "drop_task", lambda _, *args: dropped.append(args)
     )
     read, embedder = MagicMock(), MagicMock()
     monkeypatch.setattr(embedloop.trees, "of", read)
