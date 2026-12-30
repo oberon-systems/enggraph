@@ -236,3 +236,20 @@ def test_a_file_the_index_dropped_leaves_the_queue_unembedded(
     read.assert_not_called()
     embedder.embed.assert_not_called()
     assert dropped == [("alpha", "src/gone.json")]
+
+
+def test_a_file_whose_agent_went_away_goes_back_unattempted(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A restarted agent must not spend the attempts of what was claimed."""
+    monkeypatch.setattr(embedloop, "existing_nodes", lambda *args: {"known"})
+    gone = MagicMock()
+    gone.read.side_effect = embedloop.trees.TreeUnavailable("no agent")
+    monkeypatch.setattr(embedloop.trees, "of", lambda project: gone)
+    released: list[dict] = []
+    monkeypatch.setattr(embedloop.embedjobs, "release", released.append)
+    embedder = MagicMock()
+    task = {"project": "alpha", "file_path": "src/a.py"}
+    assert not EmbedLoop().embed_file(MagicMock(), embedder, task, TARGET)
+    assert released == [task]
+    embedder.embed.assert_not_called()

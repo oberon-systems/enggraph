@@ -297,7 +297,7 @@ class EmbedLoop:
         task: dict,
         target: Target | None = None,
     ) -> bool:
-        """Embed one file. False means no server answered and the drain stops."""
+        """Embed one file. False means no server or agent answered: the drain stops."""
         cut = target or Target("", "", 1, EMBED_CHUNK_CHARS, EMBED_CHUNK_OVERLAP_LINES)
         project = task["project"]
         rel_path = task["file_path"]
@@ -313,7 +313,12 @@ class EmbedLoop:
         # A lock file is done as an empty one is: its pins are nodes, and its
         # text would only crowd vector search.
         locked = posixpath.basename(rel_path).lower() in LOCK_FILE_NAMES
-        text, reason = ("", "") if locked else trees.of(project).read(rel_path)
+        try:
+            text, reason = ("", "") if locked else trees.of(project).read(rel_path)
+        except trees.TreeUnavailable as gone:
+            embedjobs.release(task)
+            LOG.info("Not embedding %s now: %s", project, gone)
+            return False
         if text is None:
             self._settle(conn, task, error=f"{rel_path} is {reason}")
             return True

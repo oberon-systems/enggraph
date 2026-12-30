@@ -370,3 +370,9 @@ def test_what_waits_is_counted_by_what_it_describes(
     assert jobs.waiting_by_level(job_id) == held
     jobs.finish_task(task["task_id"], None)
     assert jobs.waiting_by_level(job_id) == {**held, "files": 1}
+
+
+def test_only_an_absent_agent_makes_a_batch_unread() -> None:
+    """An empty or denied file is still the fault of the file."""
+    assert jobs.unread({1: ("text", ""), 2: ("", jobs.sources.UNSERVED)})
+    assert not jobs.unread({1: ("text", ""), 2: ("", jobs.sources.DENIED)})

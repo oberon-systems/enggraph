@@ -279,6 +279,10 @@ class SummarizeLoop:
         if not claimed:
             return [], settled
         texts = jobs.read_task_content(cursor, project, claimed, input_chars)
+        if jobs.unread(texts):
+            jobs.hand_back(job_id, token)
+            LOG.info("No agent serves %s now; its batch goes back", project)
+            return [], 0
 
         ready: list[dict[str, Any]] = []
         for task in claimed:

@@ -242,6 +242,42 @@ def test_a_leased_directory_carries_its_own_prompt(
     assert leased["prompt"] == f"Directory: src/alpha/\n\n{listing}"
 
 
+def test_a_lease_whose_agent_went_away_goes_back_whole(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A remote worker asking during a restart must not fail the batch."""
+    queue = workerapi.jobs
+    job = {
+        "id": 3,
+        "project": "alpha",
+        "status": "running",
+        "input_chars": 2000,
+        "lease_seconds": 300,
+        "refresh": True,
+    }
+    monkeypatch.setattr(queue, "job_row", lambda *_: job)
+    monkeypatch.setattr(queue, "fail_spent", lambda *_: 0)
+    monkeypatch.setattr(queue, "reclaim_expired", lambda *_: 0)
+    monkeypatch.setattr(queue, "top_up", lambda *_: 0)
+    monkeypatch.setattr(
+        queue, "claim_batch", lambda *_: [{"task_id": 5, "file_path": "src/a.py"}]
+    )
+    monkeypatch.setattr(
+        queue, "read_task_content", lambda *_: {5: ("", queue.sources.UNSERVED)}
+    )
+    back, failed = MagicMock(), MagicMock()
+    monkeypatch.setattr(queue, "hand_back", back)
+    monkeypatch.setattr(queue, "fail_and_mark", failed)
+    monkeypatch.setattr(queue, "finish_job_if_drained", MagicMock())
+    monkeypatch.setattr(queue, "job_progress", lambda *_: {"pending": 1})
+    body = client.post(
+        "/jobs/3/lease", headers=AUTH, json={"worker_id": "w", "batch": 4}
+    ).json()
+    assert body["tasks"] == []
+    back.assert_called_once_with(3, body["lease_token"])
+    failed.assert_not_called()
+
+
 def test_a_project_can_be_registered_before_it_reads_anything(
     client: TestClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:

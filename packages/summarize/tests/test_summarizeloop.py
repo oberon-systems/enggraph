@@ -55,6 +55,7 @@ def queue(monkeypatch: pytest.MonkeyPatch) -> MagicMock:
     fake.NO_FILE = "not in the tree, re-index the project"
     fake.NODE_GONE = "an index run dropped it"
     fake.fail_spent.return_value = 0
+    fake.unread.return_value = False
     fake.task_node.side_effect = jobs.task_node
     monkeypatch.setattr(summarizeloop, "jobs", fake)
     monkeypatch.setattr(summarizeloop.owedwork, "owes", lambda *_: True)
@@ -349,6 +350,24 @@ def test_a_task_with_its_attempts_spent_is_failed_before_the_claim(
     )
     assert (ready, settled) == ([], 2)
     assert queue.fail_spent.call_args[0][1:3] == (3, "alpha")
+
+
+def test_a_batch_whose_agent_went_away_goes_back_whole(
+    queue: MagicMock, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A restart of the stack gave up on every node claimed meanwhile."""
+    queue.fail_spent.return_value = 0
+    queue.settle_cached.return_value = []
+    queue.claim_batch.return_value = [
+        {"task_id": 7, "file_path": "src/a.py", "content_hash": ""}
+    ]
+    queue.unread.return_value = True
+    ready, settled = SummarizeLoop().take_batch(
+        MagicMock(), {"id": 3, "input_chars": 2000}, "alpha", "token", 4
+    )
+    assert (ready, settled) == ([], 0)
+    queue.hand_back.assert_called_once_with(3, "token")
+    queue.fail_and_mark.assert_not_called()
 
 
 def test_a_file_with_no_text_fails_with_the_reason_and_is_not_skipped(

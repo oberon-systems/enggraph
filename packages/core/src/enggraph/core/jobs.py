@@ -18,7 +18,7 @@ from typing import Any
 
 from psycopg2.extensions import cursor as Cursor
 
-from enggraph.core import nodetext, owedwork, queue
+from enggraph.core import nodetext, owedwork, queue, sources
 from enggraph.core.config import (
     LLM_INPUT_CHARS,
     SUMMARY_JOB_TTL_SECONDS,
@@ -1140,6 +1140,11 @@ def read_task_content(
         else ("", NODE_GONE)
         for task_id, node in nodes.items()
     }
+
+
+def unread(texts: dict[int, tuple[str, str]]) -> bool:
+    """Say whether the tree went away under a batch, which is no fault of its files."""
+    return any(reason == sources.UNSERVED for _, reason in texts.values())
 
 
 def _move(

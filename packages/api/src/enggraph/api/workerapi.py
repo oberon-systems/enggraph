@@ -1672,6 +1672,9 @@ def post_lease(job_id: RowId, request: LeaseRequest) -> dict[str, Any]:
             if claimed
             else {}
         )
+        if jobs.unread(texts):
+            jobs.hand_back(job_id, token)
+            claimed = []
 
         tasks: list[dict[str, Any]] = []
         for task in claimed:
