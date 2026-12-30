@@ -130,6 +130,30 @@ def mark_producer_cleared(project: str, source: str) -> None:
         LOG.warning("Could not mark %s as cleared of %s", project, source)
 
 
+def watch_gauges(seconds: int) -> None:
+    """Remember for `seconds` that somebody is looking at the coverage gauges."""
+    try:
+        client().set(key("recount", "watched"), 1, ex=seconds)
+    except valkey.ValkeyError:
+        LOG.warning("Could not note that the gauges are being read")
+
+
+def gauges_watched() -> bool:
+    """Say whether somebody looked at the coverage gauges lately."""
+    return bool(client().exists(key("recount", "watched")))
+
+
+def marked_recounts() -> set[str]:
+    """Return the projects owed a recount, leaving them owed."""
+    return set(client().smembers(key("recount")))
+
+
+def take_recounts(projects: list[str]) -> None:
+    """Take these projects off the ones owed a recount."""
+    if projects:
+        client().srem(key("recount"), *projects)
+
+
 def owed_recounts() -> tuple[set[str], bool]:
     """Take the projects owed a recount, and whether every one is."""
     pipe = client().pipeline()

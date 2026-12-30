@@ -211,6 +211,10 @@ def no_such_page() -> HTMLResponse:
     return render("failed.html", 404, section="", message=NO_SUCH_PAGE, missing=True)
 
 
+# Asked for the servers alone, which does not count as reading the percents.
+SERVERS_ONLY = "?gauges=false"
+
+
 def heard(path: str) -> dict[str, Any]:
     """Ask the API for one view, or an empty one when it does not answer."""
     try:
@@ -266,7 +270,12 @@ def lamps(request: Request) -> HTMLResponse:
         to = view.address(f"/projects/{view.component(project)}", tab="settings")
     counted = project is None
     drawn = [
-        (label, view.lamp(view.enabled_rows(heard(path).get(key), project), counted))
+        (
+            label,
+            view.lamp(
+                view.enabled_rows(heard(path + SERVERS_ONLY).get(key), project), counted
+            ),
+        )
         for label, path, key in (
             ("embed", "/embeddings", "embeddings"),
             ("summarize", "/summaries", "summaries"),
@@ -775,8 +784,8 @@ def settings_page() -> HTMLResponse:
             section="/settings",
             level=settings.settings(),
             features=heard("/projects/_settings/features").get("features") or {},
-            embeddings=heard("/embeddings").get("embeddings"),
-            summaries=heard("/summaries").get("summaries"),
+            embeddings=heard("/embeddings" + SERVERS_ONLY).get("embeddings"),
+            summaries=heard("/summaries" + SERVERS_ONLY).get("summaries"),
         )
     except Exception as error:  # noqa: BLE001 - shown on the page
         return failed(error, "/settings")

@@ -4,11 +4,13 @@ Counting how much of a project is embedded and described walks every node of
 it. Doing that per request kept the database busy and the queues page from
 loading, and so did one pass over all projects every minute: the graph was
 read from disk all day. The writers of what is counted ask for a recount of
-their project, the loop recounts those every STATS_REFRESH_SECONDS and every
-project every STATS_FULL_SECONDS, restarts included, and a request reads the
-numbers from Valkey.
-A project written to without a pause is recounted no more often than keeps
-its counts under STATS_MAX_SHARE of the time.
+their project, and a request reads the numbers from Valkey.
+
+While somebody reads them the loop recounts those projects every
+STATS_REFRESH_SECONDS, and every project once the last full count is older than
+STATS_FULL_SECONDS. A project written to without a pause is recounted no more
+often than keeps its counts under STATS_MAX_SHARE of the time. While nobody
+does, a project is counted once its queues have drained and not before.
 """
 
 from __future__ import annotations
@@ -19,7 +21,7 @@ import threading
 import time
 from typing import Any
 
-from enggraph.core import embedjobs, queue
+from enggraph.core import embedjobs, jobs, queue
 from enggraph.core.config import (
     EMBED_MODEL,
     STATS_FULL_SECONDS,
@@ -36,6 +38,12 @@ LOG = logging.getLogger(__name__)
 
 # Held for as long as the last count of every project is good.
 FULL = queue.key("stats", "full")
+# A page reads the gauges every few seconds; this long after, it is closed.
+WATCHED_SECONDS = 60
+# How soon an opened page is noticed.
+POLL_SECONDS = 5
+# With nobody looking, a project edited all day is counted this often at most.
+UNWATCHED_SECONDS = 3600
 
 EMPTY_EMBEDDING = {
     "chunks": 0,
@@ -102,10 +110,22 @@ def read(project: str, part: str) -> dict[str, Any]:
     return json.loads(json.dumps(empty))
 
 
+def watched() -> None:
+    """Note that somebody is reading the gauges, so they are kept fresh."""
+    queue.watch_gauges(WATCHED_SECONDS)
+
+
 def refreshed_at() -> float | None:
     """When the gauges were last written, in epoch seconds."""
     raw = queue.client().get(queue.key("cov", "at"))
     return float(raw) if raw else None
+
+
+def queues_empty(project: str) -> bool:
+    """Say whether neither queue of a project has work left."""
+    depth = embedjobs.queue_depth(project)
+    waiting = depth[embedjobs.PENDING] + depth[embedjobs.RUNNING]
+    return waiting == 0 and jobs.running_job(project) is None
 
 
 class StatsLoop:
@@ -124,6 +144,10 @@ class StatsLoop:
         self._full_at: float | None = None
         self._again: set[str] = set()
         self._next: dict[str, float] = {}
+        self._drained: set[str] = set()
+        self._drained_next: dict[str, float] = {}
+        self._watching = False
+        self._due = 0.0
         self._stop = threading.Event()
 
     def start(self) -> None:
@@ -168,12 +192,52 @@ class StatsLoop:
         self._again = due | (owed - set(ready))
         return counted
 
+    def tick_unwatched(self) -> int:
+        """Count the projects that finished since the last look, once each.
+
+        One counts as finished when two looks in a row find it changed and its
+        queues empty, by when the last write is committed.
+        """
+        for project in self._again:
+            queue.recount(project)
+        self._again = set()
+        drained = {one for one in queue.marked_recounts() if queues_empty(one)}
+        now = time.monotonic()
+        ready = sorted(
+            one
+            for one in drained & self._drained
+            if self._drained_next.get(one, 0.0) <= now
+        )
+        self._drained = drained - set(ready)
+        for project in ready:
+            queue.take_recounts([project])
+            self._drained_next[project] = now + UNWATCHED_SECONDS
+            try:
+                refresh({project})
+            except Exception:
+                queue.recount(project)
+                raise
+        return len(ready)
+
+    def look(self) -> None:
+        """Tick when one is due, or at once when a page was just opened."""
+        watching = queue.gauges_watched()
+        opened = watching and not self._watching
+        self._watching = watching
+        if not opened and time.monotonic() < self._due:
+            return
+        self._due = time.monotonic() + self._every
+        if watching:
+            self.tick()
+        else:
+            self.tick_unwatched()
+
     def run(self) -> None:
         """Refresh until stopped. A failed pass keeps the previous numbers."""
         while True:
             try:
-                self.tick()
+                self.look()
             except Exception:  # noqa: BLE001 - one bad pass must not end the loop
                 LOG.exception("Refreshing the coverage gauges failed")
-            if self._stop.wait(self._every):
+            if self._stop.wait(POLL_SECONDS):
                 return

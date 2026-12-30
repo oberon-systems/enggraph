@@ -298,11 +298,13 @@ never holds the project's next run back.
 The **Queues** page in the dashboard is the short answer: both queues side by
 side, a percent each, and a row per project saying how much is summarised, how
 much is embedded and how much each still owes. It refreshes itself every five
-seconds. The queue depths are read live. The coverage counts of a project are
-recomputed within a minute (`STATS_REFRESH_SECONDS`) of an index run, a
-summary, a vector or a skip written for it, every project's every six
-hours (`STATS_FULL_SECONDS`), and the page says when they were last counted. A
-project written to without a pause waits twenty times as long as its last
+seconds. The queue depths are read live. The coverage counts read the whole of
+a project from disk, so they are kept fresh only while a page showing them is
+open: what changed is counted within seconds of opening it and every minute
+(`STATS_REFRESH_SECONDS`) after, and every project once the last full count is
+a day old (`STATS_FULL_SECONDS`). With no page open, a project is counted when
+its queues have drained, at most once an hour. The page says when the counts
+were last taken. A project written to without a pause waits twenty times as long as its last
 count took before the next one (`STATS_MAX_SHARE`, 5% of the time): a 15 s
 count comes again five minutes later.
 

@@ -448,10 +448,11 @@ SUMMARIZE_REOPEN_SECONDS = int(os.getenv("SUMMARIZE_REOPEN_SECONDS", "600"))
 SUMMARY_JOB_WINDOW = int(os.getenv("SUMMARY_JOB_WINDOW", "5000"))
 # How long the index lock of a run lives without being renewed.
 INDEX_LOCK_SECONDS = int(os.getenv("INDEX_LOCK_SECONDS", "180"))
-# How often the gauges of the projects that changed are recounted.
+# How often the gauges of the projects that changed are recounted while a page
+# showing them is open.
 STATS_REFRESH_SECONDS = int(os.getenv("STATS_REFRESH_SECONDS", "60"))
-# How often every project is recounted, whatever was asked for in between.
-STATS_FULL_SECONDS = int(os.getenv("STATS_FULL_SECONDS", "21600"))
+# How old the last count of every project may be when such a page is opened.
+STATS_FULL_SECONDS = int(os.getenv("STATS_FULL_SECONDS", "86400"))
 # The most of the time the recounts of one project written to without a pause
 # may keep the database busy: a 15 s count comes again five minutes later.
 STATS_MAX_SHARE = float(os.getenv("STATS_MAX_SHARE", "0.05"))

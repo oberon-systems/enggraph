@@ -18,7 +18,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from enggraph.api import workerapi
-from enggraph.core import failures, jobs
+from enggraph.core import failures, jobs, queue
 from enggraph.core.selection import Level, Selection
 
 TOKEN = "0123456789abcdef0123456789abcdef"
@@ -1032,8 +1032,8 @@ def test_a_weak_queue_token_refuses_to_serve(monkeypatch: pytest.MonkeyPatch) ->
 def test_a_probe_takes_a_web_address_only(client: TestClient, url: str) -> None:
     """Refused before any client is built from it."""
     headers = {"Authorization": f"Bearer {TOKEN}"}
-    for queue in ("summaries", "embeddings"):
-        answer = client.post(f"/{queue}/probe", headers=headers, json={"url": url})
+    for name in ("summaries", "embeddings"):
+        answer = client.post(f"/{name}/probe", headers=headers, json={"url": url})
         assert answer.status_code == 422
 
 
@@ -1304,3 +1304,15 @@ def test_a_project_being_described_again_does_not_read_as_finished(
     assert now["levels"]["directories"]["described"] == 4
     assert now["levels"]["entities"]["described"] == 1
     assert workerapi.summary_coverage_now("alpha", None)["described"] == 8
+
+
+@pytest.mark.parametrize("path", ["/summaries", "/embeddings"])
+def test_only_a_reader_of_the_gauges_keeps_them_fresh(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch, path: str
+) -> None:
+    """Every page polls the servers for its lamps, and that costs no count."""
+    monkeypatch.setattr(workerapi, "list_readable_projects", lambda cursor: [])
+    assert client.get(f"{path}?gauges=false", headers=AUTH).status_code == 200
+    assert not queue.gauges_watched()
+    assert client.get(path, headers=AUTH).status_code == 200
+    assert queue.gauges_watched()

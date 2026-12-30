@@ -71,7 +71,7 @@
   </div>
   <div id="queues"
        hx-get="/queues"
-       hx-trigger="every 5s [document.querySelector('input[name=live]').checked]"
+       hx-trigger="every 5s [!document.hidden && document.querySelector('input[name=live]').checked]"
        hx-select="#queues"
        hx-swap="outerHTML">
     <p class="muted">

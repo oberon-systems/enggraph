@@ -7,7 +7,7 @@ from unittest.mock import MagicMock
 import pytest
 
 from enggraph.api import stats
-from enggraph.core import queue, storage
+from enggraph.core import jobs, queue, storage
 
 
 @pytest.fixture
@@ -109,6 +109,73 @@ def test_a_failed_count_keeps_what_it_was_asked_for(
         loop.tick()
     loop.tick()
     assert calls[1:] == [{"alpha"}, {"alpha"}]
+
+
+def test_nothing_is_counted_while_a_queue_runs_and_nobody_looks(
+    counted: list[set[str] | None], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Every minute of a long summary run read the whole project from disk."""
+    clock = [1000.0]
+    monkeypatch.setattr(stats.time, "monotonic", lambda: clock[0])
+    busy = {"alpha"}
+    monkeypatch.setattr(stats, "queues_empty", lambda project: project not in busy)
+    loop = stats.StatsLoop(every=60, full=3600)
+
+    def later() -> None:
+        clock[0] += 60
+        loop.look()
+
+    queue.recount("alpha")
+    later()
+    later()
+    assert counted == []
+    busy.clear()
+    later()
+    later()
+    later()
+    assert counted == [{"alpha"}]
+
+    queue.recount("alpha")
+    later()
+    later()
+    assert counted == [{"alpha"}]
+    clock[0] += stats.UNWATCHED_SECONDS
+    later()
+    assert counted == [{"alpha"}, {"alpha"}]
+
+
+def test_an_opened_page_is_counted_for_at_once(
+    counted: list[set[str] | None], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """And again each minute it stays open, not on each poll."""
+    clock = [1000.0]
+    monkeypatch.setattr(stats.time, "monotonic", lambda: clock[0])
+    queue.client().set(stats.FULL, 1, ex=3600)
+    loop = stats.StatsLoop(every=60, full=3600)
+    monkeypatch.setattr(stats, "queues_empty", lambda project: False)
+    queue.recount("alpha")
+    loop.look()
+    assert counted == []
+    stats.watched()
+    clock[0] += 5
+    loop.look()
+    clock[0] += 5
+    loop.look()
+    assert counted == [{"alpha"}]
+    queue.client().delete(queue.key("recount", "watched"))
+    clock[0] += 60
+    loop.look()
+    assert counted == [{"alpha"}]
+    assert queue.marked_recounts() == {"alpha"}
+
+
+def test_a_project_with_work_waiting_has_not_drained() -> None:
+    """Either queue holds it back."""
+    assert stats.queues_empty("alpha")
+    queue.client().zadd(queue.key("embed", "alpha", "pending"), {"a.py": 1})
+    assert not stats.queues_empty("alpha")
+    jobs.create_job("beta", 2000, False, 300, None)
+    assert not stats.queues_empty("beta")
 
 
 def test_a_count_of_nothing_reads_no_database(monkeypatch: pytest.MonkeyPatch) -> None:

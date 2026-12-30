@@ -707,12 +707,15 @@ def get_failures(project: str) -> dict[str, Any]:
 
 
 @api.get("/summaries")
-def get_summaries() -> dict[str, Any]:
+def get_summaries(gauges: bool = True) -> dict[str, Any]:
     """Resolve every project's summarizing state at once, for the dashboard.
 
     The pair of `/embeddings`: the same shape for the other queue, so one page
-    can put the two side by side without knowing which is which.
+    can put the two side by side without knowing which is which. `gauges` off
+    asks for the servers alone, which keeps no count fresh.
     """
+    if gauges:
+        stats.watched()
     with transaction() as cursor:
         rows = [
             summary_summary(cursor, project)
@@ -734,8 +737,10 @@ def get_listing() -> dict[str, Any]:
 
 
 @api.get("/embeddings")
-def get_embeddings() -> dict[str, Any]:
+def get_embeddings(gauges: bool = True) -> dict[str, Any]:
     """Resolve every project's embedding state at once, for the dashboard."""
+    if gauges:
+        stats.watched()
     with transaction() as cursor:
         rows = [
             embedding_summary(cursor, project)
