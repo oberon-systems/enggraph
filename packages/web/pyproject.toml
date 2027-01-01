@@ -1,5 +1,5 @@
 [build-system]
-requires = ["hatchling==1.27.0"]
+requires = ["hatchling==1.33.0"]
 build-backend = "hatchling.build"
 
 [project]
@@ -9,16 +9,16 @@ description = "The enggraph dashboard: the projects, their graphs and the record
 requires-python = ">=3.11"
 dependencies = [
     "enggraph-core==3.4.0",
-    "anyio==4.15.1",
-    "authlib==1.9.1",
-    "fastapi==0.161.1",
-    "httpx==0.28.1",
+    "anyio==4.16.0",
+    "authlib==1.9.12",
+    "fastapi==0.168.3",
+    "httpx==0.29.0",
     "jinja2==3.1.6",
-    "joserfc==1.7.7",
-    "markdown-it-py==4.2.0",
+    "joserfc==1.8.0",
+    "markdown-it-py==4.4.0",
     "mcp==1.30.0",
-    "nh3==0.3.7",
-    "uvicorn==0.54.0",
+    "nh3==0.3.8",
+    "uvicorn==0.58.0",
 ]
 
 [tool.hatch.build.targets.wheel]
