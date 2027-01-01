@@ -12,7 +12,7 @@ dependencies = [
     "enggraph-indexer==3.4.0",
     "fastapi==0.161.1",
     "uvicorn==0.54.0",
-    "websockets==15.0.1",
+    "websockets==17.4",
 ]
 
 [tool.hatch.build.targets.wheel]
